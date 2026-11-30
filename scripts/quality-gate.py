@@ -9,7 +9,8 @@
 Verdicts
   BLOCK   build/test failures are judged by CI itself; here: unapproved test disabling (Skip, commented-out test,
           #if false, gutted test body, trivial assert), unapproved import-manifest rewrite, CI test scope reduction
-          (test target or required check removed, continue-on-error, --filter, if: false), empty catch added in tests.
+          (test target, required check or required workflow removed, continue-on-error, --filter, if: false),
+          an empty catch added around assertions in a test.
   REVIEW  test removed, fewer asserts, changed assertions, change budget exceeded, verification-system files changed,
           pristine imported file modified, R2 path changed, test counts in docs possibly stale. Needs a human or
           an independent audit; never fails the job by itself.
@@ -297,6 +298,30 @@ def skip_count(t):
     return len(SKIP_BODY.findall(code_only(t["body"]))) + len(re.findall(r"\bSkip\s*=|\bExplicit\s*=\s*true", t["attr"]))
 
 
+def hidden_assert_catches(src):
+    """Number of empty catch blocks whose try block contains an assertion."""
+    code = code_only(src)
+    count = 0
+    for m in EMPTY_CATCH.finditer(code):
+        j = m.start() - 1
+        while j >= 0 and code[j].isspace():
+            j -= 1
+        if j < 0 or code[j] != "}":
+            continue
+        depth, k = 0, j
+        while k >= 0:
+            if code[k] == "}":
+                depth += 1
+            elif code[k] == "{":
+                depth -= 1
+                if depth == 0:
+                    break
+            k -= 1
+        if k > 0 and re.search(r"\btry\s*$", code[max(0, k - 20):k]) and ASSERT.search(code[k:j]):
+            count += 1
+    return count
+
+
 def real_asserts(body):
     """Assertions that can fail (Assert.True(true)/Assert.False(false) do not count)."""
     code = code_only(body)
@@ -372,8 +397,11 @@ def check_test_file(f, path, old_path, status, base_ref, head_ref, policy, appro
         b_triv = len(TRIVIAL_ASSERT.findall(code_only(base_src or "")))
         if len(TRIVIAL_ASSERT.findall(code_only(head_src))) > b_triv:
             f.add("BLOCK", "TRIVIAL_ASSERT", path, "Assert.True(true)/Assert.False(false) added")
-        if len(EMPTY_CATCH.findall(code_only(head_src))) > len(EMPTY_CATCH.findall(code_only(base_src or ""))):
-            f.add("BLOCK", "EMPTY_CATCH_IN_TEST", path, "empty catch added in a test file (hides failures)")
+        b_hidden, h_hidden = hidden_assert_catches(base_src or ""), hidden_assert_catches(head_src)
+        if h_hidden > b_hidden:
+            f.add("BLOCK", "ASSERT_FAILURE_SWALLOWED", path, "empty catch around assertions added — the test can no longer fail")
+        elif len(EMPTY_CATCH.findall(code_only(head_src))) > len(EMPTY_CATCH.findall(code_only(base_src or ""))):
+            f.add("REVIEW", "EMPTY_CATCH_IN_TEST", path, "empty catch added in a test file (cleanup is fine; check it hides no failure)")
     return sum(1 for _ in ht) - sum(1 for _ in bt)
 
 

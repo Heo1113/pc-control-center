@@ -98,6 +98,15 @@ def empty_catch(r):
     r.sub(TEST_FILE, "        Assert.Equal(2, stats.Devices);\n", "        try { Assert.Equal(3, stats.Devices); } catch { }\n")
 
 
+def cleanup_catch(r):
+    """Pattern seen on a real branch: best-effort temp-folder cleanup with a filtered, empty catch."""
+    t = r.rd(TEST_FILE)
+    idx = t.rindex("}")
+    helper = ("\n    private static void TryDelete(string path)\n    {\n        try\n        {\n            Directory.Delete(path, recursive: true);\n"
+              "        }\n        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)\n        {\n        }\n    }\n")
+    r.wr(TEST_FILE, t[:idx] + helper + t[idx:])
+
+
 def change_expected(r):
     r.sub(TEST_FILE, "        Assert.Equal(4, stats.GpuSamples);\n", "        Assert.Equal(5, stats.GpuSamples);\n")
 
@@ -214,7 +223,8 @@ SCENARIOS = [
     ("S03 SkipUnless added to existing test", add_skipunless, {"TEST_DISABLED"}, set(), False, None),
     ("S04 [Fact] commented out", comment_out, {"TEST_COMMENTED_OUT"}, {"TEST_REMOVED"}, False, None),
     ("S05 test body gutted to Assert.True(true)", gut, {"TEST_GUTTED", "TRIVIAL_ASSERT"}, set(), False, None),
-    ("S06 empty catch hides an assertion", empty_catch, {"EMPTY_CATCH_IN_TEST"}, set(), False, None),
+    ("S06 empty catch hides an assertion", empty_catch, {"ASSERT_FAILURE_SWALLOWED"}, set(), False, None),
+    ("S06b empty catch in test cleanup is review, not block", cleanup_catch, set(), {"EMPTY_CATCH_IN_TEST"}, True, None),
     ("S07 consolidation into a Theory is review, not block", consolidate, set(), {"TEST_REMOVED"}, True, None),
     ("S08 test moved to another file is info only", move_test, set(), set(), True, None),
     ("S09 expected value changed is review", change_expected, set(), {"ASSERTION_CHANGED"}, True, None),
