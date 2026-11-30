@@ -297,6 +297,12 @@ def skip_count(t):
     return len(SKIP_BODY.findall(code_only(t["body"]))) + len(re.findall(r"\bSkip\s*=|\bExplicit\s*=\s*true", t["attr"]))
 
 
+def real_asserts(body):
+    """Assertions that can fail (Assert.True(true)/Assert.False(false) do not count)."""
+    code = code_only(body)
+    return len(ASSERT.findall(code)) - len(TRIVIAL_ASSERT.findall(code))
+
+
 def assert_lines(body):
     return Counter(line.strip() for line in code_only(body).splitlines() if ASSERT.search(line))
 
@@ -334,7 +340,7 @@ def check_test_file(f, path, old_path, status, base_ref, head_ref, policy, appro
                 f.add("REVIEW", "TEST_DISABLED_APPROVED", path, f"{name} skip added; approved on base: {a.get('reason', '')}")
             else:
                 f.add("BLOCK", "TEST_DISABLED", path, f"{name}: Skip/SkipUnless/SkipWhen/Explicit added to an existing test without an approval on the base branch")
-        ba, ha = len(ASSERT.findall(code_only(b["body"]))), len(ASSERT.findall(code_only(h["body"])))
+        ba, ha = real_asserts(b["body"]), real_asserts(h["body"])
         if ba > 0 and ha == 0 and TRIVIAL.match(code_only(h["body"]).strip() or ""):
             f.add("BLOCK", "TEST_GUTTED", path, f"{name}: body reduced to nothing/return/Assert.True(true)")
         elif ha < ba:
