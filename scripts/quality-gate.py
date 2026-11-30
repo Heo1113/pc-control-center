@@ -731,7 +731,7 @@ def check_workflows(f, mb, head, changed_paths, removed_paths, policy):
                 if_vals = s.get("if_all") or []
                 if any(static_false(v) for v in if_vals) and not any(static_false(v) for v in (bs.get("if_all") or [])):
                     f.add("BLOCK", "CI_STEP_DISABLED", where, f"step condition is always false: {', '.join(if_vals)}")
-                elif s["if"] != bs["if"]:
+                elif step_key(s, i) in base_steps and s["if"] != bs["if"]:
                     f.add("REVIEW", "CI_STEP_CONDITION_CHANGED", where, f"condition {bs['if']!r} -> {s['if']!r}")
                 new_filter = set(FILTER_RE.findall(s["run"] or "")) - set(FILTER_RE.findall(bs["run"] or ""))
                 if new_filter and test_targets(s["run"]):
