@@ -35,7 +35,7 @@
                          Foreground="{StaticResource IronInkChassis}" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel>
-              <TextBlock Text="WireView Pro II Wired · RTX 5080 SOLID OC" FontSize="{DynamicResource Iron.FontPanelTitle}" FontWeight="Bold" Foreground="{StaticResource IronInkChassis}" />
+              <TextBlock Text="{Binding WireViewTitle}" FontSize="{DynamicResource Iron.FontPanelTitle}" FontWeight="Bold" Foreground="{StaticResource IronInkChassis}" />
               <TextBlock Text="12V-2x6 커넥터 실측 · 읽기 전용 조회 · 펌웨어 v05 · USB 상세 정보는 '외부 장치'에" FontSize="{DynamicResource Iron.FontSmall}"
                          Foreground="{StaticResource IronInkChassisMuted}" Margin="0,2,0,0" />
             </StackPanel>
@@ -49,7 +49,7 @@
               <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
                 <TextBlock Text="커넥터 실측 전력" Style="{StaticResource Iron.Text.BezelLabel}" VerticalAlignment="Center" />
                 <Border Style="{StaticResource Iron.Badge}" BorderBrush="{StaticResource IronAccentOrange}" Margin="10,0,0,0">
-                  <TextBlock Text="출처: WIREVIEW USB" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontSmall}" Foreground="{StaticResource IronInkOrangeOnBezel}" />
+                  <TextBlock Text="{Binding WireViewSourceText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontSmall}" Foreground="{StaticResource IronInkOrangeOnBezel}" />
                 </Border>
               </StackPanel>
               <!-- NVML comparison -->
@@ -57,7 +57,7 @@
                 <c:GapGrid Columns="2" ColumnGap="12" RowGap="6">
                   <StackPanel>
                     <StackPanel Orientation="Horizontal">
-                      <TextBlock Text="RTX 5080 보드 전력" Style="{StaticResource Iron.Text.BezelLabel}" FontSize="{DynamicResource Iron.FontSmall}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding AttachedBoardLabel}" Style="{StaticResource Iron.Text.BezelLabel}" FontSize="{DynamicResource Iron.FontSmall}" VerticalAlignment="Center" />
                       <Border Style="{StaticResource Iron.Badge}" BorderBrush="#5E7A93" Margin="8,0,0,0" Padding="5,0">
                         <TextBlock Text="NVML" FontFamily="{StaticResource IronMonoFont}" FontSize="11" Foreground="{StaticResource IronInkNvml}" />
                       </Border>
@@ -158,7 +158,7 @@
           <DockPanel>
             <Button DockPanel.Dock="Right" Content="{Binding WireView.HandoverButtonText}" Command="{Binding ToggleUsbCommand}" MinWidth="190" Padding="16,9"
                     IsEnabled="{Binding WireView.IsHandoverBusy, Converter={StaticResource Not}}"
-                    ToolTip="RELEASE USB: 읽기를 멈추고 COM 포트를 닫아 공식 앱에 양보 · RESUME: 다시 연결 (Stage 1: 모의, 실제 포트를 열지 않음)">
+                    ToolTip="{Binding UsbToolTipPower}" ToolTipService.ShowOnDisabled="True">
               <Button.Style>
                 <Style TargetType="Button" BasedOn="{StaticResource Iron.Button.Secondary}">
                   <Style.Triggers>
@@ -220,7 +220,7 @@
                 <TextBlock Text="전력 추세 · 최근 60초" Style="{StaticResource Iron.Text.BezelLabel}" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                   <Rectangle Width="16" Height="2" Fill="{StaticResource IronInkNvml}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                  <TextBlock Text="5080 NVML" Style="{StaticResource Iron.Text.BezelMono}" Margin="0,0,14,0" />
+                  <TextBlock Text="{Binding AttachedTrendLabel}" Style="{StaticResource Iron.Text.BezelMono}" Margin="0,0,14,0" />
                   <Rectangle Width="16" Height="2" Fill="{StaticResource IronAccentOrange}" VerticalAlignment="Center" Margin="0,0,6,0" />
                   <TextBlock Text="WireView 12V-2x6" Style="{StaticResource Iron.Text.BezelMono}" />
                 </StackPanel>

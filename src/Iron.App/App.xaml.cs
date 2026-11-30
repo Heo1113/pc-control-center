@@ -172,6 +172,10 @@ public partial class App : Application
     {
         _timer?.Stop();
         _collector?.Dispose();
+        if (_collector?.ShutdownReport is { } report && report != "정상 종료")
+        {
+            System.Diagnostics.Trace.WriteLine("IRON: " + report); // a reader thread that did not end in time (IRON-08)
+        }
         _tray?.Dispose();
         _showWait?.Unregister(null);
         _showSignal?.Dispose();

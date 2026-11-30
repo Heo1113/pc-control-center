@@ -36,10 +36,19 @@ public enum SourceState
 
 public sealed record SourceStatus(string Name, SourceState State, string? Detail = null);
 
+/// <param name="PowerLimitW">NVML enforced power limit (scales the board power meter); null when not reported.</param>
 public sealed record Stage2Gpu(int Index, string Name, double? TemperatureC, double? PowerW, double? UtilizationPercent, double? VramUsedGb,
-    double? VramTotalGb, double? ClockMhz);
+    double? VramTotalGb, double? ClockMhz, double? PowerLimitW = null);
 
-public sealed record Stage2Cpu(double? LoadPercent, double? TctlC, double? PackageC, double? CoreMaxC);
+/// <param name="Name">The processor's model ("9800X3D") from Windows; null when unknown.</param>
+/// <param name="PackagePowerW">CPU package power from HWiNFO (RC3 mapping); null without HWiNFO.</param>
+public sealed record Stage2Cpu(double? LoadPercent, double? TctlC, double? PackageC, double? CoreMaxC, string? Name = null, double? PackagePowerW = null);
+
+/// <summary>
+/// Which USB devices Windows lists (Plug and Play, read only; nothing is opened). Null = not known (not scanned yet, not
+/// Windows). Presence is not ownership: IRON never opens the WireView COM port and does not send to the FLUX PRO in Stage 2.
+/// </summary>
+public sealed record Stage2Devices(bool? FluxUsbPresent, bool? WireViewUsbPresent);
 
 /// <summary>WireView Pro II as HWiNFO reports it (read only; IRON never opens its USB port).</summary>
 /// <param name="Sequence">HWiNFO's distinct-measurement count for these values (see <see cref="HwInfo.HwInfoValues.Sequence"/>).</param>
@@ -51,7 +60,7 @@ public sealed record Stage2WireView(bool Connected, double? PowerW, double? Volt
 
 /// <summary>A process's memory on one more adapter (WDDM counters of that adapter only).</summary>
 /// <param name="Luid">The adapter's LUID: the GPU's identity (two cards of the same model have the same name).</param>
-public sealed record AdapterShare(string Adapter, double DedicatedGb, double SharedGb, long Luid = 0, double UtilizationPercent = 0, string Engine = "",
+public sealed record AdapterShare(string Adapter, double? DedicatedGb, double? SharedGb, long Luid = 0, double? UtilizationPercent = 0, string Engine = "",
     bool IsSoftwareAdapter = false);
 
 /// <param name="CommandLine">Always the redacted command line (secrets and the user profile name removed); empty until identified.</param>
@@ -61,7 +70,8 @@ public sealed record AdapterShare(string Adapter, double DedicatedGb, double Sha
 /// </param>
 /// <param name="AdapterLuid">LUID of <paramref name="Adapter"/>.</param>
 /// <param name="StartTicks">Creation time of the process (UTC ticks, from the WDDM reader's process table); 0 = not known.</param>
-public sealed record Stage2Process(int Pid, string ImageName, string Adapter, double DedicatedGb, double SharedGb, double UtilizationPercent,
+/// <remarks>Dedicated/shared memory and engine load are null when that counter was not read (IRON-04): never shown as 0.</remarks>
+public sealed record Stage2Process(int Pid, string ImageName, string Adapter, double? DedicatedGb, double? SharedGb, double? UtilizationPercent,
     string Engine, string CommandLine, bool IsSoftwareAdapter, ProcessIdentityInfo? Identity, IReadOnlyList<AdapterShare>? OtherAdapters = null,
     long AdapterLuid = 0, long StartTicks = 0);
 
@@ -82,4 +92,6 @@ public sealed record Stage2Frame
     public string? ProcessesUnavailable { get; init; }
 
     public IReadOnlyList<SourceStatus> Sources { get; init; } = [];
+
+    public Stage2Devices? Devices { get; init; }
 }

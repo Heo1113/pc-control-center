@@ -29,10 +29,15 @@ public sealed record GpuReading
     /// <summary>Total VRAM as the reader reports it; null = not known (shown as N/A, never a guessed size).</summary>
     public double? VramTotalGb { get; init; }
     public double? ClockMhz { get; init; }
+
+    /// <summary>NVML power limit (Stage 2): scales the board power meter. Null in the mock (it states its cards' sizes itself).</summary>
+    public double? PowerLimitW { get; init; }
 }
 
 /// <summary>CPU load and the three temperature sensors the FLUX PRO display can show.</summary>
-public sealed record CpuReading(double? LoadPercent, double? TctlC, double? PackageC, double? CoreMaxC);
+/// <param name="Name">The processor model ("9800X3D", Stage 2 from Windows); null = not known.</param>
+/// <param name="PackagePowerW">CPU package power (Stage 2 from HWiNFO); null without it.</param>
+public sealed record CpuReading(double? LoadPercent, double? TctlC, double? PackageC, double? CoreMaxC, string? Name = null, double? PackagePowerW = null);
 
 /// <param name="TotalGb">Installed RAM as Windows reports it; null = not known (shown as N/A, never a guessed size).</param>
 public sealed record RamReading(double? UsedGb, double? TotalGb);
@@ -73,11 +78,17 @@ public sealed record WireViewReading
 }
 
 /// <summary>Antec FLUX PRO side-panel display (one-way USB HID temperature output).</summary>
-public sealed record FluxReading(bool Connected, bool IUnityRunning);
+/// <param name="SendSupported">False in Stage 2: IRON does not send to the display (a separate development step).</param>
+/// <param name="DevicePresent">Whether Windows lists the display's USB device (Stage 2, read only); null = not known.</param>
+public sealed record FluxReading(bool Connected, bool IUnityRunning, bool SendSupported = true, bool? DevicePresent = null);
+
+/// <summary>Which USB devices Windows lists (Stage 2, Plug and Play, read only). Null fields = not known; the mock has none.</summary>
+public sealed record DeviceInventory(bool? FluxUsbPresent, bool? WireViewUsbPresent);
 
 /// <summary>One process's memory and engine use on one GPU (that adapter's WDDM counters only; never summed across GPUs).</summary>
 /// <param name="Luid">The adapter's LUID (Stage 2); 0 = not known (Stage 1 mock rows), then the name identifies the GPU.</param>
-public sealed record AdapterUsage(string Adapter, long Luid, double DedicatedGb, double SharedGb, double UtilizationPercent, string Engine,
+/// <remarks>Memory and engine load are null when that WDDM counter was not read (IRON-04): shown as "—", sorted last, never 0.</remarks>
+public sealed record AdapterUsage(string Adapter, long Luid, double? DedicatedGb, double? SharedGb, double? UtilizationPercent, string Engine,
     bool IsSoftwareAdapter = false)
 {
     /// <summary>
@@ -98,9 +109,9 @@ public sealed record ProcessReading(
     int Pid,
     string Name,
     string Adapter,
-    double DedicatedGb,
-    double SharedGb,
-    double UtilizationPercent,
+    double? DedicatedGb,
+    double? SharedGb,
+    double? UtilizationPercent,
     string Engine,
     string CommandLine,
     bool IsSoftwareAdapter = false,
@@ -143,6 +154,9 @@ public sealed record TelemetryFrame
     public WireViewReading WireView { get; init; } = WireViewReading.None;
     public FluxReading Flux { get; init; } = new(false, false);
     public IReadOnlyList<ProcessReading> Processes { get; init; } = [];
+
+    /// <summary>Stage 2: the USB devices Windows lists (null in the mock).</summary>
+    public DeviceInventory? Devices { get; init; }
 
     /// <summary>Stage 2: why the process list is empty when the WDDM counters gave nothing current (null otherwise).</summary>
     public string? ProcessesUnavailableReason { get; init; }

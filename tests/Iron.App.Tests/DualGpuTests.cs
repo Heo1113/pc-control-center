@@ -14,6 +14,9 @@ public class DualGpuTests
     private const long T1 = 638_000_000_000_000_000;
     private const long T2 = 638_000_000_100_000_000;
 
+    /// <summary>The measured values of a 60-second history (the slots before the first sample are empty).</summary>
+    private static double[] Values(double?[] history) => [.. history.Where(v => v is not null).Select(v => v!.Value)];
+
     private static AdapterUsage On5080(double ded, double util, double shared = 0) => new("RTX 5080", Luid5080, ded, shared, util, "Compute");
     private static AdapterUsage On5060(double ded, double util, double shared = 0) => new("RTX 5060 Ti", Luid5060, ded, shared, util, "Compute");
 
@@ -72,12 +75,12 @@ public class DualGpuTests
         }
 
         list.Selected = list.Rows.Single();
-        Assert.Equal([40.0, 41.0, 42.0], list.SelectedHistory);
+        Assert.Equal([40.0, 41.0, 42.0], Values(list.SelectedHistory));
         list.Filter = "RTX 5060 Ti";
         Assert.Equal(100, list.Selected!.Pid);
-        Assert.Equal([10.0, 11.0, 12.0], list.SelectedHistory); // the 5060 Ti's own load, not the 5080's
+        Assert.Equal([10.0, 11.0, 12.0], Values(list.SelectedHistory)); // the 5060 Ti's own load, not the 5080's
         list.Filter = ProcessListViewModel.All;
-        Assert.Equal([40.0, 41.0, 42.0], list.SelectedHistory);
+        Assert.Equal([40.0, 41.0, 42.0], Values(list.SelectedHistory));
     }
 
     [Fact]
@@ -91,9 +94,9 @@ public class DualGpuTests
         var row = list.Rows.Single();
         Assert.Equal("RTX 5060 Ti", row.Adapter);
         list.Selected = row;
-        Assert.Equal([10.0, 11.0, 12.0], list.SelectedHistory); // the 5060 Ti's whole history, no 5080 value in it
+        Assert.Equal([10.0, 11.0, 12.0], Values(list.SelectedHistory)); // the 5060 Ti's whole history, no 5080 value in it
         list.Filter = "RTX 5080";
-        Assert.Equal([40.0, 41.0, 42.0], list.SelectedHistory);
+        Assert.Equal([40.0, 41.0, 42.0], Values(list.SelectedHistory));
         Assert.Same(row, list.Rows.Single()); // same process instance: same row object
     }
 
@@ -105,7 +108,7 @@ public class DualGpuTests
         list.Apply([Proc(100, "python.exe", T1, On5080(6, 41))], SensorPhase.Ready);
         var old = list.Rows.Single();
         list.Selected = old;
-        Assert.Equal(2, list.SelectedHistory.Length);
+        Assert.Equal(2, Values(list.SelectedHistory).Length);
 
         // python ended and Windows gave PID 100 to a new process (another creation time)
         list.Apply([Proc(100, "node.exe", T2, On5080(0.5, 5))], SensorPhase.Ready);
@@ -114,7 +117,7 @@ public class DualGpuTests
         Assert.Equal("node.exe", row.Name);
         Assert.Equal((100, T2), row.Instance);
         list.Selected = row;
-        Assert.Equal([5.0], list.SelectedHistory); // no value of the old python process
+        Assert.Equal([5.0], Values(list.SelectedHistory)); // no value of the old python process
     }
 
     [Fact]
@@ -130,9 +133,9 @@ public class DualGpuTests
 
         list.Apply([Proc(100, "python.exe", T1, On5080(6, 50), On5060(1, 20))], SensorPhase.Ready);
         list.Selected = list.Rows.Single();
-        Assert.Equal([50.0], list.SelectedHistory);
+        Assert.Equal([50.0], Values(list.SelectedHistory));
         list.Filter = "RTX 5060 Ti";
-        Assert.Equal([20.0], list.SelectedHistory);
+        Assert.Equal([20.0], Values(list.SelectedHistory));
     }
 
     [Fact]
@@ -142,7 +145,7 @@ public class DualGpuTests
         list.Apply([Proc(100, "python.exe", T1, On5080(6, 40), On5060(1, 10))], SensorPhase.Ready);
         list.Apply([Proc(100, "python.exe", T1, On5080(6, 41))], SensorPhase.Ready); // freed its 5060 Ti memory
         list.Selected = list.Rows.Single();
-        Assert.Equal([40.0, 41.0], list.SelectedHistory);
+        Assert.Equal([40.0, 41.0], Values(list.SelectedHistory));
         Assert.Null(list.Selected.UsageNote);
         list.Filter = "RTX 5060 Ti";
         Assert.Empty(list.Rows); // nothing on that GPU any more
@@ -161,7 +164,7 @@ public class DualGpuTests
         Assert.Equal("6.00 GB", row.DedicatedText); // one card's value, not 10 GB
         Assert.Contains("· RTX 5080: 전용 4.00 GB", row.UsageNote, StringComparison.Ordinal);
         list.Selected = row;
-        Assert.Equal([40.0, 41.0], list.SelectedHistory); // card 0x10 only
+        Assert.Equal([40.0, 41.0], Values(list.SelectedHistory)); // card 0x10 only
         list.Filter = "RTX 5080";
         Assert.Equal("6.00 GB", list.Rows.Single().DedicatedText); // the larger of its uses on the two cards
         Assert.NotEqual(a.Id, b.Id);

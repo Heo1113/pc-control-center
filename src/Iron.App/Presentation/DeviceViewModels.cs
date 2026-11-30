@@ -162,7 +162,8 @@ public sealed partial class WireViewViewModel : ObservableObject
         _changed();
     }
 
-    public void Apply(WireViewReading reading, SensorPhase phase, AlertMonitor alerts, double thresholdA)
+    /// <param name="devices">Stage 2: the USB devices Windows lists; null in the mock (its texts stay as they were).</param>
+    public void Apply(WireViewReading reading, SensorPhase phase, AlertMonitor alerts, double thresholdA, DeviceInventory? devices = null)
     {
         DeviceConnected = reading.Connected;
         IsReading = reading.Connected && Port == PortState.Active;
@@ -193,7 +194,13 @@ public sealed partial class WireViewViewModel : ObservableObject
             (_, PortState.Released, _) => (StatusKind.Disconnected, "USB 해제됨 (공식 앱 대기)"),
             (_, PortState.Resuming, _) => (StatusKind.Loading, "재연결 중..."),
             (_, PortState.Busy, _) => (StatusKind.Disconnected, "포트 사용 중 — 3초마다 재시도"),
-            (_, _, false) => (StatusKind.Disconnected, "미연결"),
+            (_, _, false) => (StatusKind.Disconnected, devices?.WireViewUsbPresent switch
+            {
+                // Stage 2 reads the WireView through HWiNFO only: say what is known, not "not connected" for a device Windows lists
+                true => "USB 장치 감지됨 · HWiNFO 값 없음",
+                false => "미연결 · USB 장치 없음",
+                _ => "미연결",
+            }),
             _ when PinAlert => (StatusKind.Alert, "핀 불균형 주의 (3회 연속 확인)"),
             _ => (StatusKind.Online, "연결됨 · 읽기 전용"),
         };
@@ -239,6 +246,9 @@ public enum FluxState
     Conflict,
     Disconnected,
     Checking,
+
+    /// <summary>Stage 2: IRON does not send to the display (a separate development step); the USB device may still be present.</summary>
+    NotSupported,
 }
 
 /// <summary>
@@ -302,7 +312,8 @@ public sealed partial class FluxViewModel : ObservableObject
 
         var cpu = CpuSensor == CpuSensors[1] ? frame.Cpu.PackageC : CpuSensor == CpuSensors[2] ? frame.Cpu.CoreMaxC : frame.Cpu.TctlC;
         var (gpu, gpuLabel) = TargetTemperature(frame.Gpus, GpuTarget);
-        State = frame.Phase == SensorPhase.Initializing ? FluxState.Checking
+        State = !frame.Flux.SendSupported ? FluxState.NotSupported
+            : frame.Phase == SensorPhase.Initializing ? FluxState.Checking
             : !frame.Flux.Connected ? FluxState.Disconnected
             : frame.Flux.IUnityRunning ? FluxState.Conflict
             : FluxState.Sending;
@@ -316,6 +327,12 @@ public sealed partial class FluxViewModel : ObservableObject
             FluxState.Sending => ("송신 중 · 1Hz (모의)", $"표시 송신 중 (CPU {Deg(cpu)} / {gpuLabel} {Deg(gpu)})"),
             FluxState.Conflict => ("iUnity 충돌 — 송신 보류", "iUnity 충돌 감지 — 표시 송신 보류 (iUnity를 종료하지 않음)"),
             FluxState.Disconnected => ("미연결", "미연결 — 케이스 디스플레이 USB를 찾지 못함"),
+            FluxState.NotSupported => ("송신 미지원", frame.Flux.DevicePresent switch
+            {
+                true => "USB 장치 감지됨 — 온도 송신은 지원하지 않음 (별도 개발 단계)",
+                false => "USB 장치 없음 — 온도 송신은 지원하지 않음 (별도 개발 단계)",
+                _ => "장치 상태 미확인 — 온도 송신은 지원하지 않음 (별도 개발 단계)",
+            }),
             _ => ("확인 중", "장치 확인 중..."),
         };
         BarText = "Antec FLUX PRO · " + StateText;

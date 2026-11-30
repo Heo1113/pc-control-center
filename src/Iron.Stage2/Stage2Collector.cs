@@ -70,6 +70,9 @@ public sealed class Stage2Collector : IDisposable
     private volatile Timed<HardwareReading>? _hardware;
     private volatile Timed<GpuMemorySnapshot>? _gpuMemory;
     private volatile bool _nvmlEverLive;
+    private volatile Stage2Devices? _devices;
+    private string? _cpuName;
+    private long _nextDeviceScan;
     private volatile SourceStatus _nvml = new("NVML (GPU)", SourceState.Connecting);
     private volatile SourceStatus _system = new("Windows CPU·RAM", SourceState.Connecting);
     private volatile SourceStatus _wddm = new("WDDM 프로세스 GPU 메모리", SourceState.Connecting);
@@ -111,8 +114,16 @@ public sealed class Stage2Collector : IDisposable
 
     public string? HwInfoSetupError { get; }
 
+    private int _started;
+
+    /// <summary>Starts the readers once (a second call does nothing; after <see cref="Dispose"/> nothing starts).</summary>
     public void Start()
     {
+        if (Volatile.Read(ref _disposed) != 0 || Interlocked.Exchange(ref _started, 1) != 0)
+        {
+            return;
+        }
+
         _hwinfo?.Start();
         StartLoop("IRON hardware", ThreadPriority.Normal, HardwareLoop);
         StartLoop("IRON processes", ThreadPriority.BelowNormal, ProcessLoop);
@@ -138,7 +149,7 @@ public sealed class Stage2Collector : IDisposable
     {
         var f = Snapshot();
         return Composer.Compose(now, f.Hardware?.Snapshot, f.Hardware?.GpuAvailable ?? false, f.GpuMemory, _hwinfo?.Latest, f.Hardware?.DiskReadBytesPerSec,
-            pid => Resolver is not null && Resolver.TryGetByPid(pid, out var info) ? info : null, f.Sources, f.ProcessesUnavailable);
+            pid => Resolver is not null && Resolver.TryGetByPid(pid, out var info) ? info : null, f.Sources, f.ProcessesUnavailable, _devices, _cpuName);
     }
 
     private FreshValues Snapshot() => Fresh(_time, _hardware, _options.HardwareInterval, _gpuMemory, _options.ProcessInterval,
@@ -181,6 +192,11 @@ public sealed class Stage2Collector : IDisposable
             if (age <= Freshness.MaxAge(processInterval))
             {
                 gm = gpuMemory.Value;
+                if (gm.Processes.Count == 0 && gm.DedicatedProcessCountersRead == false)
+                {
+                    // an empty list because the per-process counters failed is not "no process uses the GPU"
+                    unavailable = "WDDM 프로세스 메모리 카운터를 읽지 못해 목록이 비어 있습니다" + (sources[2].Detail is { Length: > 0 } d ? ": " + d : ".");
+                }
             }
             else
             {
@@ -201,7 +217,34 @@ public sealed class Stage2Collector : IDisposable
         return new FreshValues(hw, gm, sources, unavailable);
     }
 
-    private static SourceStatus StaleIfLive(SourceStatus s, TimeSpan age) => s.State is SourceState.Live or SourceState.Connecting ? Freshness.Stale(s, age) : s;
+    /// <summary>
+    /// WDDM state of one read (IRON-04): the provider reports failed counters as issues and flags, not as exceptions. Any
+    /// series not read makes the source "partial" (those values are null, shown as "—"); only a read with every series is live.
+    /// </summary>
+    internal static SourceStatus WddmStatus(GpuMemorySnapshot read, bool enginesWanted)
+    {
+        var missing = new List<string>();
+        if (read.DedicatedProcessCountersRead == false)
+        {
+            missing.Add("프로세스 전용 메모리");
+        }
+
+        if (enginesWanted && !read.EnginesRead)
+        {
+            missing.Add("엔진 부하");
+        }
+
+        var problems = read.Issues.Where(i => i.Status is not SensorStatus.Ok).Select(i => i.Message).Distinct().Take(2).ToList();
+        if (missing.Count == 0 && problems.Count == 0)
+        {
+            return new SourceStatus("WDDM 프로세스 GPU 메모리", SourceState.Live);
+        }
+
+        var detail = (missing.Count > 0 ? "읽지 못한 값: " + string.Join(", ", missing) + (problems.Count > 0 ? " — " : "") : "") + string.Join("; ", problems);
+        return new SourceStatus("WDDM 프로세스 GPU 메모리", SourceState.Partial, detail.Length > 240 ? detail[..240] + "…" : detail);
+    }
+
+    private static SourceStatus StaleIfLive(SourceStatus s, TimeSpan age) => s.State is SourceState.Live or SourceState.Connecting or SourceState.Partial or SourceState.Synthetic ? Freshness.Stale(s, age) : s;
 
     /// <summary>NVML state of one pass: live while it reports GPUs; a lost GPU is "offline", never "live" with old values.</summary>
     internal static SourceStatus NvmlStatus(HardwareSnapshot snap, bool available, string? unavailableReason, bool everLive)
@@ -239,6 +282,7 @@ public sealed class Stage2Collector : IDisposable
         try
         {
             monitor = HardwareMonitor.Create(new SamplingSettings { IntervalMs = (int)_options.HardwareInterval.TotalMilliseconds }, useMock: false, _time);
+            _cpuName = Composer.ShortCpuName(monitor.Info.CpuName ?? CpuNameFromRegistry());
             _nvml = new SourceStatus("NVML (GPU)", monitor.Gpu.IsAvailable ? SourceState.Live : SourceState.Unavailable, monitor.Gpu.UnavailableReason);
             if (OperatingSystem.IsWindows())
             {
@@ -263,6 +307,11 @@ public sealed class Stage2Collector : IDisposable
                     if (OperatingSystem.IsWindows())
                     {
                         diskRead = disk?.Read();
+                    }
+
+                    if (ct.IsCancellationRequested)
+                    {
+                        break; // a read that finished after shutdown began is not published (IRON-08)
                     }
 
                     _hardware = new Timed<HardwareReading>(new HardwareReading(snap, diskRead, available && snap.Gpus.Count > 0), _time.GetTimestamp());
@@ -316,6 +365,14 @@ public sealed class Stage2Collector : IDisposable
             while (WaitNext(clock, ref due, _options.ProcessInterval, ref _procSkipped, ct) && !ct.IsCancellationRequested)
             {
                 var t0 = clock.Elapsed;
+                if (OperatingSystem.IsWindows() && _time.GetTimestamp() >= Interlocked.Read(ref _nextDeviceScan))
+                {
+                    // which USB devices Windows lists (FLUX PRO, WireView): every 10 s, read only, nothing opened
+                    Interlocked.Exchange(ref _nextDeviceScan, _time.GetTimestamp() + (long)(10 * _time.TimestampFrequency));
+                    var ids = UsbPresence.PresentUsbIds();
+                    _devices = new Stage2Devices(UsbPresence.Has(ids, UsbPresence.FluxPro), UsbPresence.Has(ids, UsbPresence.WireViewVcp));
+                }
+
                 if (Resolver is not null)
                 {
                     // identities for every process (cheap list, no process opened here); resolved on the resolver's own workers
@@ -327,8 +384,14 @@ public sealed class Stage2Collector : IDisposable
                 {
                     try
                     {
-                        _gpuMemory = new Timed<GpuMemorySnapshot>(provider.Read(request), _time.GetTimestamp());
-                        _wddm = new SourceStatus("WDDM 프로세스 GPU 메모리", SourceState.Live);
+                        var read = provider.Read(request);
+                        if (ct.IsCancellationRequested)
+                        {
+                            break; // not published after shutdown began (IRON-08)
+                        }
+
+                        _gpuMemory = new Timed<GpuMemorySnapshot>(read, _time.GetTimestamp());
+                        _wddm = WddmStatus(read, request.IncludeDetails);
                     }
                     catch (Exception ex) when (!ct.IsCancellationRequested)
                     {
@@ -354,6 +417,25 @@ public sealed class Stage2Collector : IDisposable
         }
     }
 
+    /// <summary>Windows' processor name (HKLM, readable by a standard user); null elsewhere.</summary>
+    private static string? CpuNameFromRegistry()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
+            return key?.GetValue("ProcessorNameString") as string;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
     private int _disposed;
 
     public void Dispose()
@@ -364,13 +446,32 @@ public sealed class Stage2Collector : IDisposable
         }
 
         _stop.Cancel();
-        foreach (var t in _threads)
+        var stuck = JoinAll(_threads, ShutdownTimeout);
+        _hwinfo?.Dispose();
+        // a reader thread that did not end in time may still be inside a driver call: what it uses is not released under it
+        // (the OS frees it at exit); the report says which (IRON-08)
+        if (!stuck.Contains("IRON processes"))
         {
-            t.Join(TimeSpan.FromSeconds(3));
+            Resolver?.Dispose();
         }
 
-        _hwinfo?.Dispose();
-        Resolver?.Dispose();
-        _stop.Dispose();
+        if (stuck.Count == 0)
+        {
+            _stop.Dispose();
+        }
+
+        ShutdownReport = stuck.Count == 0
+            ? "정상 종료"
+            : $"제한 시간({ShutdownTimeout.TotalSeconds:0}초) 안에 끝나지 않은 수집 스레드: {string.Join(", ", stuck)} — 해당 스레드의 자원은 해제하지 않고 종료합니다.";
     }
+
+    /// <summary>How long Dispose waits for each reader thread.</summary>
+    public static TimeSpan ShutdownTimeout { get; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>What Dispose found (null before it ran): "정상 종료", or the threads that did not end in time.</summary>
+    public string? ShutdownReport { get; private set; }
+
+    /// <summary>Joins each thread with the timeout and returns the names of those still running.</summary>
+    internal static List<string> JoinAll(IEnumerable<Thread> threads, TimeSpan timeout) =>
+        [.. threads.Where(t => !t.Join(timeout)).Select(t => t.Name ?? "thread")];
 }

@@ -61,8 +61,8 @@
                            ToolTip="Windows GPU 성능 카운터의 프로세스별 전용·공유 메모리입니다. GPU 카드의 NVML VRAM과 합산하거나 대체하지 않습니다." />
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                   <RadioButton Style="{StaticResource Iron.Filter}" Content="전체" IsChecked="{Binding Processes.Filter, Converter={StaticResource Equals}, ConverterParameter=전체}" />
-                  <RadioButton Style="{StaticResource Iron.Filter}" Content="5080" IsChecked="{Binding Processes.Filter, Converter={StaticResource Equals}, ConverterParameter='RTX 5080'}" />
-                  <RadioButton Style="{StaticResource Iron.Filter}" Content="5060 Ti" IsChecked="{Binding Processes.Filter, Converter={StaticResource Equals}, ConverterParameter='RTX 5060 Ti'}" />
+                  <RadioButton Style="{StaticResource Iron.Filter}" Content="{Binding Processes.GpuFilter1.Short}" IsChecked="{Binding Processes.GpuFilter1.IsSelected}" Visibility="{Binding Processes.GpuFilter1.IsAvailable, Converter={StaticResource VisibleWhen}}" />
+                  <RadioButton Style="{StaticResource Iron.Filter}" Content="{Binding Processes.GpuFilter2.Short}" IsChecked="{Binding Processes.GpuFilter2.IsSelected}" Visibility="{Binding Processes.GpuFilter2.IsAvailable, Converter={StaticResource VisibleWhen}}" />
                 </StackPanel>
                 <Button Grid.Column="4" Style="{StaticResource Iron.Button.Link}" Content="상세 →" Margin="6,0,0,0" VerticalAlignment="Center"
                         Command="{Binding SelectTabCommand}" CommandParameter="processes" />
@@ -150,7 +150,7 @@
           <DockPanel LastChildFill="True">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
               <Button Style="{StaticResource Iron.Button.Secondary}" Content="{Binding WireView.QuickText}" Command="{Binding ToggleUsbCommand}" Margin="0,0,8,0"
-                      MinWidth="118" ToolTip="WireView Pro II COM 포트를 공식 앱에 양보 / 다시 사용 (Stage 1: 모의)" />
+                      MinWidth="118" ToolTip="{Binding UsbToolTipOverview}" ToolTipService.ShowOnDisabled="True" />
               <Button Style="{StaticResource Iron.Button.Secondary}" Content="장치 설정" Command="{Binding SelectTabCommand}" CommandParameter="devices" />
             </StackPanel>
             <DockPanel VerticalAlignment="Center" Margin="0,0,12,0">

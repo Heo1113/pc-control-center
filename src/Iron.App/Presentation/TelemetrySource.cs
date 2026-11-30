@@ -65,8 +65,10 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
             VramUsedGb = g.VramUsedGb,
             VramTotalGb = g.VramTotalGb, // null stays null (N/A): no assumed card size
             ClockMhz = g.ClockMhz,
+            PowerLimitW = g.PowerLimitW,
         }).ToList(),
-        Cpu = new CpuReading(f.Cpu.LoadPercent, f.Cpu.TctlC, f.Cpu.PackageC, f.Cpu.CoreMaxC),
+        Cpu = new CpuReading(f.Cpu.LoadPercent, f.Cpu.TctlC, f.Cpu.PackageC, f.Cpu.CoreMaxC, f.Cpu.Name, f.Cpu.PackagePowerW),
+        Devices = f.Devices is { } d ? new DeviceInventory(d.FluxUsbPresent, d.WireViewUsbPresent) : null,
         Ram = new RamReading(f.RamUsedGb, f.RamTotalGb), // null stays null (N/A): no assumed RAM size
         Ssd = new SsdReading(f.SsdTemperatureC, f.SsdReadMBps),
         WireView = f.WireView.Connected
@@ -82,7 +84,8 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
                 AttachedGpuIndex = null, // which card the WireView is on is not known from HWiNFO
             }
             : WireViewReading.None,
-        Flux = new FluxReading(false, false),
+        // no send in Stage 2: the display's state is what Windows lists, never "not found" when it is plugged in (IRON-05)
+        Flux = new FluxReading(false, false, SendSupported: false, DevicePresent: f.Devices?.FluxUsbPresent),
         // the command line is the identity module's redacted text, never the process's own
         ProcessesUnavailableReason = f.ProcessesUnavailable,
         Processes = f.Processes.Select(p => new ProcessReading(p.Pid, p.ImageName, p.Adapter, p.DedicatedGb, p.SharedGb, p.UtilizationPercent, p.Engine,
@@ -98,12 +101,15 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
 /// </summary>
 public sealed class RealProcessIdentityProvider(Func<int, ProcessIdentityInfo?> identityOf) : IProcessIdentityProvider
 {
+    /// <summary>The resolver's identity for a row only when it is the same process instance (creation time, or name when unknown).</summary>
+    private ProcessIdentityInfo? Of(ProcessReading r) => identityOf(r.Pid) is { } i && Composer.SameInstance(i, r.StartTicks, r.Name) ? i : null;
+
     private readonly ConditionalWeakTable<ProcessIdentityInfo, ProcessIdentityView> _views = new();
     private readonly Dictionary<(int, string), ProcessIdentityView> _pending = [];
 
     public ProcessIdentityView Identify(ProcessReading reading)
     {
-        if (identityOf(reading.Pid) is { } info)
+        if (Of(reading) is { } info)
         {
             return _views.GetValue(info, ProcessIdentityView.From);
         }

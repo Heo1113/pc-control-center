@@ -122,7 +122,7 @@
                 </Style>
               </Grid.Resources>
               <TextBlock Text="대상 GPU" />
-              <TextBlock Grid.Column="1" Text="ZOTAC RTX 5080 SOLID OC" Foreground="{StaticResource IronInkBezelStrong}" FontWeight="Bold" />
+              <TextBlock Grid.Column="1" Text="{Binding AttachedCardName}" Foreground="{StaticResource IronInkBezelStrong}" FontWeight="Bold" />
               <TextBlock Grid.Row="1" Text="펌웨어" />
               <TextBlock Grid.Row="1" Grid.Column="1" Text="v05 · 읽기 전용 조회" Foreground="{StaticResource IronInkBezelStrong}" FontWeight="Bold" />
               <TextBlock Grid.Row="2" Text="하드웨어 보호" />
@@ -135,7 +135,7 @@
             </Grid>
             <WrapPanel Margin="0,8,0,0">
               <Button Content="{Binding WireView.HandoverButtonText}" Command="{Binding ToggleUsbCommand}" Margin="0,0,10,10" Padding="16,9" MinWidth="180"
-                      IsEnabled="{Binding WireView.IsHandoverBusy, Converter={StaticResource Not}}" ToolTip="Stage 1: 모의 동작 (실제 COM 포트를 열거나 닫지 않음)">
+                      IsEnabled="{Binding WireView.IsHandoverBusy, Converter={StaticResource Not}}" ToolTip="{Binding UsbToolTipDevices}" ToolTipService.ShowOnDisabled="True">
                 <Button.Style>
                   <Style TargetType="Button" BasedOn="{StaticResource Iron.Button.Secondary}">
                     <Style.Triggers>

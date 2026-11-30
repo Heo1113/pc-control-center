@@ -17,11 +17,11 @@ public sealed partial class ProcessRowViewModel(ProcessReading reading) : Observ
     [ObservableProperty] public partial string AdapterShort { get; private set; } = Short(reading.Adapter);
     [ObservableProperty] public partial string DedicatedText { get; private set; } = Fmt.Gb(reading.DedicatedGb);
     [ObservableProperty] public partial string SharedText { get; private set; } = Fmt.Gb(reading.SharedGb);
-    [ObservableProperty] public partial string UtilizationText { get; private set; } = Fmt.Int(reading.UtilizationPercent) + "%";
+    [ObservableProperty] public partial string UtilizationText { get; private set; } = Percent(reading.UtilizationPercent);
     [ObservableProperty] public partial string Engine { get; private set; } = reading.Engine;
 
     /// <summary>More than 3 GB dedicated: the number is drawn in orange (prototype rule).</summary>
-    [ObservableProperty] public partial bool IsHeavy { get; private set; } = reading.DedicatedGb > 3;
+    [ObservableProperty] public partial bool IsHeavy { get; private set; } = reading.DedicatedGb is > 3;
 
     [ObservableProperty] public partial bool IsSelected { get; set; }
 
@@ -51,9 +51,9 @@ public sealed partial class ProcessRowViewModel(ProcessReading reading) : Observ
         AdapterShort = Short(r.Adapter);
         DedicatedText = Fmt.Gb(r.DedicatedGb);
         SharedText = Fmt.Gb(r.SharedGb);
-        UtilizationText = Fmt.Int(r.UtilizationPercent) + "%";
+        UtilizationText = Percent(r.UtilizationPercent);
         Engine = r.Engine;
-        IsHeavy = r.DedicatedGb > 3;
+        IsHeavy = r.DedicatedGb is > 3;
         IsSoftwareAdapter = r.IsSoftwareAdapter;
         UsageNote = Note(r);
         AdapterToolTip = AdapterTip(r);
@@ -67,11 +67,14 @@ public sealed partial class ProcessRowViewModel(ProcessReading reading) : Observ
         }
 
         var lines = others.Select(o => $"· {o.Adapter}: 전용 {Fmt.Gb(o.DedicatedGb)} · 공유 {Fmt.Gb(o.SharedGb)}"
-                                       + (o.Engine.Length > 0 ? $" · {o.Engine} {Fmt.Int(o.UtilizationPercent)}%" : ""));
+                                       + (o.Engine.Length > 0 ? $" · {o.Engine} {Percent(o.UtilizationPercent)}" : ""));
         return $"표시 값은 {r.Adapter} 한 GPU의 사용량입니다 (모든 GPU의 합계가 아님).\n다른 GPU 사용:\n" + string.Join("\n", lines);
     }
 
     private static string AdapterTip(ProcessReading r) => Note(r) is { } note ? r.Adapter + "\n" + note : r.Adapter;
+
+    /// <summary>Engine load; "—" when the engine counters were not read (IRON-04).</summary>
+    public static string Percent(double? value) => value is double v ? Fmt.Int(v) + "%" : Fmt.Missing;
 
     public static string Short(string adapter) => adapter.StartsWith("RTX ", StringComparison.Ordinal) ? adapter[4..] : adapter.Contains("Basic Render", StringComparison.Ordinal) ? "SW" : adapter;
 }
@@ -83,12 +86,43 @@ public sealed partial class ProcessRowViewModel(ProcessReading reading) : Observ
 public sealed partial class ProcessListViewModel : ObservableObject
 {
     public const string All = "전체";
-    public static readonly IReadOnlyList<string> Filters = [All, "RTX 5080", "RTX 5060 Ti"];
+
+    /// <summary>
+    /// The two GPU filter buttons (the layout has two). Their GPUs come from the reading (NVML names; IRON-06): the mock's
+    /// "RTX 5080" / "RTX 5060 Ti", the real PC's own cards. A slot with no GPU is hidden; a third GPU has no button
+    /// (its processes are listed under 전체).
+    /// </summary>
+    public GpuFilterSlot GpuFilter1 { get; }
+
+    /// <inheritdoc cref="GpuFilter1"/>
+    public GpuFilterSlot GpuFilter2 { get; }
+
+    /// <summary>The filters that can be chosen now: 전체 and the GPUs in the two slots.</summary>
+    public IReadOnlyList<string> Filters => [All, .. new[] { GpuFilter1, GpuFilter2 }.Where(f => f.IsAvailable).Select(f => f.Value)];
+
+    public ProcessListViewModel()
+    {
+        GpuFilter1 = new GpuFilterSlot(this, "RTX 5080");
+        GpuFilter2 = new GpuFilterSlot(this, "RTX 5060 Ti");
+    }
+
+    /// <summary>Stage 2: the GPUs of the reading (NVML order). The first two become the filter buttons.</summary>
+    public void SetGpus(IReadOnlyList<string> gpuNames)
+    {
+        var names = gpuNames.Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        GpuFilter1.Set(names.Count > 0 ? names[0] : null);
+        GpuFilter2.Set(names.Count > 1 ? names[1] : null);
+        if (Filter != All && !Filters.Contains(Filter))
+        {
+            Filter = All;
+        }
+    }
 
     /// <summary>One load history per process instance and GPU: a reused PID, or the same process on another GPU, never shares one.</summary>
     public readonly record struct UsageKey(int Pid, long StartTicks, string AdapterId);
 
     private readonly Dictionary<UsageKey, History> _histories = [];
+    private DateTimeOffset _now = DateTimeOffset.UnixEpoch;
     private readonly Dictionary<(int Pid, long StartTicks), ProcessRowViewModel> _rows = [];
     private IReadOnlyList<ProcessReading> _latest = [];
 
@@ -142,8 +176,10 @@ public sealed partial class ProcessListViewModel : ObservableObject
     }
 
     /// <param name="unavailable">Stage 2: why there is no current list (WDDM failed or stale); shown instead of "no process".</param>
-    public void Apply(IReadOnlyList<ProcessReading> processes, SensorPhase phase, string? unavailable = null)
+    public void Apply(IReadOnlyList<ProcessReading> processes, SensorPhase phase, string? unavailable = null, DateTimeOffset? at = null)
     {
+        // histories are kept by time (IRON-07); callers without a time (tests) get one second per reading
+        _now = at ?? _now.AddSeconds(1);
         _latest = processes;
         var alive = new HashSet<UsageKey>();
         var instances = new HashSet<(int, long)>();
@@ -161,7 +197,7 @@ public sealed partial class ProcessListViewModel : ObservableObject
                         _histories[key] = history = new History();
                     }
 
-                    history.Add(u.UtilizationPercent);
+                    history.Add(_now, u.UtilizationPercent);
                 }
             }
         }
@@ -186,7 +222,12 @@ public sealed partial class ProcessListViewModel : ObservableObject
         Refresh();
     }
 
-    partial void OnFilterChanged(string value) => Refresh();
+    partial void OnFilterChanged(string value)
+    {
+        GpuFilter1?.Changed();
+        GpuFilter2?.Changed();
+        Refresh();
+    }
     partial void OnSearchChanged(string value) => Refresh();
     partial void OnShowSoftwareAdapterChanged(bool value) => Refresh();
 
@@ -202,7 +243,7 @@ public sealed partial class ProcessListViewModel : ObservableObject
             newValue.IsSelected = true;
         }
 
-        SelectedHistory = newValue is not null && _histories.TryGetValue(newValue.HistoryKey, out var h) ? h.Snapshot() : [];
+        SelectedHistory = newValue is not null && _histories.TryGetValue(newValue.HistoryKey, out var h) ? h.Snapshot(_now) : [];
     }
 
     [RelayCommand]
@@ -213,7 +254,7 @@ public sealed partial class ProcessListViewModel : ObservableObject
 
     private void Refresh()
     {
-        var ordered = OnFilter(_latest, Filter).OrderByDescending(p => p.DedicatedGb).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var ordered = OnFilter(_latest, Filter).OrderByDescending(p => p.DedicatedGb ?? -1).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
         var byAdapter = ordered;
         var overview = byAdapter.Where(p => !p.IsSoftwareAdapter).Take(OverviewLimit).ToList();
         var search = Search.Trim();
@@ -236,7 +277,7 @@ public sealed partial class ProcessListViewModel : ObservableObject
 
         if (selected is not null && _histories.TryGetValue(selected.HistoryKey, out var history))
         {
-            SelectedHistory = history.Snapshot();
+            SelectedHistory = history.Snapshot(_now);
         }
 
         var hidden = byAdapter.Count(p => p.IsSoftwareAdapter && !ShowSoftwareAdapter);
@@ -258,7 +299,7 @@ public sealed partial class ProcessListViewModel : ObservableObject
 
         var ids = processes.SelectMany(p => p.Usages).Where(u => u.Adapter == filter).Select(u => u.Id).ToHashSet();
         return processes
-            .Select(p => (p, use: p.Usages.Where(u => ids.Contains(u.Id)).OrderByDescending(u => u.DedicatedGb).FirstOrDefault()))
+            .Select(p => (p, use: p.Usages.Where(u => ids.Contains(u.Id)).OrderByDescending(u => u.DedicatedGb ?? -1).FirstOrDefault()))
             .Where(x => x.use is not null)
             .Select(x => x.use!.Id == x.p.Shown.Id ? x.p : x.p.On(x.use!));
     }
@@ -296,4 +337,43 @@ public sealed partial class ProcessListViewModel : ObservableObject
             rows.Add(row);
         }
     }
+}
+
+/// <summary>One GPU filter button: its GPU (full name for the 프로세스 tab, short for the overview) and whether it is the filter.</summary>
+public sealed partial class GpuFilterSlot(ProcessListViewModel owner, string value) : ObservableObject
+{
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Short), nameof(IsSelected))]
+    public partial string Value { get; private set; } = value;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSelected))]
+    public partial bool IsAvailable { get; private set; } = true;
+
+    /// <summary>The overview's label ("5080").</summary>
+    public string Short => ProcessRowViewModel.Short(Value);
+
+    /// <summary>Two-way: checking the button sets the filter to this GPU.</summary>
+    public bool IsSelected
+    {
+        get => IsAvailable && owner.Filter == Value;
+        set
+        {
+            if (value && IsAvailable)
+            {
+                owner.Filter = Value;
+            }
+        }
+    }
+
+    internal void Set(string? gpu)
+    {
+        IsAvailable = gpu is not null;
+        if (gpu is not null)
+        {
+            Value = gpu;
+        }
+    }
+
+    internal void Changed() => OnPropertyChanged(nameof(IsSelected));
 }

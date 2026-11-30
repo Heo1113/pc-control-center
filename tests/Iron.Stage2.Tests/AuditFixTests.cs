@@ -173,3 +173,137 @@ public class HwInfoFreshnessTests
         Assert.Contains("너무 큽니다", src.Status.Detail, StringComparison.Ordinal);
     }
 }
+
+/// <summary>IRON-04 (a counter not read is not 0) and the identity / WDDM process-instance check.</summary>
+public class WddmAndIdentityTests
+{
+    private static readonly DateTimeOffset Started = new(2026, 11, 30, 1, 2, 3, TimeSpan.Zero);
+
+    private static PcControlCenter.GpuMemory.GpuMemorySnapshot Snapshot(bool enginesRead, bool? dedicatedRead, DateTimeOffset? start, params PcControlCenter.GpuMemory.GpuProcessMemory[] p) => new()
+    {
+        Timestamp = DateTimeOffset.UnixEpoch,
+        Source = "test",
+        EnginesRead = enginesRead,
+        DedicatedProcessCountersRead = dedicatedRead,
+        Adapters = [new PcControlCenter.GpuMemory.GpuAdapterMemory { Luid = 1, Info = new PcControlCenter.GpuMemory.GpuAdapterInfo(1, "NVIDIA GeForce RTX 5080", 0x10DE, 16L << 30, 0, false) }],
+        Processes = p,
+        ProcessTable = new Dictionary<int, PcControlCenter.GpuMemory.ProcessEntry>
+        {
+            [100] = new(100, 4, "python.exe", start, start is null ? PcControlCenter.GpuMemory.ProcessIdentityState.StartTimeUnavailable : PcControlCenter.GpuMemory.ProcessIdentityState.Verified),
+        },
+    };
+
+    private static Iron.ProcessIdentity.ProcessIdentityInfo Identity(string image, long fileTime) => new()
+    {
+        Key = new Iron.ProcessIdentity.ProcessKey(100, fileTime),
+        ImageName = image,
+        Source = Iron.ProcessIdentity.IdentitySource.Native,
+        Title = new Iron.ProcessIdentity.IdentityText(image, Iron.ProcessIdentity.IdentityConfidence.Confirmed, "test"),
+        RedactedCommandLine = image + " --x",
+    };
+
+    [Fact]
+    public void UnreadCountersAreNullNotZero()
+    {
+        var notRead = Composer.Processes(Snapshot(false, false, Started,
+            new PcControlCenter.GpuMemory.GpuProcessMemory { ProcessId = 100, Luid = 1, DedicatedBytes = null, SharedBytes = 32L << 20 }), _ => null).Single();
+        Assert.Null(notRead.DedicatedGb);
+        Assert.Equal(0.03, notRead.SharedGb);
+        Assert.Null(notRead.UtilizationPercent); // engines not read: unknown, not idle
+        Assert.Equal("", notRead.Engine);
+
+        var idle = Composer.Processes(Snapshot(true, true, Started,
+            new PcControlCenter.GpuMemory.GpuProcessMemory { ProcessId = 100, Luid = 1, DedicatedBytes = 1L << 30, SharedBytes = 0, Engines = null }), _ => null).Single();
+        Assert.Equal(1, idle.DedicatedGb);
+        Assert.Equal(0, idle.SharedGb); // read and zero: a real 0
+        Assert.Equal(0, idle.UtilizationPercent); // engines read, none for this process: idle
+    }
+
+    [Fact]
+    public void FailedSeriesMakeWddmPartialAndAnEmptyListSaysWhy()
+    {
+        var ok = Snapshot(true, true, Started, new PcControlCenter.GpuMemory.GpuProcessMemory { ProcessId = 100, Luid = 1, DedicatedBytes = 1L << 30 });
+        Assert.Equal(SourceState.Live, Stage2Collector.WddmStatus(ok, enginesWanted: true).State);
+
+        var failed = Snapshot(false, false, Started) with
+        {
+            Issues = [new LocalAiPerf.Core.Hardware.SensorIssue("Windows PDH", "counters", LocalAiPerf.Core.Hardware.SensorStatus.Error, "PDH_CSTATUS_NO_COUNTER")],
+        };
+        var state = Stage2Collector.WddmStatus(failed, enginesWanted: true);
+        Assert.Equal(SourceState.Partial, state.State);
+        Assert.Contains("프로세스 전용 메모리", state.Detail, StringComparison.Ordinal);
+        Assert.Contains("엔진 부하", state.Detail, StringComparison.Ordinal);
+        Assert.Contains("PDH_CSTATUS_NO_COUNTER", state.Detail, StringComparison.Ordinal);
+
+        var time = TimeProvider.System;
+        var timed = new Timed<PcControlCenter.GpuMemory.GpuMemorySnapshot>(failed, time.GetTimestamp());
+        SourceStatus[] sources =
+        [
+            new("NVML (GPU)", SourceState.Live), new("Windows CPU·RAM", SourceState.Live), state,
+            new("디스크 읽기(PDH)", SourceState.Live), new("프로세스 식별", SourceState.Live), new("HWiNFO REST", SourceState.Off),
+        ];
+        var fresh = Stage2Collector.Fresh(time, null, TimeSpan.FromSeconds(1), timed, TimeSpan.FromSeconds(2), sources);
+        Assert.StartsWith("WDDM 프로세스 메모리 카운터를 읽지 못해", fresh.ProcessesUnavailable, StringComparison.Ordinal);
+        var frame = Composer.Compose(DateTimeOffset.UnixEpoch, null, false, fresh.GpuMemory, null, null, _ => null, fresh.Sources, fresh.ProcessesUnavailable);
+        Assert.Empty(frame.Processes);
+        Assert.Equal(fresh.ProcessesUnavailable, frame.ProcessesUnavailable); // not "no process uses the GPU"
+    }
+
+    [Fact]
+    public void IdentityIsAttachedOnlyToTheSameProcessInstance()
+    {
+        var mem = new PcControlCenter.GpuMemory.GpuProcessMemory { ProcessId = 100, Luid = 1, DedicatedBytes = 1L << 30 };
+        var same = Identity("python.exe", Started.ToFileTime());
+        var earlier = Identity("python.exe", Started.AddMinutes(-5).ToFileTime()); // an earlier process that had PID 100
+
+        var row = Composer.Processes(Snapshot(true, true, Started, mem), _ => same).Single();
+        Assert.Same(same, row.Identity);
+        Assert.Equal("python.exe --x", row.CommandLine);
+
+        row = Composer.Processes(Snapshot(true, true, Started, mem), _ => earlier).Single();
+        Assert.Null(row.Identity); // PID reused: no name, role or command line of the earlier process
+        Assert.Equal("", row.CommandLine);
+
+        // the WDDM reader could not read the creation time (protected process): only the same executable name is accepted
+        row = Composer.Processes(Snapshot(true, true, null, mem), _ => earlier).Single();
+        Assert.Same(earlier, row.Identity);
+        row = Composer.Processes(Snapshot(true, true, null, mem), _ => Identity("node.exe", Started.ToFileTime())).Single();
+        Assert.Null(row.Identity);
+        Assert.Equal(0, row.StartTicks);
+    }
+}
+
+/// <summary>IRON-08: shutdown waits for the reader threads, reports one that does not end, and releases nothing it still uses.</summary>
+public class ShutdownTests
+{
+    [Fact]
+    public void JoinReportsAThreadThatDoesNotEndInTime()
+    {
+        using var hold = new ManualResetEventSlim(false);
+        var stuck = new Thread(() => hold.Wait()) { IsBackground = true, Name = "IRON processes" };
+        var quick = new Thread(() => { }) { IsBackground = true, Name = "IRON hardware" };
+        stuck.Start();
+        quick.Start();
+        var still = Stage2Collector.JoinAll([quick, stuck], TimeSpan.FromMilliseconds(200));
+        Assert.Equal(["IRON processes"], still);
+        hold.Set();
+        Assert.True(stuck.Join(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public void StartOnceDisposeTwiceAndNothingAfterDispose()
+    {
+        var collector = new Stage2Collector(new Stage2Options { HwInfoUrl = null, HardwareInterval = TimeSpan.FromMilliseconds(200), ProcessInterval = TimeSpan.FromMilliseconds(200) });
+        collector.Start();
+        collector.Start(); // no second set of threads
+        Thread.Sleep(600);
+        Assert.True(collector.Stats.HardwareReads > 0);
+        collector.Dispose();
+        Assert.Equal("정상 종료", collector.ShutdownReport);
+        var reads = collector.Stats.HardwareReads;
+        collector.Dispose(); // idempotent
+        collector.Start(); // nothing starts after Dispose
+        Thread.Sleep(400);
+        Assert.Equal(reads, collector.Stats.HardwareReads); // no read was published after shutdown
+    }
+}

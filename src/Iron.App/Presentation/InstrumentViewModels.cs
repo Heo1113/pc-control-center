@@ -45,7 +45,8 @@ public sealed partial class GpuCardViewModel(int index) : ObservableObject
 /// <summary>One stone module of the system row (CPU, system RAM, NVMe SSD, GPU board power).</summary>
 public sealed partial class SystemTileViewModel(string label) : ObservableObject
 {
-    public string Label { get; } = label;
+    /// <summary>The module's caption ("CPU (9800X3D)"); Stage 2 sets the CPU model Windows reports.</summary>
+    [ObservableProperty] public partial string Label { get; set; } = label;
 
     [ObservableProperty] public partial string Value { get; private set; } = Fmt.Missing;
     [ObservableProperty] public partial string Sub { get; private set; } = "";
@@ -86,23 +87,79 @@ public sealed partial class PinViewModel(int index) : ObservableObject
     }
 }
 
-/// <summary>The last 60 readings of a value, oldest first (null = not measured: a gap in the line, never a 0).</summary>
-public sealed class History(int capacity = 60)
+/// <summary>
+/// The last 60 seconds of a value, by time (IRON-07): samples are kept with their time and the chart gets 60 one-second
+/// slots, so "최근 60초" is 60 s whatever the screen refresh interval is (500 ms: the newer of two samples per second;
+/// 5 s: each value held until the next one). A slot more than <see cref="Hold"/> after the last sample is empty (a gap, not
+/// an invented line); a sample whose value is null stays null.
+/// </summary>
+public sealed class History(int seconds = 60)
 {
-    private readonly Queue<double?> _values = new();
+    /// <summary>How long a value is carried over empty slots (longer than the slowest refresh, 5 s).</summary>
+    public static readonly TimeSpan Hold = TimeSpan.FromSeconds(10);
 
-    public int Capacity { get; } = capacity;
+    private readonly Queue<(DateTimeOffset At, double? Value)> _samples = new();
 
-    public void Add(double? value)
+    /// <summary>Slots (seconds) of the snapshot.</summary>
+    public int Capacity { get; } = seconds;
+
+    public void Add(DateTimeOffset at, double? value)
     {
-        _values.Enqueue(value);
-        while (_values.Count > Capacity)
+        _samples.Enqueue((at, value));
+        var oldest = at - TimeSpan.FromSeconds(Capacity) - Hold;
+        while (_samples.Count > 0 && _samples.Peek().At < oldest)
         {
-            _values.Dequeue();
+            _samples.Dequeue();
+        }
+
+        while (_samples.Count > 20 * Capacity) // a safety cap (20 samples a second)
+        {
+            _samples.Dequeue();
         }
     }
 
-    public double?[] Snapshot() => [.. _values];
+    /// <summary>One value per second for the <see cref="Capacity"/> seconds ending at <paramref name="now"/> (oldest first).</summary>
+    public double?[] Snapshot(DateTimeOffset now)
+    {
+        var slots = new double?[Capacity];
+        var filled = new bool[Capacity];
+        var lastAt = new DateTimeOffset[Capacity];
+        foreach (var (at, value) in _samples)
+        {
+            var back = (now - at).Ticks;
+            if (back < 0)
+            {
+                continue;
+            }
 
-    public void Clear() => _values.Clear();
+            var slot = Capacity - 1 - (int)(back / TimeSpan.TicksPerSecond);
+            if (slot >= 0)
+            {
+                slots[slot] = value; // samples come in time order: the newest in a second wins
+                filled[slot] = true;
+                lastAt[slot] = at;
+            }
+        }
+
+        // carry a value over empty seconds while its sample is recent enough (slow refresh), never across a long gap
+        (DateTimeOffset At, double? Value)? held = _samples.Where(s => s.At <= now - TimeSpan.FromSeconds(Capacity)).Select(s => ((DateTimeOffset, double?)?)s).LastOrDefault();
+        for (var i = 0; i < Capacity; i++)
+        {
+            if (filled[i])
+            {
+                held = (lastAt[i], slots[i]);
+                continue;
+            }
+
+            var slotEnd = now - TimeSpan.FromSeconds(Capacity - 1 - i);
+            if (held is { } h && slotEnd - h.At <= Hold)
+            {
+                slots[i] = h.Value;
+            }
+        }
+
+        return slots;
+    }
+
+    public void Clear() => _samples.Clear();
 }

@@ -17,7 +17,7 @@ public static class Composer
 
     public static Stage2Frame Compose(DateTimeOffset now, HardwareSnapshot? hardware, bool gpuReaderAvailable, GpuMemorySnapshot? gpuMemory,
         HwInfoValues? hwinfo, double? diskReadBytesPerSec, Func<int, ProcessIdentityInfo?> identityOf, IReadOnlyList<SourceStatus> sources,
-        string? processesUnavailable = null)
+        string? processesUnavailable = null, Stage2Devices? devices = null, string? cpuName = null)
     {
         var phase = hardware is null ? Stage2Phase.Initializing : gpuReaderAvailable && hardware.Gpus.Count > 0 ? Stage2Phase.Ready : Stage2Phase.NoDevice;
         var gpus = hardware?.Gpus.OrderBy(g => g.Index).Select(g => new Stage2Gpu(
@@ -28,23 +28,47 @@ public static class Composer
             g.UtilizationPercent,
             g.MemoryUsedBytes is long used ? Math.Round(used / Gb, 2) : null,
             g.MemoryTotalBytes is long total ? Math.Round(total / Gb, 1) : null,
-            g.GraphicsClockMhz)).ToList() ?? [];
+            g.GraphicsClockMhz,
+            g.PowerLimitW)).ToList() ?? [];
         var system = hardware?.System;
         return new Stage2Frame
         {
             Timestamp = now,
             Phase = phase,
             Gpus = gpus,
-            Cpu = new Stage2Cpu(system?.CpuUtilizationPercent, hwinfo?.CpuTctlC, null, null),
+            Cpu = new Stage2Cpu(system?.CpuUtilizationPercent, hwinfo?.CpuTctlC, null, null, cpuName, hwinfo?.CpuPackagePowerW),
+            Devices = devices,
             RamUsedGb = system?.MemoryUsedBytes is long ru ? Math.Round(ru / Gb, 1) : null,
             RamTotalGb = system?.MemoryTotalBytes is long rt ? Math.Round(rt / Gb, 0) : null,
             SsdTemperatureC = hwinfo?.NvmeMaxTempC,
             SsdReadMBps = diskReadBytesPerSec is double b ? Math.Round(b / (1024 * 1024), 1) : null,
             WireView = hwinfo is { WireView.Connected: true } h ? h.WireView with { Sequence = h.Sequence } : Stage2WireView.None,
             Processes = gpuMemory is null ? [] : Processes(gpuMemory, identityOf),
-            ProcessesUnavailable = gpuMemory is null ? processesUnavailable : null,
+            ProcessesUnavailable = gpuMemory is null || gpuMemory.Processes.Count == 0 ? processesUnavailable : null,
             Sources = sources,
         };
+    }
+
+    /// <summary>
+    /// The model of a Windows processor name for the CPU tile ("AMD Ryzen 7 9800X3D 8-Core Processor" → "9800X3D",
+    /// "Intel(R) Core(TM) i9-14900K" → "i9-14900K", "Intel(R) Core(TM) Ultra 9 285K" → "Ultra 9 285K"); the trimmed name otherwise.
+    /// </summary>
+    public static string? ShortCpuName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        var n = System.Text.RegularExpressions.Regex.Replace(name, @"\((R|TM)\)", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        var m = System.Text.RegularExpressions.Regex.Match(n, @"Ryzen(?: Threadripper)?(?: PRO)? \d+ (\w+)|Ryzen(?: Threadripper)? (\w+)|Core (Ultra \d+ \w+|i\d-\w+)|Xeon\S* (\S+)");
+        if (m.Success)
+        {
+            return m.Groups.Cast<System.Text.RegularExpressions.Group>().Skip(1).First(g => g.Success).Value;
+        }
+
+        n = System.Text.RegularExpressions.Regex.Replace(n, @"\s+\d+-Core Processor$|\s+Processor$|\s+CPU @.*$", "").Trim();
+        return n.Length > 24 ? n[..24] : n;
     }
 
     /// <summary>"NVIDIA GeForce RTX 5080" → "RTX 5080" (the card label of Stage 1).</summary>
@@ -81,14 +105,17 @@ public static class Composer
             adapters.TryGetValue(p.Luid, out var info);
             var name = s.ProcessTable.TryGetValue(p.ProcessId, out var entry) ? entry.Name : "PID " + p.ProcessId;
             var image = name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || name.StartsWith("PID ", StringComparison.Ordinal) ? name : name + ".exe";
-            var (util, engine) = TopEngine(p.Engines);
-            var identity = identityOf(p.ProcessId);
+            var (util, engine) = TopEngine(p.Engines, s.EnginesRead);
+            var start = entry?.StartTime?.UtcTicks ?? 0;
+            // the resolver's identity of this PID only if it is the same process instance as this WDDM row (a PID reused
+            // between the two snapshots must not get the earlier process's name, role or command line)
+            var identity = identityOf(p.ProcessId) is { } found && SameInstance(found, start, image) ? found : null;
             rows.Add(new Stage2Process(
                 p.ProcessId,
                 identity?.ImageName ?? image,
                 ShortGpuName(info?.Name) ?? GpuLuid.Format(p.Luid),
-                Math.Round((p.DedicatedBytes ?? 0) / Gb, 2),
-                Math.Round((p.SharedBytes ?? 0) / Gb, 2),
+                ToGb(p.DedicatedBytes),
+                ToGb(p.SharedBytes),
                 util,
                 engine,
                 identity?.RedactedCommandLine ?? "",
@@ -96,23 +123,48 @@ public static class Composer
                 identity,
                 [.. group.Where(x => !ReferenceEquals(x, p) && ((x.DedicatedBytes ?? 0) > 0 || (x.SharedBytes ?? 0) > 0))
                     .OrderByDescending(x => x.DedicatedBytes ?? 0)
-                    .Select(x => Share(x, adapters.GetValueOrDefault(x.Luid)))],
+                    .Select(x => Share(x, adapters.GetValueOrDefault(x.Luid), s.EnginesRead))],
                 p.Luid,
-                entry?.StartTime?.UtcTicks ?? 0));
+                start));
         }
 
         return rows;
     }
 
-    private static AdapterShare Share(GpuProcessMemory x, GpuAdapterInfo? info)
+    /// <summary>A counter value that was not read stays null (shown as "—"), never 0 (IRON-04).</summary>
+    private static double? ToGb(long? bytes) => bytes is long b ? Math.Round(b / Gb, 2) : null;
+
+    /// <summary>
+    /// Whether the resolver's identity is the process of this WDDM row: same creation time when both are known (the resolver
+    /// keeps the kernel FILETIME, the WDDM table a UTC DateTimeOffset); when WDDM could not read the creation time (protected
+    /// or other users' processes), the executable names must agree.
+    /// </summary>
+    public static bool SameInstance(ProcessIdentityInfo info, long startUtcTicks, string imageName)
     {
-        var (util, engine) = TopEngine(x.Engines);
-        return new AdapterShare(ShortGpuName(info?.Name) ?? GpuLuid.Format(x.Luid), Math.Round((x.DedicatedBytes ?? 0) / Gb, 2),
-            Math.Round((x.SharedBytes ?? 0) / Gb, 2), x.Luid, util, engine, info?.IsSoftware ?? false);
+        if (startUtcTicks > 0 && info.Key.CreateTimeTicks > 0)
+        {
+            var fileTime = new DateTime(startUtcTicks, DateTimeKind.Utc).ToFileTimeUtc();
+            return Math.Abs(fileTime - info.Key.CreateTimeTicks) <= TimeSpan.TicksPerMillisecond;
+        }
+
+        return string.Equals(info.ImageName, imageName, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static (double Util, string Engine) TopEngine(EngineUsage? e)
+    private static AdapterShare Share(GpuProcessMemory x, GpuAdapterInfo? info, bool enginesRead)
     {
+        var (util, engine) = TopEngine(x.Engines, enginesRead);
+        return new AdapterShare(ShortGpuName(info?.Name) ?? GpuLuid.Format(x.Luid), ToGb(x.DedicatedBytes), ToGb(x.SharedBytes), x.Luid, util, engine,
+            info?.IsSoftware ?? false);
+    }
+
+    /// <summary>Engine load: null when the engine counters were not read for this reading; 0 when read and the process was idle.</summary>
+    private static (double? Util, string Engine) TopEngine(EngineUsage? e, bool enginesRead)
+    {
+        if (!enginesRead)
+        {
+            return (null, "");
+        }
+
         if (e is null)
         {
             return (0, "");

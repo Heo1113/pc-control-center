@@ -49,14 +49,14 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBlock Text="RTX 5080" Style="{StaticResource Key}" />
+        <TextBlock Text="{Binding GpuLabel0}" Style="{StaticResource Key}" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
           <TextBlock Text="{Binding Gpus[0].TemperatureText}" Style="{StaticResource Val}"
                      Foreground="{Binding Gpus[0].IsHot, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkErrorOnBezel|IronInkBezelStrong}" />
           <TextBlock Text=" · " Style="{StaticResource Val}" Foreground="{StaticResource IronInkBezelMuted}" />
           <TextBlock Text="{Binding Gpus[0].VramShortText}" Style="{StaticResource Val}" />
         </StackPanel>
-        <TextBlock Grid.Row="1" Text="RTX 5060 Ti" Style="{StaticResource Key}" />
+        <TextBlock Grid.Row="1" Text="{Binding GpuLabel1}" Style="{StaticResource Key}" />
         <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
           <TextBlock Text="{Binding Gpus[1].TemperatureText}" Style="{StaticResource Val}"
                      Foreground="{Binding Gpus[1].IsHot, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkErrorOnBezel|IronInkBezelStrong}" />

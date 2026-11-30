@@ -214,12 +214,17 @@ public sealed class HwInfoRestSource : IDisposable
                 using var doc = await GetJsonAsync("/api/sensors/read", _requestLimit, ct).ConfigureAwait(false);
                 Interlocked.Increment(ref _ok);
                 consecutiveFailures = 0;
+                if (ct.IsCancellationRequested)
+                {
+                    return; // not published after shutdown began
+                }
+
                 Accept(doc.RootElement, _sdb);
                 due += _interval;
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            catch (Exception ex) when (ct.IsCancellationRequested && ex is OperationCanceledException or ObjectDisposedException or HttpRequestException)
             {
-                return;
+                return; // shutting down: nothing is published after this (IRON-08)
             }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException or KeyNotFoundException
                                            or InvalidOperationException or FormatException)
@@ -398,15 +403,19 @@ public sealed class HwInfoRestSource : IDisposable
         }
 
         _stop.Cancel();
+        var ended = true;
         try
         {
-            _loop?.Wait(TimeSpan.FromSeconds(3));
+            ended = _loop?.Wait(TimeSpan.FromSeconds(3)) ?? true;
         }
         catch (AggregateException)
         {
         }
 
-        _http.Dispose();
-        _stop.Dispose();
+        _http.Dispose(); // cancels a request still in flight
+        if (ended)
+        {
+            _stop.Dispose(); // only when the loop no longer waits on it
+        }
     }
 }

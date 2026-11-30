@@ -118,5 +118,8 @@ public static class Fmt
     public static string Mhz(double? value) => value is double v ? v.ToString("0", C) + " MHz" : Missing;
     public static string Percent2(double? value) => value is double v ? (Math.Round(v) + 0.0).ToString("00", C) + "%" : Missing;
     public static string Gb(double value) => value.ToString("0.00", C) + " GB";
+
+    /// <summary>A WDDM memory value; "—" when the counter was not read (never "0.00 GB").</summary>
+    public static string Gb(double? value) => value is double v ? Gb(v) : Missing;
     public static string Krw(decimal value) => value.ToString("#,0", C);
 }

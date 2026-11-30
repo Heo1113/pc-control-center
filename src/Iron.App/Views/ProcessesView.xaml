@@ -21,8 +21,8 @@
         </Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <RadioButton Style="{StaticResource Iron.Filter}" Content="전체" IsChecked="{Binding Processes.Filter, Converter={StaticResource Equals}, ConverterParameter=전체}" />
-          <RadioButton Style="{StaticResource Iron.Filter}" Content="RTX 5080" IsChecked="{Binding Processes.Filter, Converter={StaticResource Equals}, ConverterParameter='RTX 5080'}" />
-          <RadioButton Style="{StaticResource Iron.Filter}" Content="RTX 5060 Ti" IsChecked="{Binding Processes.Filter, Converter={StaticResource Equals}, ConverterParameter='RTX 5060 Ti'}" />
+          <RadioButton Style="{StaticResource Iron.Filter}" Content="{Binding Processes.GpuFilter1.Value}" IsChecked="{Binding Processes.GpuFilter1.IsSelected}" Visibility="{Binding Processes.GpuFilter1.IsAvailable, Converter={StaticResource VisibleWhen}}" />
+          <RadioButton Style="{StaticResource Iron.Filter}" Content="{Binding Processes.GpuFilter2.Value}" IsChecked="{Binding Processes.GpuFilter2.IsSelected}" Visibility="{Binding Processes.GpuFilter2.IsAvailable, Converter={StaticResource VisibleWhen}}" />
         </StackPanel>
         <CheckBox Grid.Column="1" Style="{StaticResource Iron.Switch}" Foreground="{StaticResource IronInkChassis}" Margin="16,0,0,0" Padding="0"
                   VerticalAlignment="Center" IsChecked="{Binding Processes.ShowSoftwareAdapter}"

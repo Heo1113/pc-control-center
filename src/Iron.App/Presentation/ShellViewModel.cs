@@ -30,7 +30,8 @@ public sealed partial class ShellViewModel : ObservableObject
         _scheduler = scheduler;
         Processes = identities is null ? new ProcessListViewModel() : new ProcessListViewModel { IdentityProvider = identities };
         Gpus = new[] { new GpuCardViewModel(0), new GpuCardViewModel(1) }; // an array: XAML binds Gpus[0], Gpus[1]
-        Cpu = new SystemTileViewModel("CPU (9800X3D)");
+        // the mock names the simulated PC; real data names what Windows reports (IRON-06)
+        Cpu = new SystemTileViewModel(_source.IsMock ? "CPU (9800X3D)" : "CPU");
         Ram = new SystemTileViewModel("시스템 RAM");
         Ssd = new SystemTileViewModel("NVMe SSD");
         Board = new SystemTileViewModel("GPU 보드 전력");
@@ -40,7 +41,8 @@ public sealed partial class ShellViewModel : ObservableObject
         GpuTemperatureLimit = new NumericSetting("GPU 온도 UI 주의 기준", "°C", 55, 95, 72, 0, _ => Reevaluate());
         PinCurrentLimit = new NumericSetting("WireView 핀 전류 UI 주의 기준", "A", 4.0, 9.0, 7.0, 1, _ => Reevaluate());
         Tariff = new NumericSetting("전기요금 단가", "₩/kWh", 0, 2000, 185, 0, _ => Reevaluate());
-        IntervalMs = new NumericSetting("센서 수집 주기", "ms", 500, 5000, 1000, 0, v => IntervalChanged?.Invoke(TimeSpan.FromMilliseconds(v)));
+        // the window's refresh only: NVML/Windows (1 s), WDDM (2 s) and HWiNFO (1 s) keep their own periods (IRON-07)
+        IntervalMs = new NumericSetting("화면 갱신 주기", "ms", 500, 5000, 1000, 0, v => IntervalChanged?.Invoke(TimeSpan.FromMilliseconds(v)));
         _mock.State.PropertyChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(MockSummary));
@@ -199,7 +201,59 @@ public sealed partial class ShellViewModel : ObservableObject
         });
     }
 
-    [RelayCommand]
+    /// <summary>
+    /// RELEASE USB / F9 hand the WireView's COM port to the maker's app in the mock only. With real data IRON never opens
+    /// that port (HWiNFO reads the WireView), so there is nothing to release: the command is off (IRON-05).
+    /// </summary>
+    public bool CanToggleUsb => _source.IsMock;
+
+    /// <summary>Tooltip of the USB buttons with real data (they are disabled; the tooltip says why).</summary>
+    public const string RealUsbToolTip = "실측 모드: IRON은 WireView USB(COM) 포트를 열지 않습니다. 값은 HWiNFO를 통해 읽으므로 해제할 포트가 없습니다.";
+
+    public string UsbToolTipOverview => _source.IsMock ? "WireView Pro II COM 포트를 공식 앱에 양보 / 다시 사용 (Stage 1: 모의)" : RealUsbToolTip;
+    public string UsbToolTipPower => _source.IsMock ? "RELEASE USB: 읽기를 멈추고 COM 포트를 닫아 공식 앱에 양보 · RESUME: 다시 연결 (Stage 1: 모의, 실제 포트를 열지 않음)" : RealUsbToolTip;
+    public string UsbToolTipDevices => _source.IsMock ? "Stage 1: 모의 동작 (실제 COM 포트를 열거나 닫지 않음)" : RealUsbToolTip;
+
+    /// <summary>Where the WireView values come from (the power view's source line).</summary>
+    public string WireViewSourceText => _source.IsMock ? "출처: WIREVIEW USB" : "출처: HWiNFO REST";
+
+    [ObservableProperty] public partial string GpuLabel0 { get; private set; } = "RTX 5080";
+    [ObservableProperty] public partial string GpuLabel1 { get; private set; } = "RTX 5060 Ti";
+    [ObservableProperty] public partial string WireViewTitle { get; private set; } = "WireView Pro II Wired · RTX 5080 SOLID OC";
+    [ObservableProperty] public partial string AttachedBoardLabel { get; private set; } = "RTX 5080 보드 전력";
+    [ObservableProperty] public partial string AttachedTrendLabel { get; private set; } = "5080 NVML";
+    [ObservableProperty] public partial string AttachedCardName { get; private set; } = "ZOTAC RTX 5080 SOLID OC";
+
+    /// <summary>
+    /// Device names shown in fixed places (tray rows, power view, devices view). The mock keeps the simulated PC's names;
+    /// real data shows the GPUs NVML reports, and "연결 GPU 미확인" where only the WireView's card would be named (IRON-06/10).
+    /// </summary>
+    private void UpdateDeviceLabels(TelemetryFrame frame)
+    {
+        if (_source.IsMock)
+        {
+            return;
+        }
+
+        GpuLabel0 = frame.Gpus.Count > 0 ? frame.Gpus[0].Name : "GPU 없음";
+        GpuLabel1 = frame.Gpus.Count > 1 ? frame.Gpus[1].Name : "GPU 없음";
+        var attached = frame.WireView.AttachedGpuIndex is int ai && ai >= 0 && ai < frame.Gpus.Count ? frame.Gpus[ai].Name : null;
+        WireViewTitle = "WireView Pro II · " + (attached ?? "연결 GPU 미확인");
+        AttachedBoardLabel = attached is null ? "보드 전력 (연결 GPU 미확인)" : attached + " 보드 전력";
+        AttachedTrendLabel = attached is null ? "NVML (연결 GPU 미확인)" : ProcessRowViewModel.Short(attached) + " NVML";
+        AttachedCardName = attached ?? "연결 GPU 미확인 (HWiNFO 경유)";
+        for (var i = 0; i < Gpus.Count; i++)
+        {
+            if (i >= frame.Gpus.Count && Gpus[i].Name.Length == 0)
+            {
+                Gpus[i].Apply(new GpuReading { Index = i, Name = "감지된 GPU 없음" }, false, false);
+            }
+        }
+
+        Processes.SetGpus(frame.Gpus.Select(x => x.Name).ToList());
+    }
+
+    [RelayCommand(CanExecute = nameof(CanToggleUsb))]
     public void ToggleUsb()
     {
         WireView.ToggleHandover();
@@ -248,14 +302,14 @@ public sealed partial class ShellViewModel : ObservableObject
         Latest = frame;
         if (counts)
         {
-            var g0 = frame.Gpus.Count > 0 ? frame.Gpus[0].PowerW : null;
-            _nvmlPower.Add(g0);
-            _wireViewPower.Add(frame.WireView.Connected && WireView.Port == PortState.Active ? frame.WireView.PowerW : null);
-            Processes.Apply(frame.Processes, frame.Phase, frame.ProcessesUnavailableReason);
+            var attachedPower = frame.WireView.AttachedGpuIndex is int ai && ai >= 0 && ai < frame.Gpus.Count ? frame.Gpus[ai].PowerW : null;
+            _nvmlPower.Add(frame.Timestamp, attachedPower);
+            _wireViewPower.Add(frame.Timestamp, frame.WireView.Connected && WireView.Port == PortState.Active ? frame.WireView.PowerW : null);
+            Processes.Apply(frame.Processes, frame.Phase, frame.ProcessesUnavailableReason, frame.Timestamp);
         }
         else if (frame.Phase != SensorPhase.Ready || Processes.Rows.Count == 0)
         {
-            Processes.Apply(frame.Processes, frame.Phase, frame.ProcessesUnavailableReason);
+            Processes.Apply(frame.Processes, frame.Phase, frame.ProcessesUnavailableReason, frame.Timestamp);
         }
 
         Apply(frame, counts);
@@ -290,7 +344,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
 
         _alerts.AddPinReading(reading ? frame.WireView.PinCurrentsA : null, pinLimit, countThis);
-        WireView.Apply(frame.WireView, frame.Phase, _alerts, pinLimit);
+        WireView.Apply(frame.WireView, frame.Phase, _alerts, pinLimit, frame.Devices);
 
         var status = StatusRules.For(frame.Phase, _alerts.AnyGpuHot, WireView.PinAlert);
         Status = status.Kind;
@@ -299,12 +353,22 @@ public sealed partial class ShellViewModel : ObservableObject
         OnPropertyChanged(nameof(StatusDisplayText));
 
         // System modules.
-        Cpu.Set(Fmt.Percent2(frame.Cpu.LoadPercent), Fmt.Celsius(frame.Cpu.TctlC), frame.Cpu.LoadPercent / 100.0);
+        if (!_source.IsMock)
+        {
+            Cpu.Label = frame.Cpu.Name is { Length: > 0 } cpuName ? $"CPU ({cpuName})" : "CPU";
+        }
+
+        // package power from HWiNFO when it is mapped (IRON-10); the mock has none, so its tile is unchanged
+        Cpu.Set(Fmt.Percent2(frame.Cpu.LoadPercent),
+            Fmt.Celsius(frame.Cpu.TctlC) + (frame.Cpu.PackagePowerW is double pkg ? " · " + Fmt.Int(pkg) + "W" : ""),
+            frame.Cpu.LoadPercent / 100.0);
         Ram.Set(frame.Ram.UsedGb is double used
                 ? frame.Ram.TotalGb is double totalRam ? $"{Fmt.Int(used)} / {Fmt.Int(totalRam)} GB" : $"{Fmt.Int(used)} GB / {Fmt.Unknown}"
                 : Fmt.Missing,
             "", frame.Ram.TotalGb is > 0 ? frame.Ram.UsedGb / frame.Ram.TotalGb : null);
-        Ssd.Set(Fmt.Celsius(frame.Ssd.TemperatureC), frame.Ssd.ReadMBps is double mb ? Fmt.Int(mb) + "MB/s" : "", frame.Ssd.TemperatureC / 100.0);
+        Ssd.Set(Fmt.Celsius(frame.Ssd.TemperatureC), frame.Ssd.ReadMBps is double mb ? Fmt.Int(mb) + "MB/s" : "", frame.Ssd.TemperatureC / 100.0,
+            toolTip: _source.IsMock ? null
+                : "온도: HWiNFO가 보고한 NVMe 중 가장 높은 값 · 읽기: Windows 모든 물리 디스크 합계(PhysicalDisk _Total, 1 MB = 1,048,576 바이트). 드라이브별 값이 아닙니다.");
 
         var total = PowerTotal.Of(frame.Gpus);
         var rate = (decimal)Tariff.Value;
@@ -318,7 +382,11 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         else if (total.TotalW is double w)
         {
-            Board.Set($"{Fmt.Int(w)} W", "", w / GpuBoardScaleW, toolTip: "NVML 보드 전력 합계 (RTX 5080 + RTX 5060 Ti)");
+            // meter scale: the mock's cards (360 + 180 W); real data the sum of the GPUs' NVML power limits, no meter without them
+            var scale = _source.IsMock ? GpuBoardScaleW
+                : frame.Gpus.Count > 0 && frame.Gpus.All(g => g.PowerLimitW is > 0) ? frame.Gpus.Sum(g => g.PowerLimitW!.Value) : (double?)null;
+            Board.Set($"{Fmt.Int(w)} W", "", scale is double sc ? w / sc : null,
+                toolTip: "NVML 보드 전력 합계 (" + (_source.IsMock ? "RTX 5080 + RTX 5060 Ti" : string.Join(" + ", frame.Gpus.Select(g => g.Name))) + ")");
             TotalPowerText = $"{Fmt.Int(w)} W";
             TotalPowerPartial = false;
             CostPerHourText = $"{Fmt.Krw(total.CostPerHour(rate)!.Value)} ₩/h";
@@ -334,20 +402,25 @@ public sealed partial class ShellViewModel : ObservableObject
             PowerNote = $"GPU {total.Expected}개 중 {total.Expected - total.Reported}개의 전력 값이 없어 합계 전력과 요금을 계산하지 않습니다.";
         }
 
-        var gpu0 = frame.Gpus.Count > 0 ? frame.Gpus[0] : null;
-        NvmlBoardText = measuring ? Fmt.Watts(gpu0?.PowerW).Replace("W", " W", StringComparison.Ordinal) : Fmt.Missing;
-        SlotDeltaText = measuring && WireView.IsReading && gpu0?.PowerW is double nv && WireView.PowerW is double wv
+        // NVML board power next to the WireView, and their difference, only for the GPU the WireView is known to sit on
+        // (IRON-10): Stage 2 does not know it, so nothing is subtracted from another card's power
+        var attached = frame.WireView.AttachedGpuIndex is int ai && ai >= 0 && ai < frame.Gpus.Count ? frame.Gpus[ai] : null;
+        NvmlBoardText = measuring && attached is not null ? Fmt.Watts(attached.PowerW).Replace("W", " W", StringComparison.Ordinal) : Fmt.Missing;
+        SlotDeltaText = measuring && WireView.IsReading && attached?.PowerW is double nv && WireView.PowerW is double wv
             ? (nv - wv).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " W"
             : Fmt.Missing;
-        NvmlPowerTrend = _nvmlPower.Snapshot();
-        WireViewPowerTrend = _wireViewPower.Snapshot();
+        UpdateDeviceLabels(frame);
+        NvmlPowerTrend = _nvmlPower.Snapshot(frame.Timestamp);
+        WireViewPowerTrend = _wireViewPower.Snapshot(frame.Timestamp);
 
         Flux.Apply(frame);
 
         // Tray.
         TrayWireViewText = WireView.IsReading ? $"{WireView.PowerText} W · {Fmt.Celsius(frame.WireView.ConnectorInC)}" : WireView.StateText;
         var g = Gpus;
-        TrayToolTip = Truncate($"IRON · {StatusText} · 5080 {g[0].TemperatureText} · 5060 Ti {g[1].TemperatureText}" + (_source.IsMock ? " · 모의 데이터" : " · 실측 데이터"), 120);
+        TrayToolTip = _source.IsMock
+            ? Truncate($"IRON · {StatusText} · 5080 {g[0].TemperatureText} · 5060 Ti {g[1].TemperatureText} · 모의 데이터", 120)
+            : Truncate($"IRON · {StatusText} · " + string.Concat(frame.Gpus.Select((x, i) => $"{ProcessRowViewModel.Short(x.Name)} {Fmt.Celsius(x.TemperatureC)} · ")) + "실측 데이터", 120);
         OnPropertyChanged(nameof(MockSummary));
     }
 

@@ -162,7 +162,7 @@ public class ComposerTests
         };
         var python = new ProcessIdentityInfo
         {
-            Key = new Iron.ProcessIdentity.ProcessKey(100, 5),
+            Key = new Iron.ProcessIdentity.ProcessKey(100, DateTimeOffset.UnixEpoch.ToFileTime()), // same instance as the WDDM row (its creation time)
             ImageName = "python.exe",
             Source = IdentitySource.Native,
             Title = new IdentityText("Python", IdentityConfidence.Confirmed, "버전 정보"),
@@ -188,7 +188,7 @@ public class ComposerTests
         Assert.Equal(6, py.DedicatedGb);
         // its 1 GB on the second GPU is not in the row; the probe lists it (dual-GPU review)
         var other = Assert.Single(py.OtherAdapters!);
-        Assert.Equal(new AdapterShare("RTX 5060 Ti", 1, 0, Luid: 2), other);
+        Assert.Equal(new AdapterShare("RTX 5060 Ti", 1, null, Luid: 2, UtilizationPercent: null), other); // shared and engines not read: null, not 0
         Assert.Equal(1, py.AdapterLuid); // GPUs are identified by LUID, not by model name
         Assert.Equal(DateTimeOffset.UnixEpoch.UtcTicks, py.StartTicks); // creation time from the WDDM process table: PID reuse is told apart
         Assert.DoesNotContain("sk-live", py.CommandLine, StringComparison.Ordinal);
