@@ -1,0 +1,5 @@
+{
+  "_note": "Approvals are read from the BASE commit only. Add entries in a separate change reviewed by a person; an entry added in the same change that needs it has no effect.",
+  "test_disable": [],
+  "imports_manifest_change": null
+}

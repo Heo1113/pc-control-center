@@ -1,0 +1,54 @@
+name: Quality gate
+
+# Static checks on the change (no build, no tests): test disabling, CI scope reduction, import-manifest rewrites,
+# change budget, verification-system changes. Judged by the BASE commit's gate script and policy when they exist,
+# so a change cannot loosen the rules that judge it. Full regression stays in ci.yml.
+on:
+  push:
+    branches:
+      - main
+      - "claude/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Quality gate (static)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Run the base commit's quality gate on this change
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          # pull_request: the PR base. push: the commit before the push (a push to main would otherwise compare
+          # HEAD with itself). New branch / forced history: fall back to the merge-base with main.
+          BASE="$PR_BASE"
+          if [ -z "$BASE" ] && [ -n "$PUSH_BEFORE" ] && ! echo "$PUSH_BEFORE" | grep -Eq '^0+$' && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            BASE="$PUSH_BEFORE"
+          fi
+          if [ -z "$BASE" ]; then BASE="$(git merge-base HEAD origin/main)"; fi
+          if git cat-file -e "$BASE:scripts/quality-gate.py" 2>/dev/null; then
+            git show "$BASE:scripts/quality-gate.py" > "$RUNNER_TEMP/quality-gate.py"
+            GATE="$RUNNER_TEMP/quality-gate.py"
+          else
+            echo "::warning::The base commit has no quality gate yet; running this change's copy."
+            GATE="scripts/quality-gate.py"
+          fi
+          python3 "$GATE" check --base "$BASE" --head HEAD
+
+      - name: Gate self-test (fault injection in a temporary clone)
+        run: python3 scripts/test-quality-gate.py

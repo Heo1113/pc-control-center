@@ -170,3 +170,20 @@ jobs:
           path: TestResults
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Test results vs Windows baseline (base commit's gate and baseline; fails if a required project did not run)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          $gate = "scripts/quality-gate.py"; $baseArgs = @()
+          if ($env:BASE_SHA -and $env:BASE_SHA -notmatch '^0+$') {
+            git fetch --no-tags --depth=1 origin $env:BASE_SHA
+            if ($LASTEXITCODE -eq 0) {
+              $baseArgs = @("--base", "FETCH_HEAD")
+              git cat-file -e "FETCH_HEAD:scripts/quality-gate.py"
+              if ($LASTEXITCODE -eq 0) { git show "FETCH_HEAD:scripts/quality-gate.py" | Out-File -Encoding utf8NoBOM "$env:RUNNER_TEMP/quality-gate.py"; $gate = "$env:RUNNER_TEMP/quality-gate.py" }
+            }
+          }
+          python $gate trx --platform windows --results TestResults @baseArgs
