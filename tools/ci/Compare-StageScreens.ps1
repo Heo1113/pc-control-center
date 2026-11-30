@@ -20,6 +20,9 @@ param(
     # The old name text's glyphs can reach past its cell (the "W" of WindowsTerminal.exe starts 1 px left of the column):
     # that ink belongs to the changed cell too, so each cell counts this many device pixels wider on both sides.
     [int]$CellMarginPx = 2,
+    # screens with an approved change outside the name cells (file-name substrings, e.g. 'settings-'): their differences are
+    # reported with the box, not failed (IRON-07 settings texts, IRON-09 devices badges and expander headers)
+    [string[]]$Intentional = @(),
     [int]$CropRows = 6
 )
 $ErrorActionPreference = 'Stop'
@@ -147,7 +150,9 @@ $rows = foreach ($f in $files) {
     for ($k = 1; $k -lt $runsN.Count; $k++) {
         if ($hn[$k] -ne $hn[0]) { $selfOutside = [Math]::Max($selfOutside, [ScreenDiff]::Masked((PathOf 'new' $name), (PathOf $runsN[$k] $name), $cells)[0]) }
     }
+    $isIntentional = @($Intentional | Where-Object { $_ -and $name.Contains($_) }).Count -gt 0
     [pscustomobject]@{
+        Intentional = $isIntentional
         File = $name; Cells = $cells.Count / 4; Whole = $whole; Outside = $d[0]; BestOutside = $bestOutside; Inside = $d[1]
         Box = $box
         BaseVariants = @($hb | Select-Object -Unique).Count; BranchVariants = @($hn | Select-Object -Unique).Count; BranchSelfOutside = $selfOutside
@@ -158,6 +163,7 @@ foreach ($r in $rows) {
     if ($r.Whole) { $state = "identical to ${BaseLabel}" }
     elseif ($r.Outside -eq 0) { $state = "changed only inside name cells ($($r.Inside) px)" }
     elseif ($r.Outside -lt 0) { $state = 'SIZE DIFFERS' }
+    elseif ($r.Intentional) { $state = "APPROVED CHANGE outside name cells: $($r.Outside) px at $($r.Box) (inside: $($r.Inside) px)" }
     elseif ($r.BestOutside -eq 0) { $state = "changed inside name cells ($($r.Inside) px); outside them run 1 differs by $($r.Outside) px at $($r.Box) but another run of this branch matches ${BaseLabel} there (run-to-run variation)" }
     else { $state = "OUTSIDE name cells: $($r.Outside) px at $($r.Box), in every run (inside: $($r.Inside) px)" }
     $line = "  $($r.File): name cells $($r.Cells) · $state · variants over $Runs runs: ${BaseLabel} $($r.BaseVariants), branch $($r.BranchVariants)"
@@ -186,11 +192,12 @@ foreach ($r in $rows) {
     }
 }
 
-$outsideScreens = @($rows | Where-Object { $_.BestOutside -ne 0 })
+$outsideScreens = @($rows | Where-Object { $_.BestOutside -ne 0 -and -not $_.Intentional })
+$approvedScreens = @($rows | Where-Object { $_.BestOutside -ne 0 -and $_.Intentional })
 $jitterScreens = @($rows | Where-Object { $_.Outside -ne 0 -and $_.BestOutside -eq 0 })
 $insideOnly = @($rows | Where-Object { -not $_.Whole -and $_.BestOutside -eq 0 })
 $summary = "screens: $($rows.Count) (name cells counted $CellMarginPx px wider on each side) · identical to ${BaseLabel}: $(@($rows | Where-Object Whole).Count) · changed only inside the process-name cells: $($insideOnly.Count) " +
-    "($(($rows | Measure-Object Cells -Sum).Sum) cells) · changed outside the name cells in every run: $($outsideScreens.Count) · " +
+    "($(($rows | Measure-Object Cells -Sum).Sum) cells) · changed outside the name cells in every run: $($outsideScreens.Count) (approved changes: $($approvedScreens.Count)) · " +
     "outside the name cells only in some runs of this branch: $($jitterScreens.Count) · " +
     "screens varying across $Runs runs: ${BaseLabel} $(@($rows | Where-Object { $_.BaseVariants -gt 1 }).Count), branch $(@($rows | Where-Object { $_.BranchVariants -gt 1 }).Count) " +
     "(outside name cells: $(@($rows | Where-Object { $_.BranchSelfOutside -gt 0 }).Count)) · layout issues new/base: $($rn.totalIssues)/$($rb.totalIssues) · " +
@@ -212,6 +219,6 @@ if ($c -and $c.Count -ge 4) {
 }
 
 if ($ReportOnly) { return }
-if ($rn.totalIssues -ne $rb.totalIssues -or $rn.bindingErrors.Count -ne $rb.bindingErrors.Count) { throw 'layout report differs from the baseline' }
+if ($rn.totalIssues -gt $rb.totalIssues -or $rn.bindingErrors.Count -gt $rb.bindingErrors.Count) { throw 'more layout issues or binding errors than the baseline' }
 if ($outsideScreens.Count -gt 0) { throw "screens differ from ${BaseLabel} outside the process-name cells (see above)" }
 if (($rows | Measure-Object Cells -Sum).Sum -eq 0) { throw 'no process-name cells reported: the masked comparison would compare nothing' }

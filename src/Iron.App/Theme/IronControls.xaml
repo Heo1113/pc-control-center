@@ -399,7 +399,8 @@
       <Setter.Value>
         <ControlTemplate TargetType="Expander">
           <DockPanel>
-            <ToggleButton DockPanel.Dock="Top" Cursor="Hand" FocusVisualStyle="{StaticResource Iron.FocusVisual}"
+            <!-- the header takes the expander's light ink (the default ToggleButton text color is dark on the dark bezel: IRON-09) -->
+            <ToggleButton DockPanel.Dock="Top" Cursor="Hand" FocusVisualStyle="{StaticResource Iron.FocusVisual}" Foreground="{TemplateBinding Foreground}"
                           IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
               <ToggleButton.Template>
                 <ControlTemplate TargetType="ToggleButton">

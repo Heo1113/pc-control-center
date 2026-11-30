@@ -61,11 +61,12 @@ def poc_dll():
     """PoC를 한 번만 빌드해 dll 경로를 돌려준다."""
     if "dll" not in _POC:
         out = os.path.join(tempfile.mkdtemp(prefix="iron_rc3_poc_"), "bin")
-        r = run([DOTNET, "build", os.path.join(ROOT, "poc", "HWiNfoRestPoC.csproj"), "-c", "Release", "-o", out, "-nologo"], timeout=600)
+        # warnings fail the build itself: no check of MSBuild's English summary line, which a Korean (or any localized)
+        # Windows prints in its own language ("경고 0개") — the cause of 4 false failures in the Windows audit (IRON-11)
+        r = run([DOTNET, "build", os.path.join(ROOT, "poc", "HWiNfoRestPoC.csproj"), "-c", "Release", "-o", out, "-nologo",
+                 "-p:TreatWarningsAsErrors=true", "-warnaserror"], timeout=600)
         if r.returncode != 0:
-            raise AssertionError("PoC 빌드 실패:\n" + r.stdout[-3000:] + r.stderr[-2000:])
-        if " 0 Warning(s)" not in r.stdout:
-            raise AssertionError("PoC 빌드 경고가 있음:\n" + r.stdout[-3000:])
+            raise AssertionError("PoC 빌드 실패(경고 포함):\n" + r.stdout[-3000:] + r.stderr[-2000:])
         _POC["dll"] = os.path.join(out, "HWiNfoRestPoC.dll")
     return _POC["dll"]
 
@@ -181,9 +182,29 @@ class Collector(unittest.TestCase):
         run([DOTNET, poc_dll(), "analyze", d, "--root", ROOT])
         self.assertEqual(load(os.path.join(d, "g1_report.json")), load(os.path.join(d, "gate_report.json"))["G1"])
 
-    def _mock(self, log):
+    @staticmethod
+    def _as_hwinfo():
+        """Windows: the collector refuses a port that a process other than HWiNFO owns (kept: IRON-11). The approved synthetic
+        path runs the mock as a copy of python named HWiNFO64.exe (next to python.exe for its DLLs), as windows_ci_check.py does.
+        None when that copy cannot be made (python in a read-only folder)."""
+        base = os.path.join(sys.base_prefix, "python.exe")
+        dst = os.path.join(os.path.dirname(base), "HWiNFO64.exe")
+        try:
+            if not os.path.exists(dst):
+                shutil.copy2(base, dst)
+            return dst
+        except OSError:
+            return None
+
+    def _mock(self, log, as_hwinfo=True):
         port = free_port()
-        p = subprocess.Popen(PY + [os.path.join(ROOT, "tests", "mock_hwinfo_server.py"), "--port", str(port), "--fixtures", os.path.join(ROOT, "tests", "fixtures"), "--log", log])
+        exe = PY
+        if os.name == "nt" and as_hwinfo:
+            fake = self._as_hwinfo()
+            if fake is None:
+                self.skipTest("HWiNFO64.exe 이름의 python 사본을 만들 수 없음(읽기 전용 위치)")
+            exe = [fake, "-I"]
+        p = subprocess.Popen(exe + [os.path.join(ROOT, "tests", "mock_hwinfo_server.py"), "--port", str(port), "--fixtures", os.path.join(ROOT, "tests", "fixtures"), "--log", log])
         for _ in range(50):
             try:
                 socket.create_connection(("127.0.0.1", port), 0.2).close()
@@ -221,6 +242,17 @@ class Collector(unittest.TestCase):
             self.assertEqual(load(os.path.join(d, "g1_report.json")), rep["G1"])
             self.assertEqual(rep["G1"]["verdict"], "UNVERIFIED")
             self.assertTrue(rep["G2"]["criteriaMet"])
+
+    @unittest.skipUnless(os.name == "nt", "포트 소유 프로세스 확인은 Windows(Get-NetTCPConnection)에서만")
+    def test_port_owned_by_another_program_is_refused_on_windows(self):
+        # the operational check stays: a port that python (not HWiNFO) owns is refused with exit 1 and nothing collected
+        tmp = tempfile.mkdtemp(prefix="iron_rc3_owner_")
+        port = self._mock(os.path.join(tmp, "requests.log"), as_hwinfo=False)
+        out = os.path.join(tmp, "results")
+        r = self.ps("-Mode", "Collect", "-BaseUrl", f"http://127.0.0.1:{port}", "-Samples", "3", "-IntervalMs", "500", "-OutRoot", out)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("HWiNFO가 아닌 프로세스", r.stdout + r.stderr)
+        self.assertEqual(glob.glob(os.path.join(out, "*", "samples_all.jsonl")), [])
 
     @unittest.skipIf(os.name == "nt", "가짜 프로세스 이름 시험은 Linux/macOS에서만")
     def test_wireview_client_running_blocks_collection(self):

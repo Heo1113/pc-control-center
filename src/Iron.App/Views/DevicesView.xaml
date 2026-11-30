@@ -21,7 +21,7 @@
                 <TextBlock Text="케이스 디스플레이 · Antec FLUX PRO" Style="{StaticResource Iron.Text.BezelLabel}" FontSize="{DynamicResource Iron.FontSmall}" />
                 <TextBlock Text="Vortex View Side-Panel LCD" FontSize="{DynamicResource Iron.FontGpuName}" FontWeight="Bold" Foreground="#F3F1EA" Margin="0,4,0,0" />
               </StackPanel>
-              <Border Grid.Column="1" Style="{StaticResource Iron.Badge}" VerticalAlignment="Top" BorderBrush="{Binding Flux.State, Converter={StaticResource FluxBrush}}">
+              <Border Grid.Column="1" Style="{StaticResource Iron.Badge}" Padding="7,2,8,2" VerticalAlignment="Top" BorderBrush="{Binding Flux.State, Converter={StaticResource FluxBrush}}">
                 <TextBlock Text="{Binding Flux.BadgeText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontSmall}"
                            Foreground="{Binding Flux.State, Converter={StaticResource FluxBrush}}" />
               </Border>
@@ -88,7 +88,7 @@
                 <TextBlock Text="전력 계측기 · 12V-2x6" Style="{StaticResource Iron.Text.BezelLabel}" FontSize="{DynamicResource Iron.FontSmall}" />
                 <TextBlock Text="Thermal Grizzly WireView Pro II" FontSize="{DynamicResource Iron.FontGpuName}" FontWeight="Bold" Foreground="#F3F1EA" Margin="0,4,0,0" />
               </StackPanel>
-              <Border Grid.Column="1" Style="{StaticResource Iron.Badge}" VerticalAlignment="Top" BorderBrush="{StaticResource IronAccentOrange}">
+              <Border Grid.Column="1" Style="{StaticResource Iron.Badge}" Padding="7,2,8,2" VerticalAlignment="Top" BorderBrush="{StaticResource IronAccentOrange}">
                 <TextBlock FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontSmall}" Foreground="{StaticResource IronInkOrangeOnBezel}">
                   <TextBlock.Style>
                     <Style TargetType="TextBlock">

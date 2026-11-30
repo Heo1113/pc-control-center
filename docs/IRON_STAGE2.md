@@ -157,3 +157,7 @@
 - 한글 MUI, WebView2, 실제 아이콘
 - 12시간 연속 실행(IRON 창 `--soak-log`, 선택: bench soak)
 - 용량 표시(가정값 없음), 두 GPU에 나뉜 프로세스(필터·툴팁·기록)
+
+## 9. Windows 감사(IRON-01~12) 수정
+
+`fix/iron-stage2-audit` 브랜치. 결함별 재현·수정·테스트·보류 항목은 `docs/audit/IRON_AUDIT_FIXES.md`, 71f8af9 재현 기록은 `docs/audit/repro-71f8af9/`.

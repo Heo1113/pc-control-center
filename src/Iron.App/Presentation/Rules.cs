@@ -83,6 +83,17 @@ public static class LayoutRules
     public static LayoutMode For(double widthDip)
         => widthDip >= CompactBelowDip ? LayoutMode.Full : widthDip >= NarrowBelowDip ? LayoutMode.Compact : LayoutMode.Narrow;
 
+    /// <summary>
+    /// Near the lower edge of a layout the number columns are narrowed (Theme/Metrics.Tight.*.xaml) so process names keep their
+    /// room (IRON-09): Compact below 1080 DIP, Full below 1400 DIP. The design widths (2194 / 1097 DIP) are not in these bands.
+    /// </summary>
+    public static bool Tight(LayoutMode mode, double widthDip) => mode switch
+    {
+        LayoutMode.Compact => widthDip < 1080,
+        LayoutMode.Full => widthDip < 1400,
+        _ => false,
+    };
+
     public static int GpuColumns(LayoutMode mode) => mode == LayoutMode.Full ? 2 : 1;
 
     /// <summary>Four modules in one row, or an even 2×2 — never 3 + 1 (independent review).</summary>
