@@ -978,7 +978,8 @@ def cmd_trx(args):
         allowed = b.get("allowed_not_executed", b.get("max_not_executed", 0))
         if r["notExecuted"] > allowed:
             f.add("REVIEW", "TRX_SKIPPED_ABOVE_BASELINE", asm, f"skipped {r['notExecuted']} > allowed {allowed} on {args.platform}")
-        f.add("INFO", "TRX_OK", asm, f"total {r['total']}, executed {r['executed']}, passed {r['passed']}, failed {r['failed']}, skipped {r['notExecuted']}")
+        if silent <= 0:
+            f.add("INFO", "TRX_OK", asm, f"total {r['total']}, executed {r['executed']}, passed {r['passed']}, failed {r['failed']}, skipped {r['notExecuted']}")
     f.emit(False, title=f"Test results vs {args.platform} baseline")
     return 1 if f.count("BLOCK") else 0
 
