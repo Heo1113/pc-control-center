@@ -325,7 +325,7 @@ jobs:
           # a Korean Windows prints MSBuild's summary in Korean; the suite must not depend on the English text, and the
           # collector's port-owner protection is tested as such (python-owned port -> exit 1), the synthetic path via HWiNFO64.exe
           New-Item -ItemType Directory -Force -Path ../dist | Out-Null
-          python -I -m unittest discover -s tests -p "test_rc3_conformance.py" -v 2>&1 | Tee-Object -FilePath ../dist/rc3-ko.txt
+          python -X utf8 -I -m unittest discover -s tests -p "test_rc3_conformance.py" -v 2>&1 | Tee-Object -FilePath ../dist/rc3-ko.txt
           if ($LASTEXITCODE -ne 0) { throw 'RC3 reference tests failed on Windows (Korean CLI messages)' }
 
       - name: Outage timeline - RC3 (before) and RC3.2 (after), same scenario

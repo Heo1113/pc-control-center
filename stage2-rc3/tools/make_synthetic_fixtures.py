@@ -215,4 +215,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8")  # cp1252/cp949 consoles (IRON-11)
     sys.exit(main())

@@ -19,7 +19,7 @@ import time
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-PY = [sys.executable, "-I"]
+PY = [sys.executable, "-X", "utf8", "-I"]  # -I ignores PYTHONUTF8; keep tool output UTF-8 on Korean/ANSI Windows (IRON-11)
 ENV = dict(os.environ, DOTNET_ROLL_FORWARD="Major", DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1")
 
 
