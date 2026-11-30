@@ -505,9 +505,12 @@ def cmd_check(args):
     changed_paths = {p for _, p, _ in changed}
     removed_paths = {old for st, p, old in changed if st in ("D", "R")}
 
-    for p in sorted(changed_paths):
-        if matches(p, policy["verification_system_paths"]):
-            f.add("REVIEW", "VERIFICATION_SYSTEM_CHANGED", p, "gate/policy/baseline/workflow/build or test configuration changed — independent review")
+    for st, p, old in sorted(changed, key=lambda c: c[1]):
+        if matches(p, policy["verification_system_paths"]) or matches(old, policy["verification_system_paths"]):
+            if st == "A":
+                f.add("INFO", "VERIFICATION_FILE_ADDED", p, "new workflow/test project/configuration file (adds checks; removals and edits are reviewed)")
+            else:
+                f.add("REVIEW", "VERIFICATION_SYSTEM_CHANGED", p, "gate/policy/baseline/workflow/build or test configuration changed — independent review")
     if APPROVALS in changed_paths:
         f.add("INFO", "APPROVALS_PENDING", APPROVALS, "approvals in this change take effect only after it is merged by a reviewer")
 
