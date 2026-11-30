@@ -930,7 +930,8 @@ def read_trx(results):
         pfx = "t:" if ns["t"] else ""
         c = root.find(f".//{pfx}ResultSummary/{pfx}Counters", ns)
         unit = root.find(f".//{pfx}TestDefinitions/{pfx}UnitTest", ns)
-        asm = os.path.splitext(os.path.basename(unit.get("storage", "")))[0] if unit is not None else "(no test definitions)"
+        # storage is a Windows path in TRX files; split on both separators so Linux runners read it too
+        asm = os.path.splitext(re.split(r"[\\/]", unit.get("storage", ""))[-1])[0] if unit is not None else "(no test definitions)"
         row = found.setdefault(asm, {"total": 0, "executed": 0, "passed": 0, "failed": 0, "notExecuted": 0, "files": 0})
         row["files"] += 1
         if c is not None:
