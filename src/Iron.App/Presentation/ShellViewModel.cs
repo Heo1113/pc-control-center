@@ -261,6 +261,8 @@ public sealed partial class ShellViewModel : ObservableObject
         Apply(frame, counts);
     }
 
+    private long _lastPinSample = long.MinValue;
+
     private void Apply(TelemetryFrame frame, bool counts)
     {
         var tempLimit = GpuTemperatureLimit.Value;
@@ -278,7 +280,16 @@ public sealed partial class ShellViewModel : ObservableObject
 
         // WireView pin warning: only while IRON reads the device; a released or missing port clears it at once.
         var reading = frame.WireView.Connected && WireView.Port == PortState.Active;
-        _alerts.AddPinReading(reading ? frame.WireView.PinCurrentsA : null, pinLimit, counts);
+        // only a new measurement counts toward the 3-reading confirmation (IRON-02): a UI tick that shows the same HWiNFO
+        // measurement again (WPF timer faster than the sensor) may clear the warning but never advances it
+        var newSample = frame.WireView.SampleId is not long sid || sid != _lastPinSample;
+        var countThis = counts && newSample;
+        if (countThis && frame.WireView.SampleId is long counted)
+        {
+            _lastPinSample = counted;
+        }
+
+        _alerts.AddPinReading(reading ? frame.WireView.PinCurrentsA : null, pinLimit, countThis);
         WireView.Apply(frame.WireView, frame.Phase, _alerts, pinLimit);
 
         var status = StatusRules.For(frame.Phase, _alerts.AnyGpuHot, WireView.PinAlert);

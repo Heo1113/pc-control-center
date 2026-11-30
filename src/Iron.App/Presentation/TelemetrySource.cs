@@ -40,6 +40,8 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
         SourceState.Stale => "값 지연(표시 안 함)",
         SourceState.Offline => "미연결",
         SourceState.Unavailable => "사용 불가",
+        SourceState.Synthetic => "합성 시험 데이터(실측 아님)",
+        SourceState.Partial => "일부 실측(일부 값 N/A)",
         _ => "꺼짐",
     };
 
@@ -76,6 +78,8 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
                 ConnectorInC = f.WireView.ConnectorInC,
                 ConnectorOutC = f.WireView.ConnectorOutC,
                 PinCurrentsA = f.WireView.PinCurrentsA,
+                SampleId = f.WireView.Sequence, // HWiNFO's measurement count: a repeated measurement is not a new reading
+                AttachedGpuIndex = null, // which card the WireView is on is not known from HWiNFO
             }
             : WireViewReading.None,
         Flux = new FluxReading(false, false),

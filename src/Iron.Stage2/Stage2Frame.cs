@@ -20,12 +20,18 @@ public enum SourceState
     Connecting,
     Live,
 
-    /// <summary>Answers stopped recently; the last values are older than allowed and are no longer shown.</summary>
+    /// <summary>Answers stopped recently, or they come but the sensors' own time has not advanced: the values are not shown.</summary>
     Stale,
     Offline,
 
     /// <summary>Not available on this PC (no NVIDIA driver, no counters ...). Values stay N/A.</summary>
     Unavailable,
+
+    /// <summary>Values flow and are current, but the source says they are a synthetic test fixture (not real sensors).</summary>
+    Synthetic,
+
+    /// <summary>Values flow, but some series could not be read (those are N/A, never 0).</summary>
+    Partial,
 }
 
 public sealed record SourceStatus(string Name, SourceState State, string? Detail = null);
@@ -36,8 +42,9 @@ public sealed record Stage2Gpu(int Index, string Name, double? TemperatureC, dou
 public sealed record Stage2Cpu(double? LoadPercent, double? TctlC, double? PackageC, double? CoreMaxC);
 
 /// <summary>WireView Pro II as HWiNFO reports it (read only; IRON never opens its USB port).</summary>
+/// <param name="Sequence">HWiNFO's distinct-measurement count for these values (see <see cref="HwInfo.HwInfoValues.Sequence"/>).</param>
 public sealed record Stage2WireView(bool Connected, double? PowerW, double? VoltageV, double? ConnectorInC, double? ConnectorOutC,
-    IReadOnlyList<double> PinCurrentsA, string Completeness)
+    IReadOnlyList<double> PinCurrentsA, string Completeness, long Sequence = 0)
 {
     public static Stage2WireView None { get; } = new(false, null, null, null, null, [], "ABSENT");
 }

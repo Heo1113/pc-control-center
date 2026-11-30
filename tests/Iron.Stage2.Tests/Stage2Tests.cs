@@ -98,7 +98,7 @@ public class HwInfoTests
             await Task.Delay(50, TestContext.Current.CancellationToken);
         }
 
-        Assert.Equal(SourceState.Live, src.Status.State);
+        Assert.Equal(SourceState.Synthetic, src.Status.State); // the RC3 fixture says it is synthetic test data
         Assert.Equal(64.8, src.Latest!.CpuTctlC);
     }
 

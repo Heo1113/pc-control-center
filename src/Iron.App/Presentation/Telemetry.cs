@@ -57,6 +57,19 @@ public sealed record WireViewReading
 
     /// <summary>Currents of the six 12 V pins P1..P6 (empty when not connected).</summary>
     public IReadOnlyList<double> PinCurrentsA { get; init; } = [];
+
+    /// <summary>
+    /// Identity of the measurement these values come from (Stage 2: HWiNFO's measurement count; mock: one per simulated
+    /// reading). The pin warning counts a reading only when this changes, so a UI tick that shows the same measurement again
+    /// never adds to the 3-reading confirmation (IRON-02). Null = unknown: every reading counts (older callers).
+    /// </summary>
+    public long? SampleId { get; init; }
+
+    /// <summary>
+    /// Index of the GPU whose 12V-2x6 connector the WireView sits on, when known (mock: GPU 0). Null in Stage 2: nothing
+    /// tells IRON which card it is on, so the NVML − WireView difference is not computed (IRON-10).
+    /// </summary>
+    public int? AttachedGpuIndex { get; init; }
 }
 
 /// <summary>Antec FLUX PRO side-panel display (one-way USB HID temperature output).</summary>

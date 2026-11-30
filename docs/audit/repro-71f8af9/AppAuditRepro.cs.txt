@@ -1,0 +1,69 @@
+using Iron.App.Presentation;
+using Iron.Stage2;
+
+namespace Iron.App.Tests;
+
+/// <summary>Reproduces the audit findings on 71f8af9: each test PASSES when the defect is present.</summary>
+public class AuditRepro
+{
+    private static Stage2Frame Frame(int gpus = 2) => new()
+    {
+        Timestamp = DateTimeOffset.UnixEpoch,
+        Phase = Stage2Phase.Ready,
+        Gpus = [.. Enumerable.Range(0, gpus).Select(i => new Stage2Gpu(i, "GPU " + (char)('A' + i), 50, 100 - 20 * i, 10, 1, 16, 1000))],
+        Cpu = new Stage2Cpu(10, 60, null, null),
+        RamUsedGb = 10, RamTotalGb = 64,
+        WireView = new Stage2WireView(true, 300, 12, null, null, [8, 4, 4, 4, 4, 4], "COMPLETE"),
+        Sources = [],
+    };
+
+    [Fact]
+    public void R02_SameMeasurementCountedOnEveryUiTick()
+    {
+        var frame = Frame(); // one HWiNFO measurement, P1 = 8 A
+        var vm = new ShellViewModel(new MockTelemetryProvider(jitter: false), new TestScheduler(Rig.T0), new RealTelemetrySource(_ => frame));
+        var states = new List<bool>();
+        for (var i = 0; i < 3; i++) { vm.Tick(); states.Add(vm.WireView.PinAlert); }
+        Assert.Equal([false, false, true], states);
+    }
+
+    [Fact]
+    public void R05_RealModeUsbToggleChangesMockPort()
+    {
+        var frame = Frame();
+        var vm = new ShellViewModel(new MockTelemetryProvider(jitter: false), new TestScheduler(Rig.T0), new RealTelemetrySource(_ => frame));
+        vm.Tick();
+        Assert.Equal(PortState.Active, vm.WireView.Port);
+        vm.ToggleUsbCommand.Execute(null);
+        Assert.Equal(PortState.Releasing, vm.WireView.Port);
+    }
+
+    [Fact]
+    public void R06_FixedCardsNamesAndCpuLabel()
+    {
+        var frame = Frame(3);
+        var vm = new ShellViewModel(new MockTelemetryProvider(jitter: false), new TestScheduler(Rig.T0), new RealTelemetrySource(_ => frame));
+        vm.Tick();
+        Assert.Equal(2, vm.Gpus.Count);
+        Assert.Contains("5080", vm.TrayToolTip, StringComparison.Ordinal);
+        Assert.Equal("CPU (9800X3D)", vm.Cpu.Label);
+        Assert.Equal(["전체", "RTX 5080", "RTX 5060 Ti"], ProcessListViewModel.Filters);
+    }
+
+    [Fact]
+    public void R07_HistoryIsTicksNotSeconds()
+    {
+        var h = new History();
+        for (var i = 0; i < 100; i++) h.Add(i); // 100 ticks at 5 s = 500 s
+        Assert.Equal(60, h.Snapshot().Length); // "최근 60초" holds 60 ticks = 300 s at 5 s
+    }
+
+    [Fact]
+    public void R10_SlotDeltaUsesGpu0WithoutAttribution()
+    {
+        var frame = Frame();
+        var vm = new ShellViewModel(new MockTelemetryProvider(jitter: false), new TestScheduler(Rig.T0), new RealTelemetrySource(_ => frame));
+        vm.Tick();
+        Assert.NotEqual(Fmt.Missing, vm.SlotDeltaText); // NVML GPU 0 minus WireView though nothing says the WireView is on GPU 0
+    }
+}

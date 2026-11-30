@@ -40,7 +40,7 @@ public static class Composer
             RamTotalGb = system?.MemoryTotalBytes is long rt ? Math.Round(rt / Gb, 0) : null,
             SsdTemperatureC = hwinfo?.NvmeMaxTempC,
             SsdReadMBps = diskReadBytesPerSec is double b ? Math.Round(b / (1024 * 1024), 1) : null,
-            WireView = hwinfo?.WireView ?? Stage2WireView.None,
+            WireView = hwinfo is { WireView.Connected: true } h ? h.WireView with { Sequence = h.Sequence } : Stage2WireView.None,
             Processes = gpuMemory is null ? [] : Processes(gpuMemory, identityOf),
             ProcessesUnavailable = gpuMemory is null ? processesUnavailable : null,
             Sources = sources,

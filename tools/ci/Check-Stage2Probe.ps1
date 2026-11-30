@@ -37,7 +37,8 @@ Check "RAM total = installed RAM ($installedGb GB per CIM, not assumed)" ($null 
 Check 'no GPU without a reading claims a VRAM size' (@($f.gpus | Where-Object { $null -eq $_.VramUsedGb -and $null -ne $_.VramTotalGb }).Count -eq 0) $null
 Check 'NVML state reported' (@($j.sources | Where-Object { $_.Name -like 'NVML*' -and $_.State -in 'Live', 'Unavailable' }).Count -eq 1) ($j.sources | Where-Object { $_.Name -like 'NVML*' } | ForEach-Object State)
 if ($ExpectHwInfo) {
-    Check 'HWiNFO REST live (mock server)' (@($j.sources | Where-Object { $_.Name -eq 'HWiNFO REST' -and $_.State -eq 'Live' }).Count -eq 1) $null
+    # the mock serves the RC3 synthetic fixture: IRON must say so (IRON-01), never "Live" as if it were real sensors
+    Check 'HWiNFO REST flowing and marked synthetic (mock server)' (@($j.sources | Where-Object { $_.Name -eq 'HWiNFO REST' -and $_.State -eq 'Synthetic' }).Count -eq 1) (($j.sources | Where-Object { $_.Name -eq 'HWiNFO REST' }).State)
     Check 'CPU Tctl from HWiNFO = 64.8 (fixture)' ($f.cpu.TctlC -eq 64.8) $f.cpu.TctlC
     Check 'NVMe temperature = 48 (fixture)' ($f.ssd.TemperatureC -eq 48) $f.ssd.TemperatureC
     Check 'WireView 6 pins (fixture)' ($f.wireView.Connected -and @($f.wireView.PinCurrentsA).Count -eq 6) (@($f.wireView.PinCurrentsA) -join ', ')

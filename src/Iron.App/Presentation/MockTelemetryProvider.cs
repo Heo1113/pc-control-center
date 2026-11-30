@@ -90,6 +90,8 @@ public sealed class MockTelemetryProvider(int seed = 20261124, bool jitter = tru
     /// <summary>The simulated cards' VRAM (both 16 GB). Only the mock states a size; real data shows N/A when NVML does not.</summary>
     private const double MockVramGb = 16;
 
+    private long _sample;
+
     public TelemetryFrame Next(DateTimeOffset now)
     {
         var s = State;
@@ -166,6 +168,8 @@ public sealed class MockTelemetryProvider(int seed = 20261124, bool jitter = tru
             ConnectorOutC = s.PinImbalance ? J(72.1, 0.3, 1) : J(42.4, 0.3, 1),
             FanDutyPercent = s.PinImbalance ? 85 : 0,
             CableRatingW = 600,
+            SampleId = ++_sample, // every simulated reading is a new measurement
+            AttachedGpuIndex = 0, // the simulated WireView sits on the simulated RTX 5080
         };
 
         return new TelemetryFrame

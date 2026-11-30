@@ -1,0 +1,72 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Iron.ProcessIdentity;
+using Iron.Stage2;
+using Iron.Stage2.HwInfo;
+using PcControlCenter.GpuMemory;
+
+namespace Iron.Stage2.Tests;
+
+/// <summary>Reproduces the audit findings on 71f8af9: each test PASSES when the defect is present.</summary>
+public class AuditRepro
+{
+    [Fact]
+    public async Task R01_FrozenSensorTimestampStaysLive()
+    {
+        var fake = new FakeHwInfo(); // returns the same read (same "Timestamp ms") every time
+        using var src = new HwInfoRestSource(new Uri("http://127.0.0.1:8764/"), TimeSpan.FromMilliseconds(500), handler: fake);
+        src.Start();
+        await Task.Delay(TimeSpan.FromSeconds(8), TestContext.Current.CancellationToken);
+        Assert.Equal(SourceState.Live, src.Status.State);
+        Assert.NotNull(src.Latest); // 8 s of one frozen measurement shown as live
+    }
+
+    [Fact]
+    public void R03a_NonHttpAndUserInfoAccepted()
+    {
+        using var a = new HwInfoRestSource(new Uri("https://127.0.0.1:8764/"), TimeSpan.FromSeconds(1));
+        using var b = new HwInfoRestSource(new Uri("http://user:secret@127.0.0.1:8764/"), TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task R03b_RedirectIsFollowed()
+    {
+        using var target = new LoopbackServer(_ => LoopbackServer.Response(500, "X", ""));
+        using var redirector = new LoopbackServer(_ => LoopbackServer.Response(302, "Found", "", $"Location: http://127.0.0.1:{target.Port}/elsewhere"));
+        using var src = new HwInfoRestSource(new Uri($"http://127.0.0.1:{redirector.Port}/"), TimeSpan.FromMilliseconds(500));
+        src.Start();
+        await Task.Delay(2500, TestContext.Current.CancellationToken);
+        Assert.True(target.Hits > 0, "redirect not followed");
+    }
+
+    [Fact]
+    public void R04_MissingWddmCountersBecomeZero()
+    {
+        var s = new GpuMemorySnapshot
+        {
+            Timestamp = DateTimeOffset.UnixEpoch, Source = "t",
+            Adapters = [new GpuAdapterMemory { Luid = 1, Info = new GpuAdapterInfo(1, "NVIDIA GeForce RTX 5080", 0x10DE, 16L << 30, 0, false) }],
+            Processes = [new GpuProcessMemory { ProcessId = 100, Luid = 1, DedicatedBytes = null, SharedBytes = 32L << 20, Engines = null }],
+            ProcessTable = new Dictionary<int, PcControlCenter.GpuMemory.ProcessEntry> { [100] = new(100, 4, "python.exe", DateTimeOffset.UnixEpoch, ProcessIdentityState.Verified) },
+        };
+        var p = Composer.Processes(s, _ => null).Single();
+        Assert.Equal(0, p.DedicatedGb); // not read -> shown as 0.00 GB
+        Assert.Equal(0, p.UtilizationPercent);
+    }
+
+    [Fact]
+    public void R_IdentityAttachedDespiteOtherCreationTime()
+    {
+        var s = new GpuMemorySnapshot
+        {
+            Timestamp = DateTimeOffset.UnixEpoch, Source = "t",
+            Adapters = [new GpuAdapterMemory { Luid = 1, Info = new GpuAdapterInfo(1, "NVIDIA GeForce RTX 5080", 0x10DE, 16L << 30, 0, false) }],
+            Processes = [new GpuProcessMemory { ProcessId = 100, Luid = 1, DedicatedBytes = 1L << 30 }],
+            ProcessTable = new Dictionary<int, PcControlCenter.GpuMemory.ProcessEntry> { [100] = new(100, 4, "node.exe", new DateTimeOffset(2026, 11, 30, 1, 0, 0, TimeSpan.Zero), ProcessIdentityState.Verified) },
+        };
+        var old = new ProcessIdentityInfo { Key = new Iron.ProcessIdentity.ProcessKey(100, 1), ImageName = "python.exe", Source = IdentitySource.Native, Title = new IdentityText("Python", IdentityConfidence.Confirmed, "t") };
+        var p = Composer.Processes(s, pid => pid == 100 ? old : null).Single();
+        Assert.Equal("python.exe", p.ImageName); // the WDDM row of node.exe got the identity of an earlier python.exe with the same PID
+    }
+}
