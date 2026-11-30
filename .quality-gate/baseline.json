@@ -1,35 +1,42 @@
 {
-  "_note": "Platform-specific test count baselines. Windows numbers are discovery counts (dotnet test --list-tests, Release) and must not be compared with Linux runs. The gate reports any change to this file for review.",
+  "_note": "Platform-specific test baselines. cases_listed = test cases listed by dotnet test --list-tests (Theory rows expanded; compared with TRX totals). methods_in_source = [Fact]/[Theory] methods found by the gate parser (static; Theory rows not expanded). Windows numbers must not be compared with Linux runs. CI reads this file from the BASE commit; any change is reported for review.",
   "windows": {
-    "source": "dotnet test --list-tests on Windows 11 desktop, commit a080a2f, 2026-11-30",
+    "source": "dotnet test --list-tests (Release) on Windows 11 desktop, commit a080a2f, 2026-11-30; methods by quality-gate.py parser",
     "projects": {
       "LocalAiPerf.Tests": {
-        "discovered": 94,
-        "max_not_executed": 0
+        "cases_listed": 94,
+        "methods_in_source": 71,
+        "allowed_not_executed": 0
       },
       "GpuProfit.Tests": {
-        "discovered": 145,
-        "max_not_executed": 0
+        "cases_listed": 145,
+        "methods_in_source": 128,
+        "allowed_not_executed": 0
       },
       "WinDiag.Tests": {
-        "discovered": 132,
-        "max_not_executed": 0
+        "cases_listed": 132,
+        "methods_in_source": 119,
+        "allowed_not_executed": 0
       },
       "WindowsAiOperator.Tests": {
-        "discovered": 155,
-        "max_not_executed": 0
+        "cases_listed": 155,
+        "methods_in_source": 91,
+        "allowed_not_executed": 0
       },
       "WindowsAiOperator.UiaTests": {
-        "discovered": 11,
-        "max_not_executed": 0
+        "cases_listed": 11,
+        "methods_in_source": 11,
+        "allowed_not_executed": 0
       },
       "PcControlCenter.Tests": {
-        "discovered": 262,
-        "max_not_executed": 0
+        "cases_listed": 262,
+        "methods_in_source": 223,
+        "allowed_not_executed": 0
       },
       "PcControlCenter.Basalt.Tests": {
-        "discovered": 27,
-        "max_not_executed": 0
+        "cases_listed": 27,
+        "methods_in_source": 16,
+        "allowed_not_executed": 0
       }
     }
   },

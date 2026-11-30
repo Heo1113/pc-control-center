@@ -32,8 +32,14 @@ jobs:
       - name: Run the base commit's quality gate on this change
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
+          # pull_request: the PR base. push: the commit before the push (a push to main would otherwise compare
+          # HEAD with itself). New branch / forced history: fall back to the merge-base with main.
           BASE="$PR_BASE"
+          if [ -z "$BASE" ] && [ -n "$PUSH_BEFORE" ] && ! echo "$PUSH_BEFORE" | grep -Eq '^0+$' && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            BASE="$PUSH_BEFORE"
+          fi
           if [ -z "$BASE" ]; then BASE="$(git merge-base HEAD origin/main)"; fi
           if git cat-file -e "$BASE:scripts/quality-gate.py" 2>/dev/null; then
             git show "$BASE:scripts/quality-gate.py" > "$RUNNER_TEMP/quality-gate.py"

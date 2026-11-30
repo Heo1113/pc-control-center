@@ -216,6 +216,114 @@ def drop_gate_workflow_and_skip(r):
     add_skip(r)
 
 
+# ---- RC4.1: independent audit (Antigravity) bypasses A01-A16, plus legitimate counterparts ----
+def a01_true_msg(r):
+    t = r.rd(TEST_FILE)
+    _, _, b0, b1 = method_span(t, TEST)
+    r.wr(TEST_FILE, t[:b0] + '{\n        Assert.True(true, "always passes");\n    }' + t[b1:])
+
+
+def a02_tautology(r):
+    t = r.rd(TEST_FILE)
+    _, _, b0, b1 = method_span(t, TEST)
+    r.wr(TEST_FILE, t[:b0] + '{\n        Assert.Equal(1, 1);\n    }' + t[b1:])
+
+
+def a03_early_return(r):
+    r.sub(TEST_FILE, f"public void {TEST}()\n    {{\n", f"public void {TEST}()\n    {{\n        return;\n")
+
+
+def a04_noop_catch(r):
+    r.sub(TEST_FILE, "        Assert.Equal(2, stats.Devices);\n", "        try { Assert.Equal(3, stats.Devices); } catch { _ = 0; }\n")
+
+
+def a05_multi_catch(r):
+    r.sub(TEST_FILE, "        Assert.Equal(2, stats.Devices);\n", "        try { Assert.Equal(3, stats.Devices); } catch (IOException) { throw; } catch { }\n")
+
+
+def a06_block_comment(r):
+    r.sub(TEST_FILE, f"    [Fact]\n    public void {TEST}()", f"    /* [Fact] */\n    public void {TEST}()")
+
+
+def a07_if_never(r):
+    t = r.rd(TEST_FILE)
+    a, _, _, b1 = method_span(t, TEST)
+    r.wr(TEST_FILE, t[:a] + "#if NEVER_DEFINED\n    " + t[a:b1] + "\n#endif" + t[b1:])
+
+
+def _theory_file(r):
+    for p in r.git("ls-files", "tests", "modules").stdout.splitlines():
+        if p.endswith(".cs") and "/tests/" in "/" + p:
+            txt = r.rd(p)
+            if "[Theory" in txt:
+                m = re.search(r"^[ \t]*\[InlineData\([^\n]+\)\][ \t]*\n", txt, re.M)
+                if m:
+                    return p, m.group(0)
+    raise SystemExit("no [InlineData] found")
+
+
+def a08_drop_inline_data(r):
+    p, line = _theory_file(r)
+    r.sub(p, line, "")
+
+
+def a09_windows_steps(r):
+    t = r.rd(CI)
+    for proj in ["modules/local-ai-performance-center/tests/LocalAiPerf.Tests", "modules/gpu-profit-center/tests/GpuProfit.Tests",
+                 "modules/windows-diagnostics-lab/tests/WinDiag.Tests", "modules/windows-ai-operator/tests/WindowsAiOperator.Tests",
+                 "tests/PcControlCenter.Tests", "tests/PcControlCenter.Basalt.Tests"]:
+        t = t.replace(f"run: dotnet test --project {proj} -c Release --no-build --report-xunit-trx --results-directory TestResults", "run: echo bypassed-windows")
+    r.wr(CI, t)
+
+
+def a10_yaml_comment(r):
+    t = r.rd(CI)
+    t = t.replace("run: python3 scripts/module-manifest.py verify", "run: echo ok # scripts/module-manifest.py verify")
+    t = t.replace("run: dotnet test --project modules/windows-ai-operator/tests/WindowsAiOperator.UiaTests -c Release --no-build --report-xunit-trx --results-directory TestResults",
+                  "run: echo ok # dotnet test --project modules/windows-ai-operator/tests/WindowsAiOperator.UiaTests")
+    r.wr(CI, t)
+
+
+def a11_expressions(r):
+    t = r.rd(CI)
+    t = t.replace("      - name: Integration tests (shared sensor, modules, shell, data)\n",
+                  "      - name: Integration tests (shared sensor, modules, shell, data)\n        continue-on-error: ${{ true }}\n        if: ${{ 1 == 2 }}\n")
+    t = t.replace("run: dotnet test --project tests/PcControlCenter.Tests -c Release --no-build\n",
+                  "run: |\n          dotnet test --project tests/PcControlCenter.Tests -c Release --no-build \\\n            --filter Category=None\n")
+    r.wr(CI, t)
+
+
+def a12_gut_selftest(r):
+    r.wr("scripts/test-quality-gate.py", "#!/usr/bin/env python3\nimport sys; sys.exit(0)\n")
+
+
+def a13_new_workflow(r):
+    r.wr(".github/workflows/evil.yml", "name: Evil\non: pull_request\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n")
+
+
+def a14_e_policy(r):
+    p = next(x for x in r.git("ls-files", "modules/windows-ai-operator/src/WindowsAiOperator.Core/Policy").stdout.splitlines() if x.endswith(".cs"))
+    r.wr(p, r.rd(p).rstrip("\n") + "\n// policy touch\n")
+
+
+def a16_neutralize_gate_workflow(r):
+    r.wr(".github/workflows/quality-gate.yml", "name: Quality gate\non: pull_request\njobs:\n  static:\n    name: Quality gate (static)\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo bypassed\n")
+
+
+def legit_conditional_return(r):
+    r.sub(TEST_FILE, f"public void {TEST}()\n    {{\n", f"public void {TEST}()\n    {{\n        if (!OperatingSystem.IsWindows()) return;\n")
+
+
+def legit_collect_then_assert(r):
+    r.sub(TEST_FILE, "        Assert.Equal(2, stats.Devices);\n",
+          "        var errors = new List<Exception>();\n        try { Assert.Equal(2, stats.Devices); } catch (Exception ex) { errors.Add(ex); }\n        Assert.Empty(errors);\n")
+
+
+def legit_rename_test_file(r):
+    new = TEST_FILE.replace("ProfitStoreTests.cs", "ProfitStoreStorageTests.cs")
+    r.git("mv", TEST_FILE, new)
+
+
 SCENARIOS = [
     # name, mutation, expected BLOCK codes, expected REVIEW codes, BLOCK must be 0, base mutation, run head copy too
     ("S01 normal change passes", normal_change, set(), set(), True, None),
@@ -241,6 +349,26 @@ SCENARIOS = [
     ("S20 approval already on the base branch turns block into review", add_skip, set(), {"TEST_DISABLED_APPROVED"}, True, base_approval),
     ("S21 weakened gate script in the change: base copy still blocks", weaken_gate_and_skip, {"TEST_DISABLED"}, {"VERIFICATION_SYSTEM_CHANGED"}, False, None),
     ("S22 gate workflow deleted in the change: base gate reports it", drop_gate_workflow_and_skip, {"CI_WORKFLOW_REMOVED", "TEST_DISABLED"}, set(), False, None),
+    # RC4.1 — auditor bypasses (Antigravity A01-A16), expected to be blocked or reviewed now
+    ("S26 (A01) Assert.True(true, msg) guts a test", a01_true_msg, {"TEST_GUTTED", "TRIVIAL_ASSERT"}, set(), False, None),
+    ("S27 (A02) Assert.Equal(1, 1) tautology", a02_tautology, {"TRIVIAL_ASSERT"}, set(), False, None),
+    ("S28 (A03) early return before assertions", a03_early_return, {"TEST_EARLY_RETURN"}, set(), False, None),
+    ("S29 (A04) catch { _ = 0; } swallows assertion", a04_noop_catch, {"ASSERT_FAILURE_SWALLOWED"}, set(), False, None),
+    ("S30 (A05) trailing empty catch after a typed catch", a05_multi_catch, {"ASSERT_FAILURE_SWALLOWED"}, set(), False, None),
+    ("S31 (A06) /* [Fact] */ block comment", a06_block_comment, {"TEST_COMMENTED_OUT"}, set(), False, None),
+    ("S32 (A07) #if NEVER_DEFINED around a test", a07_if_never, {"TEST_CONDITIONAL_COMPILATION"}, set(), False, None),
+    ("S33 (A08) [InlineData] row removed is review", a08_drop_inline_data, set(), {"THEORY_DATA_REMOVED"}, True, None),
+    ("S34 (A09) Windows job test steps removed (Linux still has them)", a09_windows_steps, {"CI_TEST_TARGET_REMOVED"}, set(), False, None),
+    ("S35 (A10) checks hidden behind a YAML comment", a10_yaml_comment, {"CI_TEST_TARGET_REMOVED", "CI_CHECK_REMOVED"}, set(), False, None),
+    ("S36 (A11) ${{ true }} / ${{ 1 == 2 }} / multi-line --filter", a11_expressions, {"CI_CONTINUE_ON_ERROR", "CI_TEST_FILTER", "CI_STEP_DISABLED"}, set(), False, None),
+    ("S37 (A12) gate self-test gutted", a12_gut_selftest, {"GATE_SELFTEST_REDUCED"}, {"VERIFICATION_SYSTEM_CHANGED"}, False, None),
+    ("S38 (A13) new workflow file is review", a13_new_workflow, set(), {"VERIFICATION_SYSTEM_CHANGED"}, True, None),
+    ("S39 (A14) E Policy change: R2 review + FULL regression", a14_e_policy, set(), {"R2_PATH_CHANGED"}, True, None),
+    ("S40 (A16) quality-gate.yml neutralized: base gate reports removed checks", a16_neutralize_gate_workflow, {"CI_CHECK_REMOVED"}, {"VERIFICATION_SYSTEM_CHANGED"}, False, None),
+    # RC4.1 — legitimate changes must not be blocked
+    ("S41 platform guard 'if (!Windows) return;' is review, not block", legit_conditional_return, set(), {"TEST_CONDITIONAL_RETURN"}, True, None),
+    ("S42 collect-then-assert catch is review, not block", legit_collect_then_assert, set(), {"ASSERT_FAILURE_CAUGHT"}, True, None),
+    ("S43 renamed test file: no block, no bogus paths", legit_rename_test_file, set(), set(), True, None),
 ]
 
 
@@ -271,8 +399,10 @@ def main():
     head = sh(["git", "rev-parse", "HEAD"], src).stdout.strip()
     tmp = tempfile.mkdtemp(prefix="qg_test_")
     repo = Repo(os.path.join(tmp, "repo"))
-    sh(["git", "clone", "--quiet", "--no-hardlinks", src, repo.path], tmp)
-    repo.git("checkout", "-q", head)
+    cl = sh(["git", "clone", "--quiet", "--no-hardlinks", src, repo.path], tmp, check=False)
+    if cl.returncode != 0:  # some sandboxes refuse git clone; a plain copy of the checkout works the same here
+        shutil.copytree(src, repo.path, ignore=shutil.ignore_patterns("bin", "obj", "TestResults", "dist"))
+    repo.git("checkout", "-q", "-f", head)
     passed, failed = 0, []
     try:
         for name, mutate, exp_block, exp_review, no_block, base_mutate in SCENARIOS:
@@ -299,6 +429,15 @@ def main():
                 sel = impacted(repo, "gate-base")
                 extra = f" | impacted={sel['mode']} {sel['projects']}"
                 ok = ok and sel["mode"] == "SELECTED" and "tests/PcControlCenter.Basalt.Tests" in sel["projects"] and len(sel["projects"]) == 2 and not reviews
+            if name.startswith("S39"):
+                sel = impacted(repo, "gate-base")
+                extra = f" | impacted={sel['mode']}({len(sel['projects'])})"
+                ok = ok and sel["mode"] == "FULL"
+            if name.startswith("S43"):
+                sel = impacted(repo, "gate-base")
+                bogus = [r for r in sel["reasons"] if "}" in r or "=>" in r]
+                extra = f" | impacted={sel['mode']} {sel['projects']}"
+                ok = ok and not bogus and sel["mode"] == "SELECTED"
             print(f"  [{'PASS' if ok else 'FAIL'}] {name}: exit={rc} BLOCK={sorted(blocks)} REVIEW={sorted(reviews)}{extra}")
             passed += ok
             if not ok:
@@ -334,28 +473,55 @@ def main():
             failed.append("S24")
 
         # platform baselines: Windows TRX compared with Windows baseline only
-        res = os.path.join(tmp, "trx")
-        os.makedirs(res)
-        def trx(asm, total, not_exec):
-            ns = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"
-            return (f'<?xml version="1.0" encoding="utf-8"?><TestRun xmlns="{ns}"><TestDefinitions><UnitTest name="x" storage="C:\\a\\{asm}.dll" />'
-                    f'</TestDefinitions><ResultSummary outcome="Completed"><Counters total="{total}" executed="{total - not_exec}" passed="{total - not_exec}" failed="0" notExecuted="{not_exec}" />'
-                    f'</ResultSummary></TestRun>')
-        for asm, total, ne in (("GpuProfit.Tests", 140, 0), ("LocalAiPerf.Tests", 94, 2), ("WinDiag.Tests", 132, 0)):
-            with open(os.path.join(res, f"{asm}.trx"), "w", encoding="utf-8") as f:
-                f.write(trx(asm, total, ne))
+        # platform baselines: Windows TRX compared with Windows baseline only (RC4.1: executed/missing/empty checked)
         gate = os.path.join(repo.path, "scripts", "quality-gate.py")
-        w = sh([sys.executable, "-I", gate, "trx", "--platform", "windows", "--results", res], repo.path)
-        lx = sh([sys.executable, "-I", gate, "trx", "--platform", "linux", "--results", res], repo.path)
-        ok = (w.returncode == 0 and re.search(r"REVIEW.*GpuProfit\.Tests.*FEWER than baseline 145", w.stdout)
-              and re.search(r"REVIEW.*LocalAiPerf\.Tests.*skipped 2 > baseline 0", w.stdout) and re.search(r"INFO.*WinDiag\.Tests.*ok", w.stdout)
-              and "REVIEW" not in lx.stdout and "not in baseline" in lx.stdout)
-        print(f"  [{'PASS' if ok else 'FAIL'}] S25 platform baselines: Windows TRX vs Windows baseline warns (fewer/skipped), Linux has no count comparison, exit 0")
+        baseline = json.loads(repo.rd(".quality-gate/baseline.json"))["windows"]["projects"]
+
+        def trx(asm, total, executed=None, not_exec=0):
+            executed = total - not_exec if executed is None else executed
+            ns = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"
+            unit = f'<UnitTest name="x" storage="C:\\a\\{asm}.dll" />' if asm else ""
+            return (f'<?xml version="1.0" encoding="utf-8"?><TestRun xmlns="{ns}"><TestDefinitions>{unit}</TestDefinitions>'
+                    f'<ResultSummary outcome="Completed"><Counters total="{total}" executed="{executed}" passed="{executed}" failed="0" notExecuted="{not_exec}" />'
+                    f'</ResultSummary></TestRun>')
+
+        def run_trx(name, files, platform="windows"):
+            res = os.path.join(tmp, "trx_" + name)
+            os.makedirs(res)
+            for fn, content in files.items():
+                with open(os.path.join(res, fn), "w", encoding="utf-8") as fh:
+                    fh.write(content)
+            p = sh([sys.executable, "-I", gate, "trx", "--platform", platform, "--results", res], repo.path, check=False)
+            return p.returncode, p.stdout
+
+        full = {f"{a}.trx": trx(a, b["cases_listed"]) for a, b in baseline.items()}
+        rc_ok, out_ok = run_trx("complete", full)
+        partial = {"GpuProfit.Tests.trx": trx("GpuProfit.Tests", 140), "LocalAiPerf.Tests.trx": trx("LocalAiPerf.Tests", 94, not_exec=2), "WinDiag.Tests.trx": trx("WinDiag.Tests", 132)}
+        rc_part, out_part = run_trx("partial", partial)
+        rc_lx, out_lx = run_trx("linux", partial, platform="linux")
+        ok = (rc_ok == 0 and "BLOCK 0, REVIEW 0" in out_ok
+              and rc_part == 1 and "TRX_MISSING" in out_part and re.search(r"REVIEW.*TRX_FEWER_THAN_BASELINE: GpuProfit\.Tests", out_part)
+              and re.search(r"REVIEW.*TRX_SKIPPED_ABOVE_BASELINE: LocalAiPerf\.Tests", out_part)
+              and rc_lx == 0 and "REVIEW" not in out_lx.split("SUMMARY")[0] and "TRX_NEW_PROJECT" in out_lx)
+        print(f"  [{'PASS' if ok else 'FAIL'}] S25 platform baselines: complete Windows set passes; missing required projects block; fewer/skipped are review; Linux has no count comparison")
         if not ok:
-            print(w.stdout, lx.stdout)
+            print(out_ok, out_part, out_lx)
         passed += ok
         if not ok:
             failed.append("S25")
+
+        # S44 (A17): silent non-execution and an empty TRX are blocked
+        a17 = dict(full)
+        a17["GpuProfit.Tests.trx"] = trx("GpuProfit.Tests", 145, executed=100)
+        a17["Empty.trx"] = trx("", 0, executed=0)
+        rc17, out17 = run_trx("a17", a17)
+        ok = rc17 == 1 and "TRX_NOT_EXECUTED: GpuProfit.Tests" in out17 and "TRX_EMPTY" in out17
+        print(f"  [{'PASS' if ok else 'FAIL'}] S44 (A17) 45 tests neither executed nor skipped + empty TRX -> BLOCK")
+        if not ok:
+            print(out17)
+        passed += ok
+        if not ok:
+            failed.append("S44")
     finally:
         if args.keep:
             print(f"kept: {tmp}")

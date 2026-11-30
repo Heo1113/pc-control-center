@@ -19,5 +19,5 @@ dev-guard가 설치되지 않은 환경이면 최소한 다음을 지키고 사�
 ## 보호·영향 범위
 - `modules/`는 원본 A·B·C·E에서 가져온 코드다(`modules/IMPORTS.json`에 원본 해시 기록). 불필요한 재작성·재포맷을 하지 않고, 바꾸면 해당 모듈 회귀와 통합 테스트를 실행한다. `IMPORTS.json`은 별도 승인 없이 고치지 않는다.
 - A(`local-ai-performance-center`)를 바꾸면 B·C도 영향을 받는다(프로젝트 참조).
-- 안전·데이터 경로(Operator·OperatorHost·Migration·ConsoleSignal, E의 Policy·Automation): 전체 회귀와 신중한 검토 대상.
+- 안전·데이터 경로(Operator·OperatorHost·Migration·ConsoleSignal, E의 Policy·Automation — 정본은 `.quality-gate/policy.json`의 `r2_paths`): 바꾸면 영향 테스트 선택이 항상 전체 회귀(FULL)이고 신중한 검토 대상.
 - 테스트 수가 바뀌면 `docs/VERIFICATION.md`의 표도 갱신한다. 플랫폼별 기준선은 `.quality-gate/baseline.json`(Windows와 Linux 수를 직접 비교하지 않음).

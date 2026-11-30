@@ -1,5 +1,5 @@
 {
-  "_note": "Project-specific rules for scripts/quality-gate.py. The gate reads this file from the BASE commit, so a change cannot loosen the rules that judge it. Common rules: dev-guard skill (HANDOFF RC4 package 00_common/dev-guard/RULES.md).",
+  "_note": "Project-specific rules for scripts/quality-gate.py. The gate reads this file from the BASE commit, so a change cannot loosen the rules that judge it. Common rules: dev-guard skill (HANDOFF RC4 package 00_common/dev-guard/RULES.md). r2_paths always select FULL regression (impacted).",
   "test_paths": [
     "tests/**",
     "modules/*/tests/**"
@@ -21,7 +21,10 @@
     "scripts/module-manifest.py verify",
     "scripts/xaml-resource-check.py",
     "scripts/smoke-gui.ps1",
-    "tests/Check-ProbeReport.ps1"
+    "tests/Check-ProbeReport.ps1",
+    " check --base ",
+    "scripts/test-quality-gate.py",
+    "trx --platform windows"
   ],
   "verification_system_paths": [
     "scripts/quality-gate.py",
@@ -40,7 +43,12 @@
     ".editorconfig",
     "**/*Tests.csproj",
     "AGENTS.md",
-    "CLAUDE.md"
+    "CLAUDE.md",
+    "scripts/test-quality-gate.py",
+    "**/Directory.Build.props",
+    "**/Directory.Packages.props",
+    "**/Directory.Build.targets",
+    "**/*.runsettings"
   ],
   "r2_paths": [
     "src/PcControlCenter.Operator/",
@@ -90,7 +98,9 @@
       "src/PcControlCenter.ConsoleSignal/",
       "tests/PcControlCenter.FakeBasalt/",
       "tests/PcControlCenter.MockOperatorHost/",
-      "tests/Check-ProbeReport.ps1"
+      "tests/Check-ProbeReport.ps1",
+      "modules/windows-ai-operator/src/WindowsAiOperator.Core/Policy/",
+      "modules/windows-ai-operator/src/WindowsAiOperator.Automation.Windows/"
     ],
     "map": [
       {
@@ -161,5 +171,32 @@
   "required_workflows": [
     ".github/workflows/ci.yml",
     ".github/workflows/quality-gate.yml"
-  ]
+  ],
+  "review_on_add": [
+    ".github/workflows/",
+    ".quality-gate/",
+    "scripts/quality-gate.py",
+    "scripts/test-quality-gate.py"
+  ],
+  "gate_selftest": "scripts/test-quality-gate.py",
+  "allowed_test_preprocessor_symbols": [],
+  "trx_required": {
+    "windows": [
+      "LocalAiPerf.Tests",
+      "GpuProfit.Tests",
+      "WinDiag.Tests",
+      "WindowsAiOperator.Tests",
+      "WindowsAiOperator.UiaTests",
+      "PcControlCenter.Tests",
+      "PcControlCenter.Basalt.Tests"
+    ]
+  },
+  "doc_count_labels": {
+    "A 회귀 테스트": "LocalAiPerf.Tests",
+    "B 회귀 테스트": "GpuProfit.Tests",
+    "C 회귀 테스트": "WinDiag.Tests",
+    "E 회귀 테스트": "WindowsAiOperator.Tests",
+    "E 실제 UIA 테스트": "WindowsAiOperator.UiaTests",
+    "통합 테스트": "PcControlCenter.Tests"
+  }
 }
