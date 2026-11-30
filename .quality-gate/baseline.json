@@ -1,0 +1,40 @@
+{
+  "_note": "Platform-specific test count baselines. Windows numbers are discovery counts (dotnet test --list-tests, Release) and must not be compared with Linux runs. The gate reports any change to this file for review.",
+  "windows": {
+    "source": "dotnet test --list-tests on Windows 11 desktop, commit a080a2f, 2026-11-30",
+    "projects": {
+      "LocalAiPerf.Tests": {
+        "discovered": 94,
+        "max_not_executed": 0
+      },
+      "GpuProfit.Tests": {
+        "discovered": 145,
+        "max_not_executed": 0
+      },
+      "WinDiag.Tests": {
+        "discovered": 132,
+        "max_not_executed": 0
+      },
+      "WindowsAiOperator.Tests": {
+        "discovered": 155,
+        "max_not_executed": 0
+      },
+      "WindowsAiOperator.UiaTests": {
+        "discovered": 11,
+        "max_not_executed": 0
+      },
+      "PcControlCenter.Tests": {
+        "discovered": 262,
+        "max_not_executed": 0
+      },
+      "PcControlCenter.Basalt.Tests": {
+        "discovered": 27,
+        "max_not_executed": 0
+      }
+    }
+  },
+  "linux": {
+    "source": "not measured; the Linux job runs static checks and its own regression steps, no count comparison",
+    "projects": {}
+  }
+}

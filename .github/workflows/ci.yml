@@ -170,3 +170,8 @@ jobs:
           path: TestResults
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Test counts vs Windows baseline (warnings only; compares TRX with .quality-gate/baseline.json)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: python scripts/quality-gate.py trx --platform windows --results TestResults

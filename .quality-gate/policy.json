@@ -1,0 +1,165 @@
+{
+  "_note": "Project-specific rules for scripts/quality-gate.py. The gate reads this file from the BASE commit, so a change cannot loosen the rules that judge it. Common rules: dev-guard skill (HANDOFF RC4 package 00_common/dev-guard/RULES.md).",
+  "test_paths": [
+    "tests/**",
+    "modules/*/tests/**"
+  ],
+  "all_test_projects": [
+    "modules/local-ai-performance-center/tests/LocalAiPerf.Tests",
+    "modules/gpu-profit-center/tests/GpuProfit.Tests",
+    "modules/windows-diagnostics-lab/tests/WinDiag.Tests",
+    "modules/windows-ai-operator/tests/WindowsAiOperator.Tests",
+    "modules/windows-ai-operator/tests/WindowsAiOperator.UiaTests",
+    "tests/PcControlCenter.Tests",
+    "tests/PcControlCenter.Basalt.Tests"
+  ],
+  "windows_only_projects": [
+    "modules/windows-ai-operator/tests/WindowsAiOperator.UiaTests"
+  ],
+  "test_count_doc": "docs/VERIFICATION.md",
+  "required_ci_commands": [
+    "scripts/module-manifest.py verify",
+    "scripts/xaml-resource-check.py",
+    "scripts/smoke-gui.ps1",
+    "tests/Check-ProbeReport.ps1"
+  ],
+  "verification_system_paths": [
+    "scripts/quality-gate.py",
+    ".quality-gate/",
+    ".github/",
+    "scripts/module-manifest.py",
+    "scripts/xaml-resource-check.py",
+    "scripts/smoke-gui.ps1",
+    "tests/Check-ProbeReport.ps1",
+    "modules/IMPORTS.json",
+    "Directory.Build.props",
+    "Directory.Packages.props",
+    "global.json",
+    "NuGet.config",
+    "PcControlCenter.slnx",
+    ".editorconfig",
+    "**/*Tests.csproj",
+    "AGENTS.md",
+    "CLAUDE.md"
+  ],
+  "r2_paths": [
+    "src/PcControlCenter.Operator/",
+    "src/PcControlCenter.OperatorHost/",
+    "src/PcControlCenter.Migration/",
+    "src/PcControlCenter.ConsoleSignal/",
+    "modules/windows-ai-operator/src/WindowsAiOperator.Core/Policy/",
+    "modules/windows-ai-operator/src/WindowsAiOperator.Automation.Windows/"
+  ],
+  "budget": {
+    "lines": 300,
+    "files": 10,
+    "exclude": [
+      "**/*.png",
+      "**/*.trx",
+      "**/packages.lock.json",
+      "**/*.Designer.cs"
+    ]
+  },
+  "impact": {
+    "no_tests": [
+      "**/*.md",
+      "**/*.png",
+      ".gitignore",
+      "LICENSE"
+    ],
+    "full": [
+      "Directory.Build.props",
+      "Directory.Packages.props",
+      "global.json",
+      "NuGet.config",
+      "PcControlCenter.slnx",
+      ".editorconfig",
+      ".gitattributes",
+      ".github/",
+      "scripts/",
+      ".quality-gate/",
+      "modules/IMPORTS.json",
+      "src/PcControlCenter.Core/",
+      "src/PcControlCenter.App/",
+      "src/PcControlCenter.Presentation/",
+      "src/PcControlCenter.Modules/",
+      "src/PcControlCenter.Hardware/",
+      "src/PcControlCenter.Operator/",
+      "src/PcControlCenter.OperatorHost/",
+      "src/PcControlCenter.Migration/",
+      "src/PcControlCenter.ConsoleSignal/",
+      "tests/PcControlCenter.FakeBasalt/",
+      "tests/PcControlCenter.MockOperatorHost/",
+      "tests/Check-ProbeReport.ps1"
+    ],
+    "map": [
+      {
+        "prefix": "modules/local-ai-performance-center/",
+        "tests": [
+          "modules/local-ai-performance-center/tests/LocalAiPerf.Tests",
+          "modules/gpu-profit-center/tests/GpuProfit.Tests",
+          "modules/windows-diagnostics-lab/tests/WinDiag.Tests",
+          "tests/PcControlCenter.Tests"
+        ],
+        "why": "B and C reference A projects"
+      },
+      {
+        "prefix": "modules/gpu-profit-center/",
+        "tests": [
+          "modules/gpu-profit-center/tests/GpuProfit.Tests",
+          "tests/PcControlCenter.Tests"
+        ]
+      },
+      {
+        "prefix": "modules/windows-diagnostics-lab/",
+        "tests": [
+          "modules/windows-diagnostics-lab/tests/WinDiag.Tests",
+          "tests/PcControlCenter.Tests"
+        ]
+      },
+      {
+        "prefix": "modules/windows-ai-operator/",
+        "tests": [
+          "modules/windows-ai-operator/tests/WindowsAiOperator.Tests",
+          "modules/windows-ai-operator/tests/WindowsAiOperator.UiaTests",
+          "tests/PcControlCenter.Tests"
+        ]
+      },
+      {
+        "prefix": "src/PcControlCenter.Basalt/",
+        "tests": [
+          "tests/PcControlCenter.Basalt.Tests",
+          "tests/PcControlCenter.Tests"
+        ]
+      },
+      {
+        "prefix": "src/PcControlCenter.GpuMemory/",
+        "tests": [
+          "tests/PcControlCenter.Tests"
+        ]
+      },
+      {
+        "prefix": "src/PcControlCenter.History/",
+        "tests": [
+          "tests/PcControlCenter.Tests"
+        ]
+      },
+      {
+        "prefix": "tests/PcControlCenter.Tests/",
+        "tests": [
+          "tests/PcControlCenter.Tests"
+        ]
+      },
+      {
+        "prefix": "tests/PcControlCenter.Basalt.Tests/",
+        "tests": [
+          "tests/PcControlCenter.Basalt.Tests"
+        ]
+      }
+    ]
+  },
+  "required_workflows": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/quality-gate.yml"
+  ]
+}
