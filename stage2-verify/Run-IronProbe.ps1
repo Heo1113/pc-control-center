@@ -58,6 +58,11 @@ L "- IRON 자체: CPU $($j.iron.cpuPercent)% · Private $($j.iron.privateMb) MB 
 L ""
 L "## 1. 소스 상태"
 foreach ($s in $j.sources) { L "- $($s.Name): **$($s.State)**$(if ($s.Detail) { ' — ' + $s.Detail })" }
+# REST connected and a sensor mapped are separate: each HWiNFO value with OK (exact name / localized alias) or why it is N/A
+if ($j.PSObject.Properties['hwinfoMapping'] -and $j.hwinfoMapping) {
+    L "- HWiNFO 센서 매핑:"
+    foreach ($m in $j.hwinfoMapping) { L "  - $($m.Item): **$($m.State)**$(if ($m.Join -eq 'alias') { ' (현지화 이름 → SDB 결합)' })$(if ($m.Reason) { ' — ' + $m.Reason })" }
+}
 L ""
 L "## 2. 실제 값"
 $f = $j.frame

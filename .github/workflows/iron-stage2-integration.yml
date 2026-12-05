@@ -315,6 +315,9 @@ jobs:
           # IRON-02 residual (a103abb): every dropped or lost response ends the pin run (2 -> 0 -> 1), the clock is not reset
           dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build -- --filter-class "*DroppedFramePinRunTests"
           if ($LASTEXITCODE -ne 0) { throw 'IRON-02 residual: dropped responses and the pin run failed' }
+          # real HWiNFO 8.61-6135 Korean response (30 s comparison): Enhanced CPU group, Korean names, base NVMe temperature
+          dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build -- --filter-class "*RealSensorMappingTests"
+          if ($LASTEXITCODE -ne 0) { throw 'real sensor mapping tests failed' }
           dotnet test --project tests/Iron.App.Tests -c Release --no-build -- --filter-method "*Reaudit*" --filter-method "*Residual02*"
           if ($LASTEXITCODE -ne 0) { throw 'IRON-02/05 window tests failed' }
           dotnet test --project tests/Iron.ProcessIdentity.Tests -c Release --no-build -- --filter-method "*DisposeWhileAWorkerOutlasts*"
@@ -391,6 +394,14 @@ jobs:
           ./tools/ci/Test-HwInfoCombinations.ps1 -Exe dist-residual/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/combo-residual-before -Only pin-disorder, pin-gap, clean -ReportOnly
           "## this branch (required: every check must pass)"
           ./tools/ci/Test-HwInfoCombinations.ps1 -Exe dist/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/combo-after
+
+      - name: Real HWiNFO 8.61-6135 Korean response - CPU Tctl, package power, NVMe through the real probe (a103abb before vs this branch)
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: |
+          "## a103abb (before, report only)"
+          ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist-residual/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-before -ReportOnly
+          "## this branch (required)"
+          ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-after
 
       - name: IRON-05 - real data refuses the mock-only device states (--usb-released, --mock-state)
         if: ${{ !cancelled() && steps.publish.outcome == 'success' }}

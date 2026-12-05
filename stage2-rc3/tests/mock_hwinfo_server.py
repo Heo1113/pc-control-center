@@ -35,11 +35,12 @@ def main():
     ap.add_argument("--back-once-at-s", type=float, default=0, help="이 시각 뒤 첫 read 한 번만 4초 과거 시각(단일 역행, 재시작 아님)")
     ap.add_argument("--restart-at-s", type=float, default=0, help="이 시각부터 1시간 과거에서 다시 증가하는 시계(HWiNFO 재시작)")
     ap.add_argument("--no-wireview", action="store_true", help="WireView 센서를 SDB·read 에서 제외")
+    ap.add_argument("--fixture-name", default="synthetic_full", help="응답할 픽스처 이름(<이름>_read_v1.json·_sdb_v1.json), 예: real_ko(한국어 실측 비식별)")
     a = ap.parse_args()
     counter = {"read": 0}
     fx = Path(a.fixtures)
-    read = json.loads((fx / "synthetic_full_read_v1.json").read_text(encoding="utf-8"))
-    sdb_text = (fx / "synthetic_full_sdb_v1.json").read_text(encoding="utf-8")
+    read = json.loads((fx / f"{a.fixture_name}_read_v1.json").read_text(encoding="utf-8"))
+    sdb_text = (fx / f"{a.fixture_name}_sdb_v1.json").read_text(encoding="utf-8")
     if a.no_wireview:
         wv = re.compile(r"(?i)wireview")
         read = {k: v for k, v in read.items() if not wv.search(k)}

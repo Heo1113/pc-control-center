@@ -157,6 +157,9 @@ public sealed class Stage2Collector : IDisposable
     /// <summary>HWiNFO's measurement clock as accepted so far (probe diagnostics); null when HWiNFO is off.</summary>
     public HwInfoClockInfo? HwInfoClock => _hwinfo?.Clock;
 
+    /// <summary>How HWiNFO's last accepted response mapped to Tctl, package power and NVMe (null without HWiNFO).</summary>
+    public IReadOnlyList<HwInfoSensorMapping>? HwInfoMapping => _hwinfo?.Mapping;
+
     /// <summary>The newest values of every source as one frame (cheap; called by the UI timer).</summary>
     public Stage2Frame Latest(DateTimeOffset now)
     {

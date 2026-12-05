@@ -16,9 +16,14 @@
   },
   "cpu": {
    "name": "AMD Ryzen 7 9800X3D",
+   "index": 0,
+   "groups": [
+    "CPU [#0]: AMD Ryzen 7 9800X3D"
+   ],
    "tctlC": 64.8,
    "packagePowerW": 86.4,
-   "usagePct": 41.2
+   "usagePct": 41.2,
+   "otherSockets": []
   },
   "gpus": [
    {
@@ -141,6 +146,7 @@
    "readings": 36,
    "mappedToSdb": 35,
    "mappingPct": 97.22,
+   "aliasJoins": 0,
    "unmappedKeys": [
     "GPU [#0]: NVIDIA GeForce RTX 5080|GPU Fan|3"
    ],
@@ -251,6 +257,200 @@
     "wireview.pin6": "Thermal Grizzly WireView Pro II|Pin 6 Current|4",
     "wireview.totalPower": "Thermal Grizzly WireView Pro II|Total Power|5"
    },
+   "items": [
+    {
+     "item": "cpu.tctl",
+     "sensor": "CPU [#0]",
+     "state": "OK",
+     "key": "CPU [#0]: AMD Ryzen 7 9800X3D|CPU (Tctl/Tdie)|1",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "cpu.packagePower",
+     "sensor": "CPU [#0]",
+     "state": "OK",
+     "key": "CPU [#0]: AMD Ryzen 7 9800X3D|CPU Package Power|5",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "cpu.usage",
+     "sensor": "CPU [#0]",
+     "state": "OK",
+     "key": "CPU [#0]: AMD Ryzen 7 9800X3D|Total CPU Usage|7",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[0].coreTemp",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#0]: NVIDIA GeForce RTX 5080|GPU Temperature|1",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[0].hotspotTemp",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#0]: NVIDIA GeForce RTX 5080|GPU Hot Spot Temperature|1",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[0].memJunctionTemp",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#0]: NVIDIA GeForce RTX 5080|GPU Memory Junction Temperature|1",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[0].power",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#0]: NVIDIA GeForce RTX 5080|GPU Power|5",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[0].load",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#0]: NVIDIA GeForce RTX 5080|GPU Core Load|7",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[0].vramUsed",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#0]: NVIDIA GeForce RTX 5080|GPU Memory Allocated|8",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[0].clock",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#0]: NVIDIA GeForce RTX 5080|GPU Clock|6",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[1].coreTemp",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#1]: NVIDIA GeForce RTX 5060 Ti|GPU Temperature|1",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[1].hotspotTemp",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[1].memJunctionTemp",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[1].power",
+     "sensor": null,
+     "state": "UNIT_MISMATCH",
+     "key": null,
+     "join": null,
+     "reason": "단위 불일치: GPU [#1]: NVIDIA GeForce RTX 5060 Ti|GPU Power|7 (%)"
+    },
+    {
+     "item": "gpu[1].load",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#1]: NVIDIA GeForce RTX 5060 Ti|GPU Core Load|7",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[1].vramUsed",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#1]: NVIDIA GeForce RTX 5060 Ti|GPU Memory Allocated|8",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[1].clock",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "ram.usedMB",
+     "sensor": null,
+     "state": "OK",
+     "key": "System: Synthetic Test|Physical Memory Used|8",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "ram.availableMB",
+     "sensor": null,
+     "state": "OK",
+     "key": "System: Synthetic Test|Physical Memory Available|8",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "ram.loadPct",
+     "sensor": null,
+     "state": "OK",
+     "key": "System: Synthetic Test|Physical Memory Load|7",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "dimm.temp",
+     "sensor": "DDR5 DIMM [#0] (SPD)",
+     "state": "OK",
+     "key": "DDR5 DIMM [#0] (SPD)|SPD Hub Temperature|1",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "nvme.temp",
+     "sensor": "S.M.A.R.T.: Samsung SSD 990 PRO 2TB",
+     "state": "OK",
+     "key": "S.M.A.R.T.: Samsung SSD 990 PRO 2TB|Drive Temperature|1",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "nvme.remainingLife",
+     "sensor": "S.M.A.R.T.: Samsung SSD 990 PRO 2TB",
+     "state": "OK",
+     "key": "S.M.A.R.T.: Samsung SSD 990 PRO 2TB|Drive Remaining Life|7",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "wireview.totalPower",
+     "sensor": null,
+     "state": "OK",
+     "key": "Thermal Grizzly WireView Pro II|Total Power|5",
+     "join": "exact",
+     "reason": null
+    }
+   ],
    "decimalCommaSuspects": [
     "DDR5 DIMM [#0] (SPD)|SPD Hub Temperature|1"
    ],

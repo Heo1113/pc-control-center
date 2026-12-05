@@ -41,6 +41,9 @@ if ($ExpectHwInfo) {
     Check 'HWiNFO REST flowing and marked synthetic (mock server)' (@($j.sources | Where-Object { $_.Name -eq 'HWiNFO REST' -and $_.State -eq 'Synthetic' }).Count -eq 1) (($j.sources | Where-Object { $_.Name -eq 'HWiNFO REST' }).State)
     Check 'CPU Tctl from HWiNFO = 64.8 (fixture)' ($f.cpu.TctlC -eq 64.8) $f.cpu.TctlC
     Check 'NVMe temperature = 48 (fixture)' ($f.ssd.TemperatureC -eq 48) $f.ssd.TemperatureC
+    if ($j.PSObject.Properties['hwinfoMapping']) {
+        Check 'HWiNFO sensors mapped (Tctl, package power, NVMe: state OK)' (@($j.hwinfoMapping).Count -eq 3 -and @($j.hwinfoMapping | Where-Object State -ne 'OK').Count -eq 0) ((@($j.hwinfoMapping) | ForEach-Object { "$($_.Item)=$($_.State)" }) -join ', ')
+    }
     Check 'WireView 6 pins (fixture)' ($f.wireView.Connected -and @($f.wireView.PinCurrentsA).Count -eq 6) (@($f.wireView.PinCurrentsA) -join ', ')
 }
 $ids = @($j.identities)

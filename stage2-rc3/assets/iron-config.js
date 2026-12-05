@@ -47,7 +47,7 @@
  },
  "rules": {
   "version": 1,
-  "_note": "HWiNFO read/sdb 리딩을 IRON 항목에 대응시키는 규칙. 이름(정규식)은 후보를 고르는 데만 쓰고, 채택은 SDB 'Unit'(정규화)이 허용 단위와 맞을 때만 한다. 실제 이름은 사용자 PC의 인벤토리(sdb_dump.json)로 확정해야 하며, 확정 전에는 후보·거부 사유를 모두 보고한다. 정규식은 JavaScript와 .NET에서 같은 뜻이 되는 문법만 사용한다.",
+  "_note": "HWiNFO read/sdb 리딩을 IRON 항목에 대응시키는 규칙. 이름(정규식)은 후보를 고르는 데만 쓰고, 채택은 SDB 'Unit'(정규화)이 허용 단위와 맞을 때만 한다. 실제 이름은 사용자 PC의 인벤토리(sdb_dump.json)로 확정해야 하며, 확정 전에는 후보·거부 사유를 모두 보고한다. 정규식은 JavaScript와 .NET에서 같은 뜻이 되는 문법만 사용한다. HWiNFO REST에는 언어와 무관한 센서·리딩 식별자가 없습니다(공식 명세: 이름과 type 키로 찾음, read에는 이름·type 키·Value만). 그래서 read 이름이 SDB에 없으면 readingAliases(실측으로 확인한 현지화 이름)로만 같은 센서·같은 type 키의 SDB 리딩에 결합하고, 단위는 그 SDB 리딩으로 검사합니다.",
   "units": {
    "°C": [
     "°C",
@@ -86,6 +86,21 @@
     "RPM"
    ]
   },
+  "readingAliases": {
+   "_note": "SDB 이름(영어) → 실측에서 확인한 read 이름. 출처: HWiNFO 8.61-6135 Beta 한국어, 2026-12-05 실측 30초 대조(Ryzen 7 9800X3D, NVMe 2개). 확인되지 않은 번역은 넣지 않습니다(없으면 N/A).",
+   "CPU Package Power": [
+    "CPU 패키지 전력 소비"
+   ],
+   "Drive Temperature": [
+    "디스크 온도"
+   ],
+   "Drive Temperature 2": [
+    "디스크 온도 2"
+   ],
+   "Drive Temperature 3": [
+    "디스크 온도 3"
+   ]
+  },
   "groups": {
    "cpu": {
     "sensor": "^CPU \\[#(\\d+)\\]",
@@ -97,10 +112,11 @@
       ]
      },
      "packagePower": {
-      "name": "^(CPU Package Power|Package Power|CPU PPT)$",
+      "name": "^(CPU Package Power|Package Power)$",
       "units": [
        "W"
-      ]
+      ],
+      "_note": "CPU PPT는 별도 채널(패키지 전력 추적 한도 기준 값)이라 패키지 전력으로 대신하지 않습니다."
      },
      "usage": {
       "name": "^Total CPU Usage$",
@@ -108,7 +124,8 @@
        "%"
       ]
      }
-    }
+    },
+    "_note": "같은 물리 CPU([#n] 번호가 같은 그룹, 예: 기본 그룹과 ': Enhanced' 그룹)는 합쳐서 찾고, 가장 작은 번호의 CPU만 씁니다. 다른 소켓 값은 섞지 않습니다. 같은 이름의 리딩이 그룹마다 다른 값이면 모호해서 N/A."
    },
    "gpu": {
     "sensor": "^GPU \\[#(\\d+)\\]",
@@ -198,10 +215,11 @@
     "sensor": "S\\.M\\.A\\.R\\.T\\.|NVMe",
     "readings": {
      "temp": {
-      "name": "^Drive Temperature( \\d+)?$|^Temperature$",
+      "name": "^Drive Temperature$|^Temperature$",
       "units": [
        "°C"
-      ]
+      ],
+      "_note": "기본 온도만. 'Drive Temperature 2/3'(보조 센서)은 최대 기본 온도에 넣지 않습니다."
      },
      "remainingLife": {
       "name": "Remaining Life",

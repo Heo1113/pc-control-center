@@ -1,0 +1,252 @@
+{
+ "fixture": "real_ko_unknown_alias",
+ "model": {
+  "source": "OFFLINE_JSON",
+  "limits": {
+   "gpuTempC": 72,
+   "pinA": 7
+  },
+  "hwinfo": {
+   "timestampMs": 1796470929368.735,
+   "timestampRsMs": 1796470929195.7,
+   "timestampReMs": 1796470929370.469,
+   "readoutMs": 173,
+   "jsonBuildMs": 1.7,
+   "ordered": true
+  },
+  "cpu": {
+   "name": "AMD Ryzen 7 9800X3D",
+   "index": 0,
+   "groups": [
+    "CPU [#0]: AMD Ryzen 7 9800X3D",
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced"
+   ],
+   "tctlC": 42.9,
+   "packagePowerW": null,
+   "usagePct": null,
+   "otherSockets": []
+  },
+  "gpus": [],
+  "gpuPower": {
+   "state": "UNAVAILABLE",
+   "totalW": null,
+   "reported": 0,
+   "expected": 0
+  },
+  "gpuTemps": {
+   "coreMaxC": null,
+   "hotspotMaxC": null,
+   "memJunctionMaxC": null
+  },
+  "ram": {
+   "usedMB": null,
+   "availableMB": null,
+   "loadPct": null
+  },
+  "dimms": [],
+  "nvme": [
+   {
+    "sensor": "S.M.A.R.T.: NVMe SSD A [C:]",
+    "temp": 43,
+    "remainingLife": null
+   },
+   {
+    "sensor": "S.M.A.R.T.: NVMe SSD B [D:]",
+    "temp": 38,
+    "remainingLife": null
+   }
+  ],
+  "wireview": {
+   "present": false,
+   "completeness": "ABSENT",
+   "presentPins": 0,
+   "pins": [],
+   "totalW": null,
+   "temperaturesC": [],
+   "deltaA": null,
+   "ownership": {
+    "state": "UNCONFIRMED",
+    "basis": "REST 센서 노출만으로는 USB 소유권을 확정하지 않음 — 운영자 확인·프로세스·PnP 증거 필요"
+   }
+  },
+  "mapping": {
+   "readings": 10,
+   "mappedToSdb": 9,
+   "mappingPct": 90,
+   "aliasJoins": 6,
+   "unmappedKeys": [
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced|CPU 패키지 전력|5"
+   ],
+   "unitMismatches": [],
+   "candidates": {
+    "cpu.tctl": [
+     "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced|CPU (Tctl/Tdie)|1"
+    ],
+    "nvme.temp": [
+     "S.M.A.R.T.: NVMe SSD A [C:]|디스크 온도|1",
+     "S.M.A.R.T.: NVMe SSD B [D:]|디스크 온도|1"
+    ]
+   },
+   "resolved": {
+    "cpu.tctl": "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced|CPU (Tctl/Tdie)|1",
+    "cpu.packagePower": null,
+    "cpu.usage": null,
+    "ram.usedMB": null,
+    "ram.availableMB": null,
+    "ram.loadPct": null,
+    "nvme.temp": "S.M.A.R.T.: NVMe SSD B [D:]|디스크 온도|1",
+    "nvme.remainingLife": null
+   },
+   "items": [
+    {
+     "item": "cpu.tctl",
+     "sensor": "CPU [#0]",
+     "state": "OK",
+     "key": "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced|CPU (Tctl/Tdie)|1",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "cpu.packagePower",
+     "sensor": "CPU [#0]",
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음 — SDB와 결합하지 못한 리딩 1개: CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced|CPU 패키지 전력|5"
+    },
+    {
+     "item": "cpu.usage",
+     "sensor": "CPU [#0]",
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음 — SDB와 결합하지 못한 리딩 1개: CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced|CPU 패키지 전력|5"
+    },
+    {
+     "item": "ram.usedMB",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "ram.availableMB",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "ram.loadPct",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "nvme.temp",
+     "sensor": "S.M.A.R.T.: NVMe SSD A [C:]",
+     "state": "OK",
+     "key": "S.M.A.R.T.: NVMe SSD A [C:]|디스크 온도|1",
+     "join": "alias",
+     "reason": "현지화 이름을 SDB 리딩 S.M.A.R.T.: NVMe SSD A [C:]|Drive Temperature|1에 결합"
+    },
+    {
+     "item": "nvme.remainingLife",
+     "sensor": "S.M.A.R.T.: NVMe SSD A [C:]",
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "nvme.temp",
+     "sensor": "S.M.A.R.T.: NVMe SSD B [D:]",
+     "state": "OK",
+     "key": "S.M.A.R.T.: NVMe SSD B [D:]|디스크 온도|1",
+     "join": "alias",
+     "reason": "현지화 이름을 SDB 리딩 S.M.A.R.T.: NVMe SSD B [D:]|Drive Temperature|1에 결합"
+    },
+    {
+     "item": "nvme.remainingLife",
+     "sensor": "S.M.A.R.T.: NVMe SSD B [D:]",
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    }
+   ],
+   "decimalCommaSuspects": [],
+   "decimalCommaSuspectCount": 0
+  }
+ },
+ "g2": {
+  "gate": "G2",
+  "source": "OFFLINE_JSON",
+  "criteriaMet": false,
+  "verdict": "UNVERIFIED",
+  "checks": [
+   {
+    "name": "readToSdbMappingPct",
+    "value": 90,
+    "limit": ">= 99",
+    "pass": false
+   },
+   {
+    "name": "blockingUnitMismatches",
+    "value": 0,
+    "limit": "<= 0",
+    "pass": true
+   },
+   {
+    "name": "decimalCommaSuspects",
+    "value": 0,
+    "limit": "<= 0",
+    "pass": true
+   },
+   {
+    "name": "gpuCount",
+    "value": 0,
+    "limit": "== 2",
+    "pass": false
+   },
+   {
+    "name": "cpu.tctl",
+    "value": 42.9,
+    "limit": "present",
+    "pass": true
+   },
+   {
+    "name": "cpu.usage",
+    "value": null,
+    "limit": "present",
+    "pass": false
+   },
+   {
+    "name": "ram.usedMB",
+    "value": null,
+    "limit": "present",
+    "pass": false
+   }
+  ],
+  "blockingUnitMismatches": [],
+  "informational": {
+   "cpu.packagePower": false,
+   "gpu.hotspotTemp": [],
+   "gpu.memJunctionTemp": [],
+   "gpu.vramUsed": [],
+   "dimm.temp": [],
+   "nvme.temp": [
+    true,
+    true
+   ],
+   "nvme.remainingLife": [
+    false,
+    false
+   ]
+  }
+ }
+}

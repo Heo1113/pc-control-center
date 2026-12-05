@@ -133,3 +133,61 @@ test('값·형식·출처 검사', () => {
   const sdb = M.parseSdb({ Version: 1, S: { tReadingLocationX: { 1: { hide: 0, monitoring: 1, Unit: '°C', tReadingType: { eType: 1 } } }, tReadingType: { eType: 1 } } });
   assert.deepEqual(Object.keys(sdb), ['S|tReadingLocationX|1']);
 });
+
+// ---- 한국어 HWiNFO 실측(8.61-6135, 2026-12-05)에서 만든 비식별 픽스처: CPU Tctl · 패키지 전력 · 최대 기본 NVMe 온도 ----
+function three(name) {
+  const m = R.frameResult(name).model;
+  const t = m.nvme.map((d) => d.temp).filter((x) => x !== null);
+  return { tctl: m.cpu.tctlC, pkg: m.cpu.packagePowerW, nvme: t.length ? Math.max(...t) : null, m };
+}
+function item(m, label, sensor) { return m.mapping.items.find((i) => i.item === label && (sensor === undefined || i.sensor === sensor)); }
+
+test('실측 한국어: Enhanced 그룹의 Tctl, 한국어 이름의 패키지 전력·디스크 온도를 SDB에 결합 (수정 전 셋 다 N/A)', () => {
+  const r = three('real_ko');
+  assert.deepEqual([r.tctl, r.pkg, r.nvme], [42.9, 30, 43]);
+  assert.equal(item(r.m, 'cpu.packagePower').join, 'alias');
+  assert.equal(item(r.m, 'cpu.tctl').join, 'exact');
+  assert.deepEqual(r.m.cpu.groups, ['CPU [#0]: AMD Ryzen 7 9800X3D', 'CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced']);
+  assert.equal(r.m.cpu.name, 'AMD Ryzen 7 9800X3D');
+});
+
+test('영어 HWiNFO와 Enhanced 그룹이 먼저 오는 순서도 같은 값, CPU PPT는 패키지 전력으로 쓰지 않음', () => {
+  for (const n of ['real_en', 'real_ko_enhanced_first']) {
+    const r = three(n);
+    assert.deepEqual([r.tctl, r.pkg, r.nvme], [42.9, 30, 43], n);
+    assert.equal(r.m.cpu.name, 'AMD Ryzen 7 9800X3D', n);
+  }
+});
+
+test('복수 CPU: CPU [#0]만 쓰고 다른 소켓 값을 섞거나 빌리지 않음', () => {
+  assert.deepEqual([three('real_ko_two_cpus').tctl, three('real_ko_two_cpus').pkg], [42.9, 30]);
+  const r = three('real_ko_cpu0_missing');
+  assert.deepEqual([r.tctl, r.pkg], [null, null]);
+  assert.match(item(r.m, 'cpu.tctl').reason, /다른 소켓 CPU \[#1\]의 값은 쓰지 않음/);
+});
+
+test('같은 이름의 리딩이 다른 값이면 모호해서 N/A, 같은 값이면 채택', () => {
+  const r = three('real_ko_duplicate_tctl');
+  assert.equal(r.tctl, null);
+  assert.equal(item(r.m, 'cpu.tctl').state, 'AMBIGUOUS');
+  assert.equal(three('real_ko_duplicate_same').tctl, 42.9);
+});
+
+test('단위 불일치는 채택하지 않음: 패키지 전력 N/A, 드라이브 A 제외 → 최대 기본 온도는 드라이브 B의 38', () => {
+  const r = three('real_ko_unit_mismatch');
+  assert.deepEqual([r.tctl, r.pkg, r.nvme], [42.9, null, 38]);
+  assert.equal(item(r.m, 'cpu.packagePower').state, 'UNIT_MISMATCH');
+});
+
+test('NVMe: 보조 온도(디스크 온도 2/3)는 기본 온도로 쓰지 않음, 기본 온도 없는 드라이브는 N/A', () => {
+  const r = three('real_ko_nvme_secondary_only');
+  assert.equal(r.nvme, 43);
+  assert.deepEqual(r.m.nvme.map((d) => d.temp), [43, null]);
+  assert.equal(item(r.m, 'nvme.temp', 'S.M.A.R.T.: NVMe SSD B [D:]').state, 'NO_CANDIDATE');
+});
+
+test('별칭 표에 없는 현지화 이름은 추정하지 않고 N/A, 사유에 결합하지 못한 리딩을 남김', () => {
+  const r = three('real_ko_unknown_alias');
+  assert.equal(r.pkg, null);
+  assert.match(item(r.m, 'cpu.packagePower').reason, /SDB와 결합하지 못한 리딩 1개/);
+});

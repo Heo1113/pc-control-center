@@ -18,5 +18,7 @@
   <ItemGroup>
     <None Include="..\..\stage2-rc3\tests\fixtures\synthetic_full_read_v1.json" Link="fixtures\read.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\stage2-rc3\tests\fixtures\synthetic_full_sdb_v1.json" Link="fixtures\sdb.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Korean HWiNFO 8.61-6135 real-derived fixtures and variants (stage2-rc3/tools/make_real_fixtures.py) -->
+    <None Include="..\..\stage2-rc3\tests\fixtures\real_*_v1.json" LinkBase="fixtures\real" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -47,6 +47,8 @@ internal static partial class RealProbe
                 processes = frame.Processes.Count,
                 cpuLoad = frame.Cpu.LoadPercent,
                 tctlC = frame.Cpu.TctlC,
+                packageW = frame.Cpu.PackagePowerW,
+                nvmeC = frame.SsdTemperatureC,
                 wireView = frame.WireView.Completeness,
                 // HWiNFO's own clock (re-audit IRON-01/02): the CI combination checks read these
                 hwState = hwState?.State.ToString(),
@@ -85,6 +87,8 @@ internal static partial class RealProbe
             elevated = Environment.IsPrivilegedProcess,
             seconds = options.ProbeSeconds,
             sources = frame.Sources.Select(s => new { s.Name, State = s.State.ToString(), s.Detail }),
+            // the REST connection (sources) and each HWiNFO sensor's mapping are separate: OK, or why it is N/A
+            hwinfoMapping = collector.HwInfoMapping,
             stats = collector.Stats,
             iron = new
             {

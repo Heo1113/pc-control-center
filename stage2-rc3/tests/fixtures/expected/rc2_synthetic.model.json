@@ -16,9 +16,14 @@
   },
   "cpu": {
    "name": "AMD Ryzen 7 9800X3D",
+   "index": 0,
+   "groups": [
+    "CPU [#0]: AMD Ryzen 7 9800X3D"
+   ],
    "tctlC": 64.8,
    "packagePowerW": 86.4,
-   "usagePct": 41.2
+   "usagePct": 41.2,
+   "otherSockets": []
   },
   "gpus": [
    {
@@ -125,6 +130,7 @@
    "readings": 10,
    "mappedToSdb": 10,
    "mappingPct": 100,
+   "aliasJoins": 0,
    "unmappedKeys": [],
    "unitMismatches": [],
    "candidates": {
@@ -185,6 +191,176 @@
     "wireview.pin6": null,
     "wireview.totalPower": "Thermal Grizzly WireView Pro II|Total Power|5"
    },
+   "items": [
+    {
+     "item": "cpu.tctl",
+     "sensor": "CPU [#0]",
+     "state": "OK",
+     "key": "CPU [#0]: AMD Ryzen 7 9800X3D|Tctl/Tdie|1",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "cpu.packagePower",
+     "sensor": "CPU [#0]",
+     "state": "OK",
+     "key": "CPU [#0]: AMD Ryzen 7 9800X3D|CPU Package Power|5",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "cpu.usage",
+     "sensor": "CPU [#0]",
+     "state": "OK",
+     "key": "CPU [#0]: AMD Ryzen 7 9800X3D|Total CPU Usage|7",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[0].coreTemp",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#0]: NVIDIA GeForce RTX 5080|GPU Temperature|1",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[0].hotspotTemp",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[0].memJunctionTemp",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[0].power",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#0]: NVIDIA GeForce RTX 5080|GPU Power|5",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[0].load",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[0].vramUsed",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[0].clock",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[1].coreTemp",
+     "sensor": null,
+     "state": "OK",
+     "key": "GPU [#1]: NVIDIA GeForce RTX 5060 Ti|GPU Temperature|1",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "gpu[1].hotspotTemp",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[1].memJunctionTemp",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[1].power",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[1].load",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[1].vramUsed",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "gpu[1].clock",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "ram.usedMB",
+     "sensor": null,
+     "state": "OK",
+     "key": "System: Synthetic Test|Physical Memory Used|8",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "ram.availableMB",
+     "sensor": null,
+     "state": "OK",
+     "key": "System: Synthetic Test|Physical Memory Available|8",
+     "join": "exact",
+     "reason": null
+    },
+    {
+     "item": "ram.loadPct",
+     "sensor": null,
+     "state": "NO_CANDIDATE",
+     "key": null,
+     "join": null,
+     "reason": "이름이 맞는 리딩 없음"
+    },
+    {
+     "item": "wireview.totalPower",
+     "sensor": null,
+     "state": "OK",
+     "key": "Thermal Grizzly WireView Pro II|Total Power|5",
+     "join": "exact",
+     "reason": null
+    }
+   ],
    "decimalCommaSuspects": [],
    "decimalCommaSuspectCount": 0
   }

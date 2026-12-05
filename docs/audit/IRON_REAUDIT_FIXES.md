@@ -51,3 +51,18 @@
 | 키트 경로 대괄호 | `Test-Path`·`New-Item`·`Get-Content`·`Set-Content`·`Import-Csv`·`Start-Process`·`Compress-Archive`가 경로를 와일드카드 패턴으로 읽음 | 키트 스크립트 5개(탐침·연속 실행·분석·묶음·탐침 점검)가 `-LiteralPath`와 .NET(폴더 생성, 프로세스 시작, ZIP)만 사용. 안내서에 대괄호 폴더는 `Set-Location -LiteralPath` | CI: `C:\IRON 검증 키트 [15] …\결과 [1]`에서 PowerShell 5.1·7 각각 탐침·탐침 점검·연속 실행·분석·묶음(이후 필수, a103abb 스크립트 보고용) |
 
 수정 전후 재현: `docs/audit/repro-a103abb/results.md`.
+
+### CI 실행 16 (5189728) — 잔여 항목 수정 전후
+
+7개 작업 모두 성공. 필수 재감사 작업에서 `DroppedFramePinRunTests` 12개·`Residual02` 2개 포함 전체 통과.
+
+| 조건 | a103abb (보고용) | 5189728 (필수) |
+|---|---|---|
+| `pin-disorder`(2번째 응답마다 순서 위반) | 최대 핀 연속 3 (FAIL) | 최대 1, 응답 폐기 중에도 시계 진행·세대 0 (PASS) |
+| 키트 `C:\IRON 검증 키트 [15] …` PowerShell 5.1 | 탐침 종료 1 "Iron.App.exe 없음", 연속 실행·묶음도 실패 | 탐침·점검·연속 실행·분석·묶음 모두 성공 |
+| 같은 경로 PowerShell 7 | 같은 실패 | 모두 성공 |
+| HWiNFO 조합 전체 | — | 34개 통과, 0 실패 |
+
+## HWiNFO 8.61-6135 한국어 실측 대조 — 센서 매핑
+
+CPU Enhanced 그룹 누락과 SDB(영어)·read(한국어) 이름 차이로 Tctl·패키지 전력·NVMe가 비던 결함의 수정: `docs/audit/repro-real-hwinfo/results.md`.

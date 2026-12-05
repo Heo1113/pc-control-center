@@ -166,7 +166,24 @@ public static class IronModel
         return (g, p);
     }
 
-    private sealed record Row(string Sensor, string Path, string Name, string TypeKey, string Raw, double? Num, string? Unit, string Key);
+    private sealed record Row(string Sensor, string Path, string Name, string TypeKey, string Raw, double? Num, string? Unit, string Key, string SdbKey, string? Join);
+
+    /// <summary>
+    /// 현지화 이름 → SDB 이름(영어). HWiNFO REST에는 언어와 무관한 식별자가 없어(read는 이름·type 키·Value만) 실측으로 확인한
+    /// 별칭(mapping_rules.json readingAliases)만 쓴다. 표에 없는 이름은 그대로 둔다(추정하지 않음). JS aliasIndex와 같다.
+    /// </summary>
+    private static Dictionary<string, string> AliasIndex(JsonElement rules)
+    {
+        var idx = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!Js.Has(rules, "readingAliases", out var a) || !Js.IsObj(a)) return idx;
+        foreach (var (canon, names) in Js.Keys(a))
+        {
+            if (canon.StartsWith('_') || names.ValueKind != JsonValueKind.Array) continue;
+            foreach (var n in names.EnumerateArray()) idx[n.GetString()!] = canon;
+        }
+
+        return idx;
+    }
 
     public static JsonObject MapFrame(ReadFrame read, Dictionary<string, SdbMeta> sdb, string source, IronConfig cfg, double? gpuTempC = null, double? pinA = null)
     {
@@ -179,38 +196,84 @@ public static class IronModel
         var candidates = new JsonObject();
         var resolved = new JsonObject();
         var commaSuspects = new List<string>();
+        var items = new JsonArray();
+        var aliasJoins = 0;
+        var aliases = AliasIndex(rules);
 
         var rows = read.Rows.Select(r =>
         {
             var key = r.Sensor + "|" + r.Path + "|" + r.TypeKey;
             var has = sdb.TryGetValue(key, out var meta);
+            var (name, sdbKey, join) = (r.Name, key, has ? "exact" : null);
+            if (!has && aliases.TryGetValue(r.Name, out var canon))
+            {
+                // 같은 센서 그룹·같은 type 키의 SDB 리딩에만 결합하고, SDB의 리딩 유형(eType)도 type 키와 같아야 함
+                var parts = r.Path.Split(" / ");
+                parts[^1] = canon;
+                var alt = r.Sensor + "|" + string.Join(" / ", parts) + "|" + r.TypeKey;
+                if (sdb.TryGetValue(alt, out var m) && (m.EType is null || r.TypeKey.Length == 0 || m.EType == double.Parse(r.TypeKey, CultureInfo.InvariantCulture)))
+                {
+                    (meta, has, name, sdbKey, join) = (m, true, canon, alt, "alias");
+                    aliasJoins++;
+                }
+            }
+
             if (has) mapped++; else unmapped.Add(key);
             if (DecimalCommaRe.IsMatch(r.Raw.Trim())) commaSuspects.Add(key);
-            return new Row(r.Sensor, r.Path, r.Name, r.TypeKey, r.Raw, r.Num, has ? NormUnit(meta!.Unit, rules) : null, key);
+            return new Row(r.Sensor, r.Path, name, r.TypeKey, r.Raw, r.Num, has ? NormUnit(meta!.Unit, rules) : null, key, sdbKey, join);
         }).ToList();
 
         static List<string> Units(JsonElement rule) => rule.GetProperty("units").EnumerateArray().Select(x => x.GetString()!).ToList();
 
-        Row? Pick(List<Row> list, JsonElement rule, string label)
+        // 규칙에 맞는 첫 리딩. 이름이 맞아도 단위가 다르면 거부 사유를 남긴다. 같은 이름의 리딩이 여럿이고 값이 다르면 모호해서
+        // 채택하지 않는다(N/A). 항목마다 결과와 사유를 mapping.items에 남긴다(JS pick과 같다).
+        Row? Pick(List<Row> list, JsonElement rule, string label, string? sensor = null)
         {
             var re = Re(rule.GetProperty("name").GetString()!);
             var allowed = Units(rule);
             Row? found = null;
+            Row? ambiguous = null;
+            var why = new List<string>();
             foreach (var r in list)
             {
                 if (!re.IsMatch(r.Name)) continue;
                 if (candidates[label] is not JsonArray c) { c = new JsonArray(); candidates[label] = c; }
                 c.Add(r.Key);
-                if (r.Unit is null) continue;
+                if (r.Unit is null) { why.Add("SDB에 없음: " + r.Key); continue; }
                 if (!allowed.Contains(r.Unit))
                 {
                     mismatches.Add(new JsonObject { ["item"] = label, ["key"] = r.Key, ["unit"] = r.Unit, ["allowed"] = Js.Arr(allowed.Select(a => (JsonNode?)a)) });
+                    why.Add("단위 불일치: " + r.Key + " (" + r.Unit + ")");
                     continue;
                 }
 
-                if (found is null && r.Num is not null) found = r;
+                if (r.Num is null) { why.Add("숫자 아님: " + r.Key); continue; }
+                if (found is null) { found = r; continue; }
+                if (r.Name == found.Name && Js.Round(r.Num, 6) != Js.Round(found.Num, 6)) ambiguous = r;
             }
 
+            var item = new JsonObject { ["item"] = label, ["sensor"] = sensor, ["state"] = "OK", ["key"] = null, ["join"] = null, ["reason"] = null };
+            if (found is not null && ambiguous is not null)
+            {
+                item["state"] = "AMBIGUOUS";
+                item["reason"] = "같은 이름의 리딩이 다른 값: " + found.Key + " = " + found.Raw + ", " + ambiguous.Key + " = " + ambiguous.Raw;
+                found = null;
+            }
+            else if (found is not null)
+            {
+                item["key"] = found.Key;
+                item["join"] = found.Join;
+                if (found.Join == "alias") item["reason"] = "현지화 이름을 SDB 리딩 " + found.SdbKey + "에 결합";
+            }
+            else
+            {
+                item["state"] = why.Count == 0 ? "NO_CANDIDATE" : why.Any(w => w.StartsWith("단위 불일치", StringComparison.Ordinal)) ? "UNIT_MISMATCH"
+                    : why.Any(w => w.StartsWith("SDB에 없음", StringComparison.Ordinal)) ? "NOT_IN_SDB" : "NO_VALUE";
+                var loose = list.Where(r => r.Unit is null).Select(r => r.Key).ToList();
+                item["reason"] = why.Count == 0 ? "이름이 맞는 리딩 없음" + (loose.Count > 0 ? " — SDB와 결합하지 못한 리딩 " + loose.Count + "개: " + string.Join(", ", loose.Take(3)) : "") : string.Join("; ", why);
+            }
+
+            items.Add(item);
             resolved[label] = found?.Key;
             return found;
         }
@@ -235,17 +298,40 @@ public static class IronModel
         var g = rules.GetProperty("groups");
         JsonElement R(string group, string reading) => g.GetProperty(group).GetProperty("readings").GetProperty(reading);
 
-        // CPU
-        var cpuGroups = GroupBy(g.GetProperty("cpu").GetProperty("sensor").GetString()!);
-        var cpuName = cpuGroups.Count > 0 ? cpuGroups[0].Sensor : null;
-        var cpuRows = cpuGroups.Count > 0 ? cpuGroups[0].Rows : [];
+        // CPU: 같은 물리 CPU([#n] 번호가 같은 그룹: 기본 그룹과 ": Enhanced" 그룹 등)를 합치고, 가장 작은 번호만 쓴다(다른 소켓과 섞지 않음).
+        var sockets = new SortedDictionary<int, (List<string> Names, List<Row> Rows)>();
+        foreach (var grp in GroupBy(g.GetProperty("cpu").GetProperty("sensor").GetString()!))
+        {
+            var idx = int.Parse(grp.M.Groups[1].Value, CultureInfo.InvariantCulture);
+            if (!sockets.TryGetValue(idx, out var e)) { e = ([], []); sockets[idx] = e; }
+            e.Names.Add(grp.Sensor);
+            e.Rows.AddRange(grp.Rows);
+        }
+
+        int? cpuIndex = sockets.Count > 0 ? sockets.Keys.First() : null;
+        var socket = cpuIndex is int ci ? sockets[ci] : (Names: new List<string>(), Rows: new List<Row>());
+        var cpuShort = socket.Names.Select(n => Re(@"^CPU \[#\d+\]:\s*").Replace(n, "", 1).Trim()).ToList();
+        // 이름: 그 CPU의 다른 그룹 이름 모두의 앞부분인 이름(기본 그룹), 없으면 첫 그룹
+        var cpuName = cpuShort.FirstOrDefault(n => cpuShort.All(o => o.StartsWith(n, StringComparison.Ordinal))) ?? cpuShort.FirstOrDefault();
+        var cpuLabel = cpuIndex is int li ? "CPU [#" + li + "]" : null;
         var cpu = new JsonObject
         {
-            ["name"] = cpuName is null ? null : Re(@"^CPU \[#\d+\]:\s*").Replace(cpuName, "", 1).Trim(),
-            ["tctlC"] = Js.N(Val(Pick(cpuRows, R("cpu", "tctl"), "cpu.tctl"), 1)),
-            ["packagePowerW"] = Js.N(Val(Pick(cpuRows, R("cpu", "packagePower"), "cpu.packagePower"), 1)),
-            ["usagePct"] = Js.N(Val(Pick(cpuRows, R("cpu", "usage"), "cpu.usage"), 1)),
+            ["name"] = cpuName,
+            ["index"] = cpuIndex,
+            ["groups"] = Js.Arr(socket.Names.Select(n => (JsonNode?)n)),
+            ["tctlC"] = Js.N(Val(Pick(socket.Rows, R("cpu", "tctl"), "cpu.tctl", cpuLabel), 1)),
+            ["packagePowerW"] = Js.N(Val(Pick(socket.Rows, R("cpu", "packagePower"), "cpu.packagePower", cpuLabel), 1)),
+            ["usagePct"] = Js.N(Val(Pick(socket.Rows, R("cpu", "usage"), "cpu.usage", cpuLabel), 1)),
+            ["otherSockets"] = Js.Arr(sockets.Keys.Skip(1).Select(k => (JsonNode?)k)),
         };
+        if (sockets.Count > 1)
+        {
+            var others = string.Join(", ", sockets.Keys.Skip(1).Select(k => "CPU [#" + k + "]"));
+            foreach (var it in items)
+            {
+                if (it!["sensor"]?.GetValue<string>() == cpuLabel && it["state"]!.GetValue<string>() != "OK") it["reason"] = it["reason"]!.GetValue<string>() + " (다른 소켓 " + others + "의 값은 쓰지 않음)";
+            }
+        }
 
         // GPUs
         var gpuSensorRe = g.GetProperty("gpu").GetProperty("sensor").GetString()!;
@@ -326,7 +412,7 @@ public static class IronModel
                 var o = new JsonObject { ["sensor"] = x.Sensor };
                 foreach (var (k, rule) in Js.Keys(gr.GetProperty("readings")))
                 {
-                    o[k] = Js.N(Val(Pick(x.Rows, rule, group + "." + k), 1));
+                    o[k] = Js.N(Val(Pick(x.Rows, rule, group + "." + k, x.Sensor), 1));
                 }
 
                 arr.Add(o);
@@ -433,6 +519,8 @@ public static class IronModel
                 ["readings"] = rows.Count,
                 ["mappedToSdb"] = mapped,
                 ["mappingPct"] = rows.Count > 0 ? Js.N(Js.Round(mapped * 100.0 / rows.Count, 2)) : 0,
+                ["aliasJoins"] = aliasJoins,
+                ["items"] = items,
                 ["unmappedKeys"] = Js.Arr(unmapped.Take(50).Select(k => (JsonNode?)k)),
                 ["unitMismatches"] = mismatches,
                 ["candidates"] = candidates,

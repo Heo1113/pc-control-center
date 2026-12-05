@@ -144,28 +144,72 @@
     return { gpuTempC: g, pinA: p };
   }
 
+  /**
+   * 현지화 이름 → SDB 이름(영어). HWiNFO REST에는 언어와 무관한 식별자가 없어(read는 이름·type 키·Value만) 실측으로 확인한
+   * 별칭(mapping_rules.json readingAliases)만 씁니다. 표에 없는 이름은 그대로 둡니다(추정하지 않음).
+   */
+  function aliasIndex(rules) {
+    var idx = {};
+    var a = rules.readingAliases || {};
+    Object.keys(a).forEach(function (canon) {
+      if (canon.charAt(0) === '_') return;
+      a[canon].forEach(function (n) { idx[n] = canon; });
+    });
+    return idx;
+  }
+
   function mapFrame(read, sdbIndex, opts) {
     if (SOURCES.indexOf(opts.source) < 0) throw new Error('알 수 없는 데이터 출처: ' + opts.source);
     var rules = opts.rules, th = opts.thresholds, lim = limitsOf(opts);
-    var mapped = 0, unmapped = [], mismatches = [], candidates = {}, resolved = {}, commaSuspects = [];
+    var mapped = 0, unmapped = [], mismatches = [], candidates = {}, resolved = {}, commaSuspects = [], items = [], aliasJoins = 0;
+    var aliases = aliasIndex(rules);
     var rows = read.rows.map(function (r) {
-      var meta = sdbIndex[keyOf(r)];
-      if (meta) mapped++; else unmapped.push(keyOf(r));
-      if (DECIMAL_COMMA.test(r.raw.trim())) commaSuspects.push(keyOf(r));
-      return { sensor: r.sensor, path: r.path, name: r.name, typeKey: r.typeKey, raw: r.raw, num: r.num, unit: meta ? normUnit(meta.unit, rules) : null, key: keyOf(r) };
+      var key = keyOf(r);
+      var meta = sdbIndex[key];
+      var name = r.name, sdbKey = key, join = meta ? 'exact' : null;
+      if (!meta && Object.prototype.hasOwnProperty.call(aliases, r.name)) {
+        // 같은 센서 그룹·같은 type 키의 SDB 리딩에만 결합하고, SDB의 리딩 유형(eType)도 type 키와 같아야 함
+        var parts = r.path.split(' / ');
+        parts[parts.length - 1] = aliases[r.name];
+        var alt = r.sensor + '|' + parts.join(' / ') + '|' + r.typeKey;
+        var m = sdbIndex[alt];
+        if (m && (m.eType === null || r.typeKey === '' || m.eType === Number(r.typeKey))) { meta = m; name = aliases[r.name]; sdbKey = alt; join = 'alias'; aliasJoins++; }
+      }
+      if (meta) mapped++; else unmapped.push(key);
+      if (DECIMAL_COMMA.test(r.raw.trim())) commaSuspects.push(key);
+      return { sensor: r.sensor, path: r.path, name: name, typeKey: r.typeKey, raw: r.raw, num: r.num, unit: meta ? normUnit(meta.unit, rules) : null, key: key, sdbKey: sdbKey, join: join };
     });
 
-    /** 규칙에 맞는 첫 리딩. 이름이 맞아도 단위가 다르면 거부 사유를 남긴다. */
-    function pick(list, rule, label) {
+    /**
+     * 규칙에 맞는 첫 리딩. 이름이 맞아도 단위가 다르면 거부 사유를 남긴다. 같은 이름의 리딩이 여럿이고 값이 다르면 모호해서
+     * 채택하지 않는다(N/A). 항목마다 결과와 사유를 mapping.items에 남긴다(REST 연결 성공과 센서 매핑 성공을 따로 진단).
+     */
+    function pick(list, rule, label, sensor) {
       var re = new RegExp(rule.name);
-      var found = null;
+      var found = null, ambiguous = null, why = [];
       list.forEach(function (r) {
         if (!re.test(r.name)) return;
         (candidates[label] = candidates[label] || []).push(r.key);
-        if (r.unit === null) return; // SDB에 없음: unmapped로 따로 집계
-        if (rule.units.indexOf(r.unit) < 0) { mismatches.push({ item: label, key: r.key, unit: r.unit, allowed: rule.units }); return; }
-        if (found === null && r.num !== null) found = r;
+        if (r.unit === null) { why.push('SDB에 없음: ' + r.key); return; } // unmapped로 따로 집계
+        if (rule.units.indexOf(r.unit) < 0) { mismatches.push({ item: label, key: r.key, unit: r.unit, allowed: rule.units }); why.push('단위 불일치: ' + r.key + ' (' + r.unit + ')'); return; }
+        if (r.num === null) { why.push('숫자 아님: ' + r.key); return; }
+        if (found === null) { found = r; return; }
+        if (r.name === found.name && round(r.num, 6) !== round(found.num, 6)) ambiguous = r;
       });
+      var item = { item: label, sensor: sensor === undefined ? null : sensor, state: 'OK', key: null, join: null, reason: null };
+      if (found !== null && ambiguous !== null) {
+        item.state = 'AMBIGUOUS';
+        item.reason = '같은 이름의 리딩이 다른 값: ' + found.key + ' = ' + found.raw + ', ' + ambiguous.key + ' = ' + ambiguous.raw;
+        found = null;
+      } else if (found !== null) {
+        item.key = found.key; item.join = found.join;
+        if (found.join === 'alias') item.reason = '현지화 이름을 SDB 리딩 ' + found.sdbKey + '에 결합';
+      } else {
+        item.state = why.length ? (why.some(function (w) { return w.indexOf('단위 불일치') === 0; }) ? 'UNIT_MISMATCH' : why.some(function (w) { return w.indexOf('SDB에 없음') === 0; }) ? 'NOT_IN_SDB' : 'NO_VALUE') : 'NO_CANDIDATE';
+        var loose = list.filter(function (r) { return r.unit === null; }).map(function (r) { return r.key; });
+        item.reason = why.length ? why.join('; ') : '이름이 맞는 리딩 없음' + (loose.length ? ' — SDB와 결합하지 못한 리딩 ' + loose.length + '개: ' + loose.slice(0, 3).join(', ') : '');
+      }
+      items.push(item);
       resolved[label] = found ? found.key : null;
       return found;
     }
@@ -177,17 +221,36 @@
       return map;
     }
 
-    // CPU
+    // CPU: 같은 물리 CPU([#n] 번호가 같은 그룹: 기본 그룹과 ": Enhanced" 그룹 등)를 합치고, 가장 작은 번호만 쓴다(다른 소켓과 섞지 않음).
     var g = rules.groups;
     var cpuGroups = groupBy(g.cpu.sensor);
-    var cpuName = Object.keys(cpuGroups)[0] || null;
-    var cpuRows = cpuName ? cpuGroups[cpuName].rows : [];
+    var cpuSockets = {};
+    Object.keys(cpuGroups).forEach(function (s) {
+      var idx = Number(cpuGroups[s].m[1]);
+      var e = cpuSockets[idx] = cpuSockets[idx] || { names: [], rows: [] };
+      e.names.push(s);
+      e.rows = e.rows.concat(cpuGroups[s].rows);
+    });
+    var socketIdx = Object.keys(cpuSockets).map(Number).sort(function (a, b) { return a - b; });
+    var cpuSocket = socketIdx.length ? cpuSockets[socketIdx[0]] : { names: [], rows: [] };
+    var cpuShort = cpuSocket.names.map(function (n) { return n.replace(/^CPU \[#\d+\]:\s*/, '').trim(); });
+    // 이름: 그 CPU의 다른 그룹 이름 모두의 앞부분인 이름(기본 그룹), 없으면 첫 그룹
+    var cpuName = cpuShort.filter(function (n) { return cpuShort.every(function (o) { return o.indexOf(n) === 0; }); })[0] || cpuShort[0] || null;
+    var cpuLabel = socketIdx.length ? 'CPU [#' + socketIdx[0] + ']' : null;
     var cpu = {
-      name: cpuName ? cpuName.replace(/^CPU \[#\d+\]:\s*/, '').trim() : null,
-      tctlC: val(pick(cpuRows, g.cpu.readings.tctl, 'cpu.tctl'), 1),
-      packagePowerW: val(pick(cpuRows, g.cpu.readings.packagePower, 'cpu.packagePower'), 1),
-      usagePct: val(pick(cpuRows, g.cpu.readings.usage, 'cpu.usage'), 1)
+      name: cpuName,
+      index: socketIdx.length ? socketIdx[0] : null,
+      groups: cpuSocket.names.slice(),
+      tctlC: val(pick(cpuSocket.rows, g.cpu.readings.tctl, 'cpu.tctl', cpuLabel), 1),
+      packagePowerW: val(pick(cpuSocket.rows, g.cpu.readings.packagePower, 'cpu.packagePower', cpuLabel), 1),
+      usagePct: val(pick(cpuSocket.rows, g.cpu.readings.usage, 'cpu.usage', cpuLabel), 1),
+      otherSockets: socketIdx.slice(1)
     };
+    if (cpu.otherSockets.length) {
+      items.forEach(function (it) {
+        if (it.sensor === cpuLabel && it.state !== 'OK') it.reason += ' (다른 소켓 ' + cpu.otherSockets.map(function (i) { return 'CPU [#' + i + ']'; }).join(', ') + '의 값은 쓰지 않음)';
+      });
+    }
 
     // GPUs: HWiNFO가 한 GPU를 여러 센서 그룹으로 낼 수 있으므로 [#n] 번호로 묶는다.
     var gpuGroups = groupBy(g.gpu.sensor);
@@ -247,7 +310,7 @@
       var groups = groupBy(groupRule.sensor);
       return Object.keys(groups).map(function (s) {
         var out = { sensor: s };
-        Object.keys(readingRules).forEach(function (k) { out[k] = val(pick(groups[s].rows, readingRules[k], labelPrefix + '.' + k), 1); });
+        Object.keys(readingRules).forEach(function (k) { out[k] = val(pick(groups[s].rows, readingRules[k], labelPrefix + '.' + k, s), 1); });
         return out;
       });
     }
@@ -307,7 +370,8 @@
       mapping: {
         readings: rows.length, mappedToSdb: mapped,
         mappingPct: rows.length ? round(mapped * 100 / rows.length, 2) : 0,
-        unmappedKeys: unmapped.slice(0, 50), unitMismatches: mismatches, candidates: candidates, resolved: resolved,
+        aliasJoins: aliasJoins,
+        unmappedKeys: unmapped.slice(0, 50), unitMismatches: mismatches, candidates: candidates, resolved: resolved, items: items,
         decimalCommaSuspects: commaSuspects.slice(0, 50), decimalCommaSuspectCount: commaSuspects.length
       }
     };

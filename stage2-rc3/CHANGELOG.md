@@ -1,5 +1,12 @@
 # CHANGELOG — IRON Stage 2 HWiNFO REST API 독립 조사 및 검증 패키지
 
+## [RC3.3] - 2026-12-05 — 한국어 HWiNFO 실측 센서 매핑
+
+- HWiNFO 8.61-6135 한국어 실측: CPU `: Enhanced` 그룹과 한국어 read 이름 때문에 Tctl·패키지 전력·NVMe가 비던 결함 수정(JS·C# 동일).
+- `mapping_rules.json` `readingAliases`(실측 확인 별칭), 같은 물리 CPU 그룹 결합(다른 소켓 혼합 금지), 패키지 전력에서 CPU PPT 제외, NVMe 기본 온도만.
+- 모호(같은 이름 다른 값)·단위 불일치는 N/A, 항목별 결과·사유 `mapping.items`.
+- 비식별 실측 픽스처 `real_*`(tools/make_real_fixtures.py), 모의 서버 `--fixture-name`.
+
 ## [RC3.2] - 2026-11-26 — 연결 끊김 중 요청 누적 수정
 
 통합 브랜치 `feat/iron-stage2-integration`에서 수정했습니다. `rc3/windows-ci-check`는 그대로 둡니다.

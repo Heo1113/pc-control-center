@@ -79,6 +79,8 @@ class ConfigConsistency(unittest.TestCase):
     def test_fixtures_are_reproducible(self):
         r = run(PY + ["tools/make_synthetic_fixtures.py", "--check"])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = run(PY + ["tools/make_real_fixtures.py", "--check"])  # 한국어 실측 비식별 픽스처와 변형
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_thresholds_are_stage1_values(self):
         th = load(os.path.join(ROOT, "config", "iron_stage1_thresholds.json"))

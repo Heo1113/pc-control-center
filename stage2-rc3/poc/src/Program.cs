@@ -120,11 +120,15 @@ internal static class Program
     private static JsonElement LoadJson(string path) => JsonDocument.Parse(File.ReadAllText(path)).RootElement.Clone();
 
     // ---------- selftest ----------
-    private static readonly (string Name, string Read, string Sdb)[] Frames =
+    private static readonly (string Name, string Read, string Sdb, string Source)[] Frames =
     [
-        ("synthetic_full", "synthetic_full_read_v1.json", "synthetic_full_sdb_v1.json"),
-        ("synthetic_mismatch", "synthetic_mismatch_read_v1.json", "synthetic_mismatch_sdb_v1.json"),
-        ("rc2_synthetic", "synthetic_read_v1.json", "synthetic_sdb_v1.json"),
+        ("synthetic_full", "synthetic_full_read_v1.json", "synthetic_full_sdb_v1.json", "SYNTHETIC"),
+        ("synthetic_mismatch", "synthetic_mismatch_read_v1.json", "synthetic_mismatch_sdb_v1.json", "SYNTHETIC"),
+        ("rc2_synthetic", "synthetic_read_v1.json", "synthetic_sdb_v1.json", "SYNTHETIC"),
+        // 한국어 HWiNFO 실측에서 만든 비식별 픽스처와 변형(tools/make_real_fixtures.py, tools/run_model.js REAL과 같은 목록)
+        .. new[] { "real_ko", "real_ko_enhanced_first", "real_en", "real_ko_two_cpus", "real_ko_cpu0_missing", "real_ko_duplicate_tctl",
+            "real_ko_duplicate_same", "real_ko_unit_mismatch", "real_ko_nvme_secondary_only", "real_ko_unknown_alias" }
+            .Select(n => (n, n + "_read_v1.json", n + "_sdb_v1.json", "OFFLINE_JSON")),
     ];
 
     private static readonly string[] Seqs = ["seq_latch_release", "seq_frozen", "seq_invalid", "seq_age"];
@@ -138,9 +142,9 @@ internal static class Program
         Directory.CreateDirectory(outDir);
         var results = new Dictionary<string, JsonObject>();
 
-        foreach (var (name, read, sdb) in Frames)
+        foreach (var (name, read, sdb, source) in Frames)
         {
-            var model = IronModel.MapFrame(IronModel.ParseRead(LoadJson(Path.Combine(fx, read))), IronModel.ParseSdb(LoadJson(Path.Combine(fx, sdb))), "SYNTHETIC", cfg);
+            var model = IronModel.MapFrame(IronModel.ParseRead(LoadJson(Path.Combine(fx, read))), IronModel.ParseSdb(LoadJson(Path.Combine(fx, sdb))), source, cfg);
             results[name + ".model.json"] = new JsonObject { ["fixture"] = name, ["model"] = model, ["g2"] = IronModel.EvaluateG2((JsonObject)model.DeepClone(), cfg) };
         }
 

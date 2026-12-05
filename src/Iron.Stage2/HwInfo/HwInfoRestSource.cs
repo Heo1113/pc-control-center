@@ -12,8 +12,17 @@ namespace Iron.Stage2.HwInfo;
 /// confirmed); a UI tick, a repeated response or a reconnect never gives a new number.</param>
 /// <param name="Synthetic">The response says it is a synthetic test fixture (RC3 "_notice" / "System: Synthetic Test"), not real sensors.</param>
 /// <param name="Generation">HWiNFO sensor generation (+1 on a confirmed restart, see <see cref="MeasurementClock"/>).</param>
+/// <param name="Mapping">How each of the three values was found in HWiNFO's response (or why it is N/A): a live REST connection
+/// and a mapped sensor are separate questions.</param>
 public sealed record HwInfoValues(DateTimeOffset At, double? CpuTctlC, double? CpuPackagePowerW, double? NvmeMaxTempC, Stage2WireView WireView,
-    double? MeasuredMs = null, long Sequence = 0, bool Synthetic = false, int Generation = 0);
+    double? MeasuredMs = null, long Sequence = 0, bool Synthetic = false, int Generation = 0, IReadOnlyList<HwInfoSensorMapping>? Mapping = null);
+
+/// <summary>
+/// One IRON value from HWiNFO and the RC3 mapping result for it: <paramref name="State"/> OK (with the read key and whether
+/// it joined the SDB by exact name or by a verified localized alias) or why it is N/A (NO_CANDIDATE, NOT_IN_SDB,
+/// UNIT_MISMATCH, AMBIGUOUS, NO_VALUE). Values that do not map are never estimated.
+/// </summary>
+public sealed record HwInfoSensorMapping(string Item, string State, string? Key, string? Join, string? Reason);
 
 /// <param name="Invalid">Responses dropped by the RC3 rule (RS ≤ TS ≤ RE violated, or the timestamp went back).</param>
 /// <param name="Frozen">Responses whose measurement time had not advanced for longer than allowed (shown as stale, never as live).</param>
@@ -204,6 +213,9 @@ public sealed class HwInfoRestSource : IDisposable
 
     /// <summary>The clock of the last accepted measurement (diagnostics; values may be hidden by <see cref="Read"/>).</summary>
     public HwInfoClockInfo Clock => _snap.Values is { } v ? new(v.MeasuredMs, v.Generation, v.Sequence, v.WireView.PinRun?.Count ?? 0) : new(null, 0, 0, 0);
+
+    /// <summary>How the last accepted response mapped to the three values (diagnostics; also while the values are hidden).</summary>
+    public IReadOnlyList<HwInfoSensorMapping>? Mapping => _snap.Values?.Mapping;
 
     /// <summary>The newest values, or null (see <see cref="Read"/>).</summary>
     public HwInfoValues? Latest => Read().Values;
@@ -524,7 +536,39 @@ public sealed class HwInfoRestSource : IDisposable
                 Completeness: completeness);
         }
 
-        return new HwInfoValues(at, D(cpu?["tctlC"]), D(cpu?["packagePowerW"]), nvme.Count > 0 ? nvme.Max() : null, wire);
+        return new HwInfoValues(at, D(cpu?["tctlC"]), D(cpu?["packagePowerW"]), nvme.Count > 0 ? nvme.Max() : null, wire, Mapping: MappingOf(model));
+    }
+
+    /// <summary>The RC3 mapping result for CPU Tctl, CPU package power and the highest base NVMe temperature.</summary>
+    internal static IReadOnlyList<HwInfoSensorMapping> MappingOf(JsonObject model)
+    {
+        var items = model["mapping"]?["items"]?.AsArray().Where(i => i is not null).Select(i => i!).ToList() ?? [];
+        static string? S(JsonNode? n) => n?.GetValue<string>();
+        HwInfoSensorMapping One(string label, string item)
+        {
+            var i = items.FirstOrDefault(x => S(x["item"]) == item);
+            return i is null
+                ? new HwInfoSensorMapping(label, "NO_CANDIDATE", null, null, "HWiNFO 응답에 해당 센서 그룹 없음")
+                : new HwInfoSensorMapping(label, S(i["state"]) ?? "?", S(i["key"]), S(i["join"]), S(i["reason"]));
+        }
+
+        var drives = items.Where(x => S(x["item"]) == "nvme.temp").ToList();
+        HwInfoSensorMapping nvme;
+        if (drives.Count == 0)
+        {
+            nvme = new HwInfoSensorMapping("NVMe 최대 기본 온도", "NO_CANDIDATE", null, null, "HWiNFO 응답에 S.M.A.R.T./NVMe 센서 그룹 없음");
+        }
+        else
+        {
+            var ok = drives.Where(d => S(d["state"]) == "OK").ToList();
+            var notes = drives.Where(d => S(d["state"]) != "OK").Select(d => S(d["sensor"]) + ": " + S(d["state"]) + " — " + S(d["reason"])).ToList();
+            nvme = new HwInfoSensorMapping("NVMe 최대 기본 온도", ok.Count > 0 ? "OK" : S(drives[0]["state"]) ?? "?",
+                ok.Count > 0 ? string.Join(", ", ok.Select(d => S(d["key"]))) : null,
+                ok.Count > 0 ? string.Join(",", ok.Select(d => S(d["join"])).Distinct()) : null,
+                (ok.Count > 0 ? $"기본 온도 {ok.Count}/{drives.Count}개 드라이브" : "기본 온도를 읽은 드라이브 없음") + (notes.Count > 0 ? " · " + string.Join(" · ", notes) : ""));
+        }
+
+        return [One("CPU Tctl", "cpu.tctl"), One("CPU 패키지 전력", "cpu.packagePower"), nvme];
     }
 
     private static string Short(string s, int max) => s.Length <= max ? s : s[..max] + "…";

@@ -18,11 +18,15 @@ const FRAMES = {
   synthetic_mismatch: ['synthetic_mismatch_read_v1.json', 'synthetic_mismatch_sdb_v1.json'],
   rc2_synthetic: ['synthetic_read_v1.json', 'synthetic_sdb_v1.json']
 };
+// 한국어 HWiNFO 실측에서 만든 비식별 픽스처와 변형(tools/make_real_fixtures.py): 출처 OFFLINE_JSON
+const REAL = ['real_ko', 'real_ko_enhanced_first', 'real_en', 'real_ko_two_cpus', 'real_ko_cpu0_missing', 'real_ko_duplicate_tctl',
+  'real_ko_duplicate_same', 'real_ko_unit_mismatch', 'real_ko_nvme_secondary_only', 'real_ko_unknown_alias'];
+REAL.forEach((n) => { FRAMES[n] = [n + '_read_v1.json', n + '_sdb_v1.json', 'OFFLINE_JSON']; });
 const SEQS = ['seq_latch_release', 'seq_frozen', 'seq_invalid', 'seq_age'];
 
 function frameResult(name) {
-  const [r, s] = FRAMES[name];
-  const model = M.mapFrame(M.parseRead(load('tests/fixtures/' + r)), M.parseSdb(load('tests/fixtures/' + s)), { source: 'SYNTHETIC', rules: cfg.rules, thresholds: cfg.thresholds });
+  const [r, s, source] = FRAMES[name];
+  const model = M.mapFrame(M.parseRead(load('tests/fixtures/' + r)), M.parseSdb(load('tests/fixtures/' + s)), { source: source || 'SYNTHETIC', rules: cfg.rules, thresholds: cfg.thresholds });
   return { fixture: name, model: model, g2: M.evaluateG2(model, cfg.gates) };
 }
 
