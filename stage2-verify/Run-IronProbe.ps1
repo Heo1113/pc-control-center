@@ -26,14 +26,25 @@ function Join-ProcessArguments([string[]]$Items) {
         if ($_ -eq '' -or $_ -match '[\s"]') { '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' } else { $_ }
     }) -join ' '
 }
-$exe = Join-Path $PSScriptRoot '..\IRON\Iron.App.exe'
-if (-not (Test-Path $exe)) { throw "Iron.App.exe 없음: $exe" }
-$dir = Join-Path $Out ('probe_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
-New-Item -ItemType Directory -Force -Path $dir | Out-Null
+# Start-Process resolves -FilePath and the PowerShell path cmdlets read -Path as a wildcard pattern, so a kit folder named
+# "검증 키트 [15]" made Test-Path miss Iron.App.exe. Every path here is taken literally: -LiteralPath for the cmdlets, .NET for
+# folders and for starting IRON.
+function Get-FullPath([string]$Path) { [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)) }
+function Start-Iron([string]$Exe, [string]$Arguments) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo $Exe, $Arguments
+    $psi.UseShellExecute = $false
+    $psi.WorkingDirectory = (Get-Location -PSProvider FileSystem).ProviderPath
+    [System.Diagnostics.Process]::Start($psi)
+}
+$exe = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\IRON\Iron.App.exe'))
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Iron.App.exe 없음: $exe" }
+$dir = Join-Path (Get-FullPath $Out) ('probe_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+[void][System.IO.Directory]::CreateDirectory($dir)
 Write-Host "IRON 실제 읽기 탐침 $Seconds 초 → $dir"
-$p = Start-Process $exe -ArgumentList (Join-ProcessArguments '--probe-real', $dir, '--probe-seconds', $Seconds, '--hwinfo-url', $HwInfoUrl) -Wait -PassThru
+$p = Start-Iron $exe (Join-ProcessArguments '--probe-real', $dir, '--probe-seconds', $Seconds, '--hwinfo-url', $HwInfoUrl)
+$p.WaitForExit()
 if ($p.ExitCode -ne 0) { throw "탐침 종료 코드 $($p.ExitCode) (crash.txt 확인: $dir)" }
-$raw = Get-Content (Join-Path $dir 'probe.json') -Raw -Encoding utf8
+$raw = Get-Content -LiteralPath (Join-Path $dir 'probe.json') -Raw -Encoding utf8
 $j = $raw | ConvertFrom-Json
 $ids = @($j.identities)
 $hangul = '[가-힣]'
@@ -87,5 +98,5 @@ L "## 7. 민감정보 자체 점검"
 $leaks = [regex]::Matches($raw, '(?i)(password|passwd|pwd|token|api[-_]?key|secret|access[-_]?key)\s*[=:]\s*[^*\s",\\]{3,}')
 L "- 가려지지 않은 비밀값 후보: $($leaks.Count)개$(if ($leaks.Count -gt 0) { ' — 아래 목록을 확인하고 결과를 공유하지 마세요' })"
 foreach ($m in ($leaks | Select-Object -First 10)) { L "  - $($m.Value.Substring(0, [Math]::Min(20, $m.Value.Length)))…" }
-$md | Set-Content (Join-Path $dir 'summary.md') -Encoding utf8
+$md | Set-Content -LiteralPath (Join-Path $dir 'summary.md') -Encoding utf8
 Write-Host "`n요약: $(Join-Path $dir 'summary.md')"

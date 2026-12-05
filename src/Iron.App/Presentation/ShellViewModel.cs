@@ -352,7 +352,7 @@ public sealed partial class ShellViewModel : ObservableObject
         else if (frame.WireView.PinRun is { } run)
         {
             // Stage 2: the provider saw every HWiNFO measurement and kept the consecutive ones; the window timer counts nothing
-            _alerts.EvaluatePinRun(run, pinLimit);
+            _alerts.EvaluatePinRun(run, pinLimit, frame.WireView.PinCurrentsA);
         }
         else
         {

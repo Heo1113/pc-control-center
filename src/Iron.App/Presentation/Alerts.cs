@@ -62,13 +62,23 @@ public sealed class AlertMonitor
     /// Stage 2 pin warning from the provider's run of consecutive HWiNFO measurements (oldest first). The count is the number
     /// of trailing measurements in the run that are over the threshold; three latch the warning. The warning stays latched
     /// while telemetry is present and the newest measurement is still over; it clears on a normal measurement or no telemetry.
-    /// Re-evaluating the same run (a threshold change, a faster UI tick) gives the same answer: nothing is counted per tick.
+    /// An empty run (the provider ended it: a lost or dropped response) sets the count to 0 and never latches; a warning that is
+    /// already latched stays on only while <paramref name="latestPins"/> — the last confirmed measurement, all six pins — is
+    /// still over the threshold, and clears otherwise. Re-evaluating the same run (a threshold change, a faster UI tick) gives
+    /// the same answer: nothing is counted per tick.
     /// </summary>
-    public void EvaluatePinRun(IReadOnlyList<IReadOnlyList<double>>? run, double thresholdA)
+    public void EvaluatePinRun(IReadOnlyList<IReadOnlyList<double>>? run, double thresholdA, IReadOnlyList<double>? latestPins = null)
     {
-        if (run is null || run.Count == 0 || run[^1].Count == 0)
+        if (run is null)
         {
             ResetPins();
+            return;
+        }
+
+        if (run.Count == 0 || run[^1].Count == 0)
+        {
+            _pinOverReadings = 0;
+            PinAlert = PinAlert && latestPins is { Count: 6 } && latestPins.Any(a => a >= thresholdA);
             return;
         }
 

@@ -4,7 +4,8 @@
     핸들 ≤ 20/시간 · GDI ≤ 1/시간 · USER ≤ 1/시간 · Private ≤ 5 MB/시간
 #>
 param([Parameter(Mandatory)] [string]$Csv, [double]$WarmupMinutes = 10)
-$rows = Import-Csv $Csv
+# -LiteralPath: a CSV under a folder with [ ], spaces or Korean is read as it is, not as a wildcard pattern
+$rows = Import-Csv -LiteralPath $Csv
 if ($rows.Count -lt 3) { throw '표본이 3개 미만입니다.' }
 $t0 = [DateTimeOffset]::Parse($rows[0].time)
 $pts = foreach ($r in $rows) {

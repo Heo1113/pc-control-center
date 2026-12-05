@@ -156,6 +156,66 @@ public class AuditFixTests
         Assert.True(vm.WireView.PinAlert);
     }
 
+    /// <summary>The provider ended the run (a lost or dropped response) but still shows the last confirmed measurement.</summary>
+    private static Stage2Frame EndedRunFrame(long seq, double[] lastPins) =>
+        Frame(seq) with { WireView = new Stage2WireView(true, 300, 12, null, null, lastPins, "COMPLETE", seq, []) };
+
+    [Fact]
+    public void Residual02_OverTwiceThenADroppedResponseThenOverCountsTwoZeroOne()
+    {
+        // independent check of a103abb: 2 → 2 → 3 and the warning came on across the dropped response
+        var frame = RunFrame(2, OverPins, OverPins);
+        var vm = Real(() => frame);
+        var seen = new List<string>();
+        foreach (var f in new[] { RunFrame(2, OverPins, OverPins), EndedRunFrame(2, OverPins), RunFrame(3, OverPins) })
+        {
+            frame = f;
+            vm.Tick();
+            seen.Add(vm.WireView.ConfirmText);
+            Assert.False(vm.WireView.PinAlert);
+        }
+
+        Assert.Equal(["주의 기준 초과 확인 중 2/3", "", "주의 기준 초과 확인 중 1/3"], seen);
+    }
+
+    [Fact]
+    public void Residual02_ALatchedWarningIsReleasedOnlyByTheLatestMeasurement()
+    {
+        var frame = RunFrame(3, OverPins, OverPins, OverPins);
+        var vm = Real(() => frame);
+        vm.Tick();
+        Assert.True(vm.WireView.PinAlert);
+
+        // a dropped response while the last confirmed measurement is still over: the warning stays, nothing is counted
+        frame = EndedRunFrame(3, OverPins);
+        vm.Tick();
+        vm.Tick();
+        Assert.True(vm.WireView.PinAlert);
+        frame = RunFrame(4, OverPins); // the next measurement, still over
+        vm.Tick();
+        Assert.True(vm.WireView.PinAlert);
+        frame = RunFrame(5, NormalPins); // the latest measurement is normal: released
+        vm.Tick();
+        Assert.False(vm.WireView.PinAlert);
+        Assert.Equal("", vm.WireView.ConfirmText);
+
+        // latched, then the run ends on a measurement without all six pins: released (nothing proves it is still over)
+        frame = RunFrame(8, OverPins, OverPins, OverPins);
+        vm.Tick();
+        Assert.True(vm.WireView.PinAlert);
+        frame = EndedRunFrame(9, [8, 4, 4, 4, 4]);
+        vm.Tick();
+        Assert.False(vm.WireView.PinAlert);
+
+        // latched, then the values are hidden (stale, no telemetry): released
+        frame = RunFrame(12, OverPins, OverPins, OverPins);
+        vm.Tick();
+        Assert.True(vm.WireView.PinAlert);
+        frame = Frame(12) with { WireView = Stage2WireView.None };
+        vm.Tick();
+        Assert.False(vm.WireView.PinAlert);
+    }
+
     [Fact]
     public void Iron02_GpuTemperatureWarningStaysIndependent()
     {

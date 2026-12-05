@@ -11,7 +11,8 @@
 
 1. 키트를 격리 폴더에 풉니다. 예: `C:\IRON\Stage2-Kit`
    - 기존 운영 폴더나 `main` 체크아웃과는 분리합니다.
-   - 키트·결과 경로에 공백이나 한글이 있어도 됩니다(예: `C:\IRON 검증\Stage2-Kit`, `-Out "D:\IRON 결과"`). 스크립트가 경로를 인용해 넘기며, CI가 공백·한글 경로에서 Windows PowerShell 5.1로 탐침·연속 실행·분석·묶음을 매번 실행합니다.
+   - 키트·결과 경로에 공백, 한글, 대괄호가 있어도 됩니다(예: `C:\IRON 검증 [15]\Stage2-Kit`, `-Out "D:\IRON 결과"`). 스크립트가 경로를 와일드카드로 해석하지 않고 그대로 쓰며, CI가 이런 경로에서 Windows PowerShell 5.1과 PowerShell 7로 탐침·연속 실행·분석·묶음을 매번 실행합니다.
+   - 폴더 이름에 대괄호(`[ ]`)가 있으면 `cd` 대신 `Set-Location -LiteralPath 'C:\IRON 검증 [15]\Stage2-Kit\scripts'`로 이동합니다(PowerShell의 `cd`는 대괄호를 패턴으로 읽습니다).
    - Basalt(`127.0.0.1:8080`)는 건드리지 않습니다.
 2. PowerShell 창에서 이 창에만 스크립트 실행을 허용합니다.
    ```powershell

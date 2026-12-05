@@ -12,7 +12,7 @@ param(
     [string]$Label = 'probe'
 )
 $ErrorActionPreference = 'Stop'
-$raw = Get-Content $Probe -Raw -Encoding utf8
+$raw = Get-Content -LiteralPath $Probe -Raw -Encoding utf8 # literal: a kit path with [ ] is not a pattern
 $j = $raw | ConvertFrom-Json
 $fails = @()
 function Check([string]$name, [bool]$ok, $detail) {

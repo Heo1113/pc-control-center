@@ -16,10 +16,21 @@ function Join-ProcessArguments([string[]]$Items) {
         if ($_ -eq '' -or $_ -match '[\s"]') { '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' } else { $_ }
     }) -join ' '
 }
-$exe = Join-Path $PSScriptRoot '..\IRON\Iron.App.exe'
-if (-not (Test-Path $exe)) { throw "Iron.App.exe 없음: $exe" }
-New-Item -ItemType Directory -Force -Path $Out | Out-Null
+# Start-Process resolves -FilePath and the PowerShell path cmdlets read -Path as a wildcard pattern, so a kit folder named
+# "검증 키트 [15]" made Test-Path miss Iron.App.exe. Every path here is taken literally: -LiteralPath for the cmdlets, .NET for
+# folders and for starting IRON.
+function Get-FullPath([string]$Path) { [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)) }
+function Start-Iron([string]$Exe, [string]$Arguments) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo $Exe, $Arguments
+    $psi.UseShellExecute = $false
+    $psi.WorkingDirectory = (Get-Location -PSProvider FileSystem).ProviderPath
+    [System.Diagnostics.Process]::Start($psi)
+}
+$exe = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\IRON\Iron.App.exe'))
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Iron.App.exe 없음: $exe" }
+$Out = Get-FullPath $Out
+[void][System.IO.Directory]::CreateDirectory($Out)
 $csv = Join-Path $Out ('soak_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.csv')
-$p = Start-Process $exe -ArgumentList (Join-ProcessArguments '--source', 'real', '--soak-log', $csv) -PassThru
+$p = Start-Iron $exe (Join-ProcessArguments '--source', 'real', '--soak-log', $csv)
 Write-Host "IRON(실제 데이터) 시작 (PID $($p.Id)). 기록: $csv"
 Write-Host "12시간 뒤:  .\Analyze-SoakLog.ps1 -Csv `"$csv`""

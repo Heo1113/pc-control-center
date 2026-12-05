@@ -336,7 +336,7 @@ public sealed class HwInfoRestSource : IDisposable
         {
             Interlocked.Increment(ref _failed);
             _failuresInRow++;
-            _pins.Break(); // something between two measurements is unknown
+            var lost = EndPinRun(); // something between two measurements is unknown
             // read the SDB again only when HWiNFO may really have gone away (no connection, or several failures in a row) or
             // the read no longer matches it — not for every 503 or cut-off body (re-audit: 7 SDB loads for 6 errors)
             if (ex is HttpRequestException { StatusCode: null, HttpRequestError: not HttpRequestError.Unknown } or KeyNotFoundException || _failuresInRow >= 3)
@@ -348,7 +348,7 @@ public sealed class HwInfoRestSource : IDisposable
             var s = _snap;
             var state = ex is InvalidDataException ? SourceState.Unavailable : s.Values is null ? SourceState.Offline : SourceState.Stale;
             // the values stay in the snapshot with their own times: Read() keeps hiding them by those times, never by this failure alone
-            _snap = s with { Status = new SourceStatus("HWiNFO REST", state, Short(reason, 200)) };
+            _snap = s with { Values = lost, Status = new SourceStatus("HWiNFO REST", state, Short(reason, 200)) };
             return PollOutcome.Failed;
         }
     }
@@ -410,6 +410,18 @@ public sealed class HwInfoRestSource : IDisposable
     }
 
     /// <summary>
+    /// Every path where a response is lost or dropped (HTTP error, timeout, cut-off body, timestamps out of order, no measurement
+    /// time, a step back) ends the WireView pin run the same way, and the published run says so at once (count 0): the next
+    /// measurement starts a new run. The last confirmed values, their measurement time, generation and number stay as they were.
+    /// </summary>
+    private HwInfoValues? EndPinRun()
+    {
+        _pins.Break();
+        var v = _snap.Values;
+        return v is { WireView.Connected: true } ? v with { WireView = v.WireView with { PinRun = [] } } : v;
+    }
+
+    /// <summary>
     /// One successful /api/sensors/read: RC3 mapping, then HWiNFO's measurement clock. Publishes values, state and measurement
     /// number as one snapshot; a frozen, older or out-of-order measurement never becomes "live".
     /// </summary>
@@ -425,11 +437,14 @@ public sealed class HwInfoRestSource : IDisposable
         if (verdict is ClockVerdict.Invalid or ClockVerdict.Behind)
         {
             Interlocked.Increment(ref _invalid);
+            // a dropped response may hide a measurement between the last confirmed one and the next: the pin run ends here like
+            // after a failed request (IRON-02 residual: over, over, dropped, over latched the warning). The clock is untouched.
+            var kept = EndPinRun();
             // dropped: the last confirmed values keep their own times (they go stale on schedule); only the reason is new
             var detail = verdict == ClockVerdict.Invalid
                 ? "타임스탬프 순서 오류로 응답을 버렸습니다 (RS ≤ TS ≤ RE 위반)."
                 : $"측정 시각이 이전 값보다 앞선 응답을 버렸습니다 (HWiNFO 재시작 여부 확인 중: 연속 {MeasurementClock.RestartConfirmations}회 필요).";
-            _snap = s with { Status = new SourceStatus("HWiNFO REST", s.Values is null ? SourceState.Connecting : SourceState.Stale, detail) };
+            _snap = s with { Values = kept, Status = new SourceStatus("HWiNFO REST", s.Values is null ? SourceState.Connecting : SourceState.Stale, detail) };
             return;
         }
 

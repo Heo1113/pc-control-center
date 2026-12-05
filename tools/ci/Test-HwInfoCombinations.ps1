@@ -67,6 +67,11 @@ $scenarios = @(
        Why = 'Every second read fails: no two measurements are known to be consecutive, so the pin warning can never count three.'
        Checks = @(
            @{ Name = 'pin run never above 1'; Test = { $m = ($S | Measure-Object pinRun -Maximum).Maximum; if ($m -gt 1) { "max pin run $m" } } }) },
+    @{ Name = 'pin-disorder'; Seconds = 20; Mock = @('--disorder-every', '2')
+       Why = 'IRON-02 residual (independent check of a103abb): every second read has its timestamps out of order and is dropped. A dropped response ends the pin run like a failed request, so the run never reaches 2 (a103abb: it reached 3 and could latch the warning).'
+       Checks = @(
+           @{ Name = 'pin run never above 1'; Test = { $m = ($S | Measure-Object pinRun -Maximum).Maximum; if ($m -gt 1) { "max pin run $m" } } },
+           @{ Name = 'responses were dropped, the clock kept going'; Test = { if ($St.Invalid -lt 3 -or $S[-1].hwState -notin 'Live', 'Synthetic' -or $S[-1].hwGeneration -ne 0) { "Invalid $($St.Invalid), end $($S[-1].hwState) gen $($S[-1].hwGeneration)" } } }) },
     @{ Name = 'clean'; Seconds = 16; Mock = @()
        Why = 'Reference: without faults the run reaches three consecutive measurements (the check above is not trivially true).'
        Checks = @(

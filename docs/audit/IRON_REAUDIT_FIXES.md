@@ -42,3 +42,12 @@
 | IRON-08 경합 | — | 300회 경합 × 20회 통과, 식별 해석기 Dispose 경합 시험 통과 |
 
 기존 디자인: 187d533 대비 이름 칸 밖 변경은 매 실행 0(승인된 8개는 이전 감사 수정분)입니다. 실행마다 달라지는 화면 1개(processes-normal)는 실행 13에도 있던 기존 현상입니다.
+
+## a103abb 독립 검증 잔여 항목 수정
+
+| 항목 | 원인 | 수정 | 검증 |
+|---|---|---|---|
+| IRON-02 잔여: 버린 응답이 핀 연속 구간을 끊지 않음 | `Accept`의 `ClockVerdict.Invalid`·`Behind` 분기가 폐기 사유만 게시하고 반환(HTTP 실패 분기만 `_pins.Break()`) | 응답을 잃거나 버리는 모든 경로(HTTP 오류·시간 초과·잘린 본문·RS/TS/RE 순서 위반·시각 없음·역행)가 같은 `EndPinRun()`으로 연속 구간을 끊고, 게시된 연속 길이도 즉시 0. 측정 시계(마지막 확정 시각·세대·번호)는 건드리지 않음. 이미 켜진 경고는 마지막 확정 측정(6핀)이 기준 초과인 동안만 유지 | `DroppedFramePinRunTests` 12개(2 → 0 → 1, 역행·중복·재수신·재시작), `Residual02_*` 2개. CI 조합 `pin-disorder`(2번째 응답마다 순서 위반: 최대 연속 1), a103abb 보고용 비교 |
+| 키트 경로 대괄호 | `Test-Path`·`New-Item`·`Get-Content`·`Set-Content`·`Import-Csv`·`Start-Process`·`Compress-Archive`가 경로를 와일드카드 패턴으로 읽음 | 키트 스크립트 5개(탐침·연속 실행·분석·묶음·탐침 점검)가 `-LiteralPath`와 .NET(폴더 생성, 프로세스 시작, ZIP)만 사용. 안내서에 대괄호 폴더는 `Set-Location -LiteralPath` | CI: `C:\IRON 검증 키트 [15] …\결과 [1]`에서 PowerShell 5.1·7 각각 탐침·탐침 점검·연속 실행·분석·묶음(이후 필수, a103abb 스크립트 보고용) |
+
+수정 전후 재현: `docs/audit/repro-a103abb/results.md`.
