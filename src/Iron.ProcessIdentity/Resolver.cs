@@ -93,9 +93,12 @@ public sealed class ProcessIdentityResolver : IDisposable
         _lastEvict = _time.GetTimestamp();
         if (startWorkers)
         {
+            // the token is taken once, here: a worker that starts late (busy machine) never touches the source, which
+            // Dispose may already have released (re-audit IRON-08: ObjectDisposedException on a worker ended the process)
+            var token = _stop.Token;
             for (var i = 0; i < Math.Clamp(_options.Workers, 1, 2); i++)
             {
-                var t = new Thread(Work) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "IRON identity " + (i + 1) };
+                var t = new Thread(() => Work(token)) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "IRON identity " + (i + 1) };
                 _threads.Add(t);
                 t.Start();
             }
@@ -167,12 +170,12 @@ public sealed class ProcessIdentityResolver : IDisposable
         }
     }
 
-    private void Work()
+    private void Work(CancellationToken token)
     {
         var reader = _channel.Reader;
         try
         {
-            while (reader.WaitToReadAsync(_stop.Token).AsTask().GetAwaiter().GetResult())
+            while (reader.WaitToReadAsync(token).AsTask().GetAwaiter().GetResult())
             {
                 while (reader.TryRead(out var item))
                 {
@@ -310,12 +313,16 @@ public sealed class ProcessIdentityResolver : IDisposable
     {
         _stop.Cancel();
         _channel.Writer.TryComplete();
+        var allEnded = true;
         foreach (var t in _threads)
         {
-            t.Join(TimeSpan.FromSeconds(2));
+            allEnded &= t.Join(TimeSpan.FromSeconds(2));
         }
 
-        _stop.Dispose();
+        if (allEnded)
+        {
+            _stop.Dispose(); // a worker still running (a slow file read) keeps it: it has no timer, nothing leaks
+        }
     }
 
     /// <summary>The classifier's view of the system with cached files and COM registrations.</summary>

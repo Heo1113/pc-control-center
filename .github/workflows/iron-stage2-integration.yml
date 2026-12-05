@@ -306,13 +306,16 @@ jobs:
       - name: Build and the re-audit tests by name (IRON-01/02/08 provider, IRON-02/05 window), then all tests
         id: build
         run: |
+          New-Item -ItemType Directory -Force -Path dist/reaudit | Out-Null
           dotnet build Iron.slnx -c Release
           if ($LASTEXITCODE -ne 0) { throw 'build failed' }
           dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build -- --filter-class "*MeasurementClockCombinationTests" --filter-class "*PinRunTests" --filter-class "*LifecycleRaceTests"
           if ($LASTEXITCODE -ne 0) { throw 'IRON-01/02/08 combination tests failed' }
           dotnet test --project tests/Iron.App.Tests -c Release --no-build -- --filter-method "*Reaudit*"
           if ($LASTEXITCODE -ne 0) { throw 'IRON-02/05 window tests failed' }
-          foreach ($t in 'Iron.Stage2.Tests', 'Iron.App.Tests') {
+          dotnet test --project tests/Iron.ProcessIdentity.Tests -c Release --no-build -- --filter-method "*DisposeWhileAWorkerOutlasts*"
+          if ($LASTEXITCODE -ne 0) { throw 'IRON-08: identity resolver Dispose race failed' }
+          foreach ($t in 'Iron.Stage2.Tests', 'Iron.App.Tests', 'Iron.ProcessIdentity.Tests') {
             dotnet test --project "tests/$t" -c Release --no-build
             if ($LASTEXITCODE -ne 0) { throw "$t failed" }
           }
@@ -403,6 +406,7 @@ jobs:
           $py = (Get-Command python).Source
           $wv = Join-Path (Split-Path $py) 'WireView2.exe'
           Copy-Item $py $wv -Force
+          New-Item -ItemType Directory -Force -Path dist/reaudit | Out-Null
           $fake = Start-Process $wv -ArgumentList '-I', '-c', '"import time; time.sleep(900)"' -PassThru -WindowStyle Hidden
           try {
             if (Test-Path before/stage2-rc3) {

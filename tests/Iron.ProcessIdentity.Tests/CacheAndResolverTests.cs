@@ -198,6 +198,21 @@ public class ResolverTests
     }
 
     [Fact]
+    public void DisposeWhileAWorkerOutlastsTheJoinNeverEndsTheProcess()
+    {
+        // re-audit IRON-08 (Windows CI): a worker still reading a file when Dispose gave up waiting (2 s) touched the released
+        // CancellationTokenSource on its next loop — an unhandled ObjectDisposedException that ended the whole process
+        var n = new FakeNativeQuery { Delay = TimeSpan.FromMilliseconds(2600) };
+        n.Processes.Add(new ProcessEntry(1000, 4, "slow.exe", 1));
+        var r = new ProcessIdentityResolver(n, new ResolverOptions { QueueCapacity = 16, Workers = 1 }, RoleDictionary.Default, new FakeTime());
+        r.Observe(n.Snapshot());
+        Thread.Sleep(200); // the worker is inside the slow read
+        r.Dispose(); // gives up after 2 s while the worker still runs
+        Thread.Sleep(1500); // the worker finishes the read and loops: with the old code the test host died here
+        Assert.True(r.Stats.Resolved + r.Stats.Failed <= 1);
+    }
+
+    [Fact]
     public void ObserveNeverBlocksAndDropsWhenQueueIsFull()
     {
         var n = new FakeNativeQuery { Delay = TimeSpan.FromMilliseconds(200) };

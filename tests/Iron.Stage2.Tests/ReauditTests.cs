@@ -422,7 +422,12 @@ public class PinRunTests
     }
 }
 
+/// <summary>The race creates hundreds of collectors (on Windows each with an identity resolver): alone, so timing tests elsewhere get the CPU.</summary>
+[CollectionDefinition("Lifecycle race", DisableParallelization = true)]
+public sealed class LifecycleRaceCollection;
+
 /// <summary>IRON-08 re-audit: Start and Dispose of the collector and of the HWiNFO source exclude each other.</summary>
+[Collection("Lifecycle race")]
 public class LifecycleRaceTests
 {
     [Fact]

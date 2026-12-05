@@ -302,7 +302,12 @@ public class ShutdownTests
         var collector = new Stage2Collector(new Stage2Options { HwInfoUrl = null, HardwareInterval = TimeSpan.FromMilliseconds(200), ProcessInterval = TimeSpan.FromMilliseconds(200) });
         collector.Start();
         collector.Start(); // no second set of threads
-        Thread.Sleep(600);
+        var deadline = Environment.TickCount64 + 5000; // the first pass (NVML, counters) can be slow on a busy runner
+        while (collector.Stats.HardwareReads == 0 && Environment.TickCount64 < deadline)
+        {
+            Thread.Sleep(50);
+        }
+
         Assert.True(collector.Stats.HardwareReads > 0);
         collector.Dispose();
         Assert.Equal("정상 종료", collector.ShutdownReport);
