@@ -75,6 +75,18 @@ real_ko_unknown_alias          tctl 42.9  pkg null  nvmeMax 43
 
 CI에서는 실제 Iron.App.exe `--probe-real`이 모의 HWiNFO(`--fixture-name real_ko`, `real_ko_enhanced_first`)를 읽어 a103abb(보고용)와 이 브랜치(필수: 매 표본 42.9/30/43, 세 매핑 OK)를 비교합니다(`tools/ci/Test-RealSensorMapping.ps1`).
 
+### CI 실행 17 (3847c29, 47518174539) — 7개 작업 모두 성공
+
+| 실프로브(모의 HWiNFO, 한국어 실측 fixture) | Tctl | 패키지 전력 | NVMe | 매핑 진단 | 판정 |
+|---|---|---|---|---|---|
+| a103abb · real_ko | 없음 | 없음 | 없음 | (기록 없음) | 3 통과 7 실패(보고용) |
+| a103abb · real_ko_enhanced_first | 42.9 | 30.1(PPT) | 없음 | (기록 없음) | 〃 |
+| 이 브랜치 · real_ko | 42.9 | 30 | 43 | OK exact / OK alias / OK alias(2/2) | 매 표본 일치(10개) |
+| 이 브랜치 · real_ko_enhanced_first | 42.9 | 30 | 43 | 〃 | 12 통과 0 실패 |
+
+REST는 전후 모두 Live, 요청 11/11 성공(연결 성공과 센서 매핑 실패가 분리되어 보임).
+키트: `IRON-Stage2-Verification-Kit` id 15932266955, Iron.App.exe SHA-256 46a2b1a6bf6ba437819bd2cd5dcc6d59f0db12b98cd8019acabcc7138aafb504.
+
 ## 남은 한계
 
 - 별칭은 이번 실측에서 확인한 4개뿐입니다. 다른 한국어 이름(예: CPU 사용량)이나 다른 언어는 실측 SDB/read로 확인한 뒤 추가해야 하며, 그 전에는 N/A와 사유가 표시됩니다.
