@@ -81,6 +81,7 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
                 ConnectorOutC = f.WireView.ConnectorOutC,
                 PinCurrentsA = f.WireView.PinCurrentsA,
                 SampleId = f.WireView.Sequence, // HWiNFO's measurement count: a repeated measurement is not a new reading
+                PinRun = f.WireView.PinRun, // consecutive measurements as the provider saw them (pin warning, IRON-02)
                 AttachedGpuIndex = null, // which card the WireView is on is not known from HWiNFO
             }
             : WireViewReading.None,

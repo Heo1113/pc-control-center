@@ -93,19 +93,25 @@ public class HwInfoFreshnessTests
         using var src = new HwInfoRestSource(Url, TimeSpan.FromSeconds(1), time: time);
         src.Accept(Read(500_000, synthetic: false), Sdb);
         time.Advance(1);
-        // HWiNFO restarted: its time starts again near zero
+        // HWiNFO restarted: its time starts again near zero. One step back is not proof (re-audit): dropped, and the new series
+        // is followed once it has shown three increasing measurement times
         src.Accept(Read(2_000, synthetic: false), Sdb);
-        Assert.Equal(1, src.Stats.Invalid); // the first frame after the jump is dropped
+        Assert.Equal(1, src.Stats.Invalid);
         time.Advance(1);
         src.Accept(Read(4_000, synthetic: false), Sdb);
+        Assert.Equal(2, src.Stats.Invalid);
+        Assert.Equal(500_000, src.Latest?.MeasuredMs ?? 500_000);
+        time.Advance(1);
+        src.Accept(Read(6_000, synthetic: false), Sdb);
         Assert.Equal(SourceState.Live, src.Status.State); // then the new series is followed, not refused forever
-        Assert.Equal(4_000, src.Latest!.MeasuredMs);
+        Assert.Equal(6_000, src.Latest!.MeasuredMs);
+        Assert.Equal(1, src.Latest.Generation);
 
         // RS <= TS <= RE broken: dropped, the previous values stay as they were
         time.Advance(1);
-        src.Accept(Read(6_000, synthetic: false, ordered: false), Sdb);
-        Assert.Equal(2, src.Stats.Invalid);
-        Assert.Equal(4_000, src.Latest!.MeasuredMs);
+        src.Accept(Read(8_000, synthetic: false, ordered: false), Sdb);
+        Assert.Equal(3, src.Stats.Invalid);
+        Assert.Equal(6_000, src.Latest!.MeasuredMs);
     }
 
     [Fact]

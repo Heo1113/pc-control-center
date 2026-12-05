@@ -37,7 +37,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Board = new SystemTileViewModel("GPU 보드 전력");
         SystemTiles = [Cpu, Ram, Ssd, Board];
         // real data: IRON never opens the WireView USB port (HWiNFO reads it), so no other program can hold it "against" IRON
-        WireView = new WireViewViewModel(scheduler, () => _source.IsMock && _mock.State.WireViewPortBusy, Reevaluate);
+        WireView = new WireViewViewModel(scheduler, () => _source.IsMock && _mock.State.WireViewPortBusy, Reevaluate) { SimulatedUsb = _source.IsMock };
         GpuTemperatureLimit = new NumericSetting("GPU 온도 UI 주의 기준", "°C", 55, 95, 72, 0, _ => Reevaluate());
         PinCurrentLimit = new NumericSetting("WireView 핀 전류 UI 주의 기준", "A", 4.0, 9.0, 7.0, 1, _ => Reevaluate());
         Tariff = new NumericSetting("전기요금 단가", "₩/kWh", 0, 2000, 185, 0, _ => Reevaluate());
@@ -214,6 +214,11 @@ public sealed partial class ShellViewModel : ObservableObject
     public string UsbToolTipPower => _source.IsMock ? "RELEASE USB: 읽기를 멈추고 COM 포트를 닫아 공식 앱에 양보 · RESUME: 다시 연결 (Stage 1: 모의, 실제 포트를 열지 않음)" : RealUsbToolTip;
     public string UsbToolTipDevices => _source.IsMock ? "Stage 1: 모의 동작 (실제 COM 포트를 열거나 닫지 않음)" : RealUsbToolTip;
 
+    /// <summary>The devices view's footnote: what IRON does not touch.</summary>
+    public string DevicesFootnote => _source.IsMock
+        ? "Stage 1: 실제 USB 장치(Antec FLUX PRO, WireView Pro II)에 접근하지 않습니다. 기존 iUnity·WireView 공식 앱은 삭제하거나 자동 시작을 끄지 마세요."
+        : "실측 모드: IRON은 USB 장치(Antec FLUX PRO, WireView Pro II)와 직접 통신하지 않습니다(직접 USB 통신 미구현). WireView 값은 HWiNFO REST로만 읽습니다. 기존 iUnity·WireView 공식 앱은 삭제하거나 자동 시작을 끄지 마세요.";
+
     /// <summary>Where the WireView values come from (the power view's source line).</summary>
     public string WireViewSourceText => _source.IsMock ? "출처: WIREVIEW USB" : "출처: HWiNFO REST";
 
@@ -256,6 +261,11 @@ public sealed partial class ShellViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanToggleUsb))]
     public void ToggleUsb()
     {
+        if (!CanToggleUsb)
+        {
+            return; // the tray menu and F9 call this directly: real data has no port to hand over (IRON-05 re-audit)
+        }
+
         WireView.ToggleHandover();
         Log(WireView.Port is PortState.Releasing or PortState.Released ? "WireView USB 해제 (모의)" : "WireView 재개 (모의)");
     }
@@ -315,7 +325,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Apply(frame, counts);
     }
 
-    private long _lastPinSample = long.MinValue;
+    private long? _lastPinSample;
 
     private void Apply(TelemetryFrame frame, bool counts)
     {
@@ -334,16 +344,32 @@ public sealed partial class ShellViewModel : ObservableObject
 
         // WireView pin warning: only while IRON reads the device; a released or missing port clears it at once.
         var reading = frame.WireView.Connected && WireView.Port == PortState.Active;
-        // only a new measurement counts toward the 3-reading confirmation (IRON-02): a UI tick that shows the same HWiNFO
-        // measurement again (WPF timer faster than the sensor) may clear the warning but never advances it
-        var newSample = frame.WireView.SampleId is not long sid || sid != _lastPinSample;
-        var countThis = counts && newSample;
-        if (countThis && frame.WireView.SampleId is long counted)
+        if (!reading)
         {
-            _lastPinSample = counted;
+            _alerts.ResetPins();
+            _lastPinSample = null; // after a gap in telemetry the next reading cannot follow the last one
         }
+        else if (frame.WireView.PinRun is { } run)
+        {
+            // Stage 2: the provider saw every HWiNFO measurement and kept the consecutive ones; the window timer counts nothing
+            _alerts.EvaluatePinRun(run, pinLimit);
+        }
+        else
+        {
+            // simulation / hand-made frames: only the next sample number advances the 3-reading confirmation (IRON-02). The
+            // same number again (a UI tick faster than the sensor, a re-evaluation) never adds; a jump (1 → 3: a reading was not
+            // seen) or an unknown number restarts the count at this reading
+            var id = frame.WireView.SampleId;
+            var step = !counts || (id is long same && same == _lastPinSample) ? PinStep.Same
+                : id is long next && _lastPinSample is long last && next == last + 1 ? PinStep.Next
+                : PinStep.Restart;
+            if (step != PinStep.Same)
+            {
+                _lastPinSample = id;
+            }
 
-        _alerts.AddPinReading(reading ? frame.WireView.PinCurrentsA : null, pinLimit, countThis);
+            _alerts.AddPinReading(frame.WireView.PinCurrentsA, pinLimit, step);
+        }
         WireView.Apply(frame.WireView, frame.Phase, _alerts, pinLimit, frame.Devices);
 
         var status = StatusRules.For(frame.Phase, _alerts.AnyGpuHot, WireView.PinAlert);

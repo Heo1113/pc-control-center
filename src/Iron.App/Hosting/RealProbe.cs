@@ -36,6 +36,8 @@ internal static partial class RealProbe
         {
             Thread.Sleep(1000);
             frame = collector.Latest(DateTimeOffset.Now);
+            var clock = collector.HwInfoClock;
+            var hwState = frame.Sources.FirstOrDefault(s => s.Name == "HWiNFO REST");
             me.Refresh();
             samples.Add(new
             {
@@ -46,6 +48,13 @@ internal static partial class RealProbe
                 cpuLoad = frame.Cpu.LoadPercent,
                 tctlC = frame.Cpu.TctlC,
                 wireView = frame.WireView.Completeness,
+                // HWiNFO's own clock (re-audit IRON-01/02): the CI combination checks read these
+                hwState = hwState?.State.ToString(),
+                hwMeasuredMs = clock?.MeasuredMs,
+                hwGeneration = clock?.Generation,
+                hwSequence = clock?.Sequence,
+                pinRun = frame.WireView.PinRun?.Count ?? 0,
+                wireViewSequence = frame.WireView.Sequence,
                 privateMb = Math.Round(me.PrivateMemorySize64 / 1048576.0, 1),
                 handles = me.HandleCount,
                 gdi = GetGuiResources(me.Handle, 0),

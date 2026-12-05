@@ -115,45 +115,60 @@ public sealed class Stage2Collector : IDisposable
     public string? HwInfoSetupError { get; }
 
     private int _started;
+    private readonly object _lifecycle = new();
 
-    /// <summary>Starts the readers once (a second call does nothing; after <see cref="Dispose"/> nothing starts).</summary>
+    /// <summary>
+    /// Starts the readers once (a second call does nothing; after <see cref="Dispose"/> nothing starts). Start and Dispose
+    /// exclude each other (IRON-08 re-audit: a Start racing Dispose registered threads Dispose then joined unstarted, or started
+    /// them after Dispose had released the token they read): either all readers start before Dispose looks at them, or none.
+    /// </summary>
     public void Start()
     {
-        if (Volatile.Read(ref _disposed) != 0 || Interlocked.Exchange(ref _started, 1) != 0)
+        lock (_lifecycle)
         {
-            return;
-        }
+            if (_disposed != 0 || _started != 0)
+            {
+                return;
+            }
 
-        _hwinfo?.Start();
-        StartLoop("IRON hardware", ThreadPriority.Normal, HardwareLoop);
-        StartLoop("IRON processes", ThreadPriority.BelowNormal, ProcessLoop);
+            _started = 1;
+            var token = _stop.Token; // taken once, while the source is certainly alive
+            _hwinfo?.Start();
+            StartLoop("IRON hardware", ThreadPriority.Normal, HardwareLoop, token);
+            StartLoop("IRON processes", ThreadPriority.BelowNormal, ProcessLoop, token);
+        }
     }
 
-    private void StartLoop(string name, ThreadPriority priority, Action<CancellationToken> body)
+    private void StartLoop(string name, ThreadPriority priority, Action<CancellationToken> body, CancellationToken token)
     {
-        var t = new Thread(() => body(_stop.Token)) { IsBackground = true, Name = name, Priority = priority };
-        _threads.Add(t);
+        var t = new Thread(() => body(token)) { IsBackground = true, Name = name, Priority = priority };
         t.Start();
+        _threads.Add(t); // only started threads are ever joined
     }
 
     /// <summary>State of every source; a source whose last reading is too old is reported as stale.</summary>
     public IReadOnlyList<SourceStatus> Sources => Snapshot().Sources;
 
-    private SourceStatus HwInfoStatus => _hwinfo?.Status ?? new SourceStatus("HWiNFO REST", SourceState.Off, HwInfoSetupError ?? "사용 안 함");
+    private SourceStatus HwInfoOff => new("HWiNFO REST", SourceState.Off, HwInfoSetupError ?? "사용 안 함");
 
     public Stage2Stats Stats => new(Interlocked.Read(ref _hwReads), Interlocked.Read(ref _hwSkipped), _hwLastMs, Interlocked.Read(ref _procReads),
         Interlocked.Read(ref _procSkipped), _procLastMs, _hwinfo?.Stats, Resolver?.Stats, Interlocked.Read(ref _hwErrors), Interlocked.Read(ref _procErrors));
 
+    /// <summary>HWiNFO's measurement clock as accepted so far (probe diagnostics); null when HWiNFO is off.</summary>
+    public HwInfoClockInfo? HwInfoClock => _hwinfo?.Clock;
+
     /// <summary>The newest values of every source as one frame (cheap; called by the UI timer).</summary>
     public Stage2Frame Latest(DateTimeOffset now)
     {
-        var f = Snapshot();
-        return Composer.Compose(now, f.Hardware?.Snapshot, f.Hardware?.GpuAvailable ?? false, f.GpuMemory, _hwinfo?.Latest, f.Hardware?.DiskReadBytesPerSec,
+        // HWiNFO values and state come from one snapshot read once: the frame never pairs values with another moment's state
+        var (hw, hwStatus) = _hwinfo?.Read() ?? (null, HwInfoOff);
+        var f = Snapshot(hwStatus);
+        return Composer.Compose(now, f.Hardware?.Snapshot, f.Hardware?.GpuAvailable ?? false, f.GpuMemory, hw, f.Hardware?.DiskReadBytesPerSec,
             pid => Resolver is not null && Resolver.TryGetByPid(pid, out var info) ? info : null, f.Sources, f.ProcessesUnavailable, _devices, _cpuName);
     }
 
-    private FreshValues Snapshot() => Fresh(_time, _hardware, _options.HardwareInterval, _gpuMemory, _options.ProcessInterval,
-        [_nvml, _system, _wddm, _disk, _identity, HwInfoStatus]);
+    private FreshValues Snapshot(SourceStatus? hwStatus = null) => Fresh(_time, _hardware, _options.HardwareInterval, _gpuMemory, _options.ProcessInterval,
+        [_nvml, _system, _wddm, _disk, _identity, hwStatus ?? _hwinfo?.Read().Status ?? HwInfoOff]);
 
     /// <param name="Hardware">Null until the first pass; an empty reading when the last one is too old.</param>
     /// <param name="GpuMemory">Null until the first read, after a failed read and when the last one is too old.</param>
@@ -440,13 +455,20 @@ public sealed class Stage2Collector : IDisposable
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        Thread[] threads;
+        lock (_lifecycle)
         {
-            return;
+            if (_disposed != 0)
+            {
+                return;
+            }
+
+            _disposed = 1; // from here Start does nothing
+            threads = [.. _threads];
         }
 
         _stop.Cancel();
-        var stuck = JoinAll(_threads, ShutdownTimeout);
+        var stuck = JoinAll(threads, ShutdownTimeout);
         _hwinfo?.Dispose();
         // a reader thread that did not end in time may still be inside a driver call: what it uses is not released under it
         // (the OS frees it at exit); the report says which (IRON-08)

@@ -65,10 +65,18 @@ public sealed record WireViewReading
 
     /// <summary>
     /// Identity of the measurement these values come from (Stage 2: HWiNFO's measurement count; mock: one per simulated
-    /// reading). The pin warning counts a reading only when this changes, so a UI tick that shows the same measurement again
-    /// never adds to the 3-reading confirmation (IRON-02). Null = unknown: every reading counts (older callers).
+    /// reading). Without <see cref="PinRun"/> the pin warning advances only when this is exactly one more than the last counted
+    /// number: the same number again never adds (a UI tick showing the same measurement), a jump restarts the count (readings
+    /// in between were not seen), null cannot show continuity and restarts it too (IRON-02).
     /// </summary>
     public long? SampleId { get; init; }
+
+    /// <summary>
+    /// Stage 2: the six pin currents of the last consecutive HWiNFO measurements as the provider saw every one of them (oldest
+    /// first, at most three; gaps, failures, restarts and incomplete pin sets end it). When present, the pin warning is decided
+    /// on this run alone, independent of how often the window refreshes (IRON-02 re-audit). Null = not provided.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<double>>? PinRun { get; init; }
 
     /// <summary>
     /// Index of the GPU whose 12V-2x6 connector the WireView sits on, when known (mock: GPU 0). Null in Stage 2: nothing

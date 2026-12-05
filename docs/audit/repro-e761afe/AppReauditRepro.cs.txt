@@ -1,0 +1,51 @@
+using Iron.App.Presentation;
+using Iron.Stage2;
+
+namespace Iron.App.Tests;
+
+/// <summary>Reproductions of the e761afe re-audit findings on the window logic (pass = the defect is present).</summary>
+public class ReauditRepro
+{
+    private static Stage2Frame Frame(long seq) => new()
+    {
+        Timestamp = DateTimeOffset.UnixEpoch,
+        Phase = Stage2Phase.Ready,
+        Gpus = [new Stage2Gpu(0, "RTX 5080", 50, 100, 10, 1, 16, 1000)],
+        Cpu = new Stage2Cpu(10, 60, null, null),
+        RamUsedGb = 10,
+        RamTotalGb = 64,
+        WireView = new Stage2WireView(true, 300, 12, null, null, [8, 4, 4, 4, 4, 4], "COMPLETE", seq),
+        Sources = [],
+    };
+
+    [Fact]
+    public void R02_MeasurementsOneThreeFiveConfirmThePinWarning()
+    {
+        long seq = 1;
+        var vm = new ShellViewModel(new MockTelemetryProvider(jitter: false), new TestScheduler(Rig.T0), new RealTelemetrySource(_ => Frame(seq)));
+        var states = new List<bool>();
+        foreach (var s in new long[] { 1, 3, 5 })
+        {
+            seq = s;
+            vm.Tick();
+            states.Add(vm.WireView.PinAlert);
+        }
+
+        Assert.Equal([false, false, true], states); // 2 and 4 were never seen, yet counted as consecutive
+    }
+
+    [Fact]
+    public void R05_RealModeAcceptsUsbReleasedAndTheTrayReleasesThePort()
+    {
+        var options = AppOptions.Parse(["--source", "real", "--usb-released"]);
+        Assert.Empty(options.Errors); // the mock-only option is accepted with real data (App.xaml.cs then applies it)
+
+        var vm = new ShellViewModel(new MockTelemetryProvider(jitter: false), new TestScheduler(Rig.T0), new RealTelemetrySource(_ => Frame(1)));
+        vm.Tick();
+        Assert.False(vm.ToggleUsbCommand.CanExecute(null)); // the button is off ...
+        vm.ToggleUsb(); // ... but the tray menu calls this directly
+        Assert.Equal(PortState.Releasing, vm.WireView.Port);
+        vm.WireView.SetPortImmediately(PortState.Released); // what App.xaml.cs does for --usb-released
+        Assert.Equal("해제됨 — 공식 앱 사용 가능", vm.WireView.PortOwnerText); // shown as a fact with real data
+    }
+}

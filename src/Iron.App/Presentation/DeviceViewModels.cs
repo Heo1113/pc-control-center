@@ -52,6 +52,28 @@ public sealed partial class WireViewViewModel : ObservableObject
 
     public ObservableCollection<PinViewModel> Pins { get; } = [];
 
+    /// <summary>
+    /// True in the mock (Stage 1 simulates IRON's own USB link). False with real data: IRON has no direct USB link to the
+    /// WireView (not implemented; HWiNFO reads it), so the port is never IRON's to release and the firmware is not known
+    /// to IRON. Port changes are then refused and the texts say so (IRON-05 re-audit).
+    /// </summary>
+    public bool SimulatedUsb { get; init; } = true;
+
+    /// <summary>The firmware line: the simulated device's version, or "not confirmed" when IRON does not talk to the device.</summary>
+    public string FirmwareText => SimulatedUsb ? "v05 · 읽기 전용 조회" : RealFirmwareText;
+
+    public const string RealFirmwareText = "확인 안 됨 — IRON은 장치와 직접 통신하지 않음 (직접 USB 통신 미구현)";
+
+    /// <summary>The badge beside the device name (the released state overrides it in the view).</summary>
+    public string BadgeText => SimulatedUsb ? "읽기 전용" : "HWiNFO 경유";
+
+    /// <summary>The power view's device line.</summary>
+    public string SubtitleText => SimulatedUsb
+        ? "12V-2x6 커넥터 실측 · 읽기 전용 조회 · 펌웨어 v05 · USB 상세 정보는 '외부 장치'에"
+        : "12V-2x6 커넥터 실측 · HWiNFO 경유 · 펌웨어 확인 안 됨 · 직접 USB 미구현";
+
+    public const string RealPortOwnerText = "IRON은 COM 포트를 열지 않음 — HWiNFO가 읽음 (소유 프로그램 확인 안 됨)";
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsReleasedOrBusy), nameof(HandoverButtonText), nameof(IsHandoverBusy), nameof(PortOwnerText), nameof(QuickText))]
     public partial PortState Port { get; private set; } = PortState.Active;
@@ -101,7 +123,7 @@ public sealed partial class WireViewViewModel : ObservableObject
         _ => "WireView 재개",
     };
 
-    public string PortOwnerText => Port switch
+    public string PortOwnerText => !SimulatedUsb ? RealPortOwnerText : Port switch
     {
         PortState.Active => "IRON 조회 중 (읽기 전용)",
         PortState.Releasing => "해제 중...",
@@ -126,7 +148,7 @@ public sealed partial class WireViewViewModel : ObservableObject
     /// <summary>Stops reading at once (warning colors cleared now), the port is closed asynchronously (simulated).</summary>
     public void Release()
     {
-        if (Port != PortState.Active)
+        if (!SimulatedUsb || Port != PortState.Active)
         {
             return;
         }
@@ -143,7 +165,7 @@ public sealed partial class WireViewViewModel : ObservableObject
 
     public void Resume()
     {
-        if (Port is not (PortState.Released or PortState.Busy))
+        if (!SimulatedUsb || Port is not (PortState.Released or PortState.Busy))
         {
             return;
         }
@@ -155,11 +177,18 @@ public sealed partial class WireViewViewModel : ObservableObject
     }
 
     /// <summary>Puts the port straight into a state (command line, screenshots, tests).</summary>
-    public void SetPortImmediately(PortState state)
+    /// <returns>False when refused: with real data IRON holds no port, so only <see cref="PortState.Active"/> (reading) applies.</returns>
+    public bool SetPortImmediately(PortState state)
     {
+        if (!SimulatedUsb && state != PortState.Active)
+        {
+            return false;
+        }
+
         Cancel();
         Port = state;
         _changed();
+        return true;
     }
 
     /// <param name="devices">Stage 2: the USB devices Windows lists; null in the mock (its texts stay as they were).</param>

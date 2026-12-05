@@ -75,6 +75,87 @@ public class AuditFixTests
         Assert.False(vm.WireView.PinAlert);
     }
 
+    /// <summary>Pin warning states over UI ticks for the given sample numbers (no provider run: the simulation's rule).</summary>
+    private static List<bool> PinStates(IEnumerable<long?> samples)
+    {
+        long? seq = null;
+        var vm = Real(() => Frame(1) with { WireView = new Stage2WireView(true, 300, 12, null, null, [8, 4, 4, 4, 4, 4], "COMPLETE", seq ?? 0) });
+        var states = new List<bool>();
+        foreach (var s in samples)
+        {
+            seq = s;
+            vm.Tick();
+            states.Add(vm.WireView.PinAlert);
+        }
+
+        return states;
+    }
+
+    [Theory]
+    [InlineData(new long[] { 1, 1, 1 }, new[] { false, false, false })]
+    [InlineData(new long[] { 1, 3, 5 }, new[] { false, false, false })] // 2 and 4 were not seen: not consecutive (re-audit)
+    [InlineData(new long[] { 1, 2, 4, 5, 6 }, new[] { false, false, false, false, true })]
+    [InlineData(new long[] { 1, 2, 3 }, new[] { false, false, true })]
+    [InlineData(new long[] { 5, 4, 5, 6 }, new[] { false, false, false, true })] // a step back restarts the count
+    public void Reaudit02_OnlyConsecutiveSampleNumbersConfirmTheWarning(long[] samples, bool[] expected) =>
+        Assert.Equal(expected, PinStates(samples.Select(s => (long?)s)));
+
+    private static Stage2Frame RunFrame(long seq, params double[][] run) =>
+        Frame(seq) with { WireView = new Stage2WireView(true, 300, 12, null, null, run.Length > 0 ? run[^1] : [], run.Length > 0 ? "COMPLETE" : "PARTIAL", seq, run) };
+
+    private static readonly double[] OverPins = [8, 4, 4, 4, 4, 4];
+    private static readonly double[] NormalPins = [5, 4, 4, 4, 4, 4];
+
+    [Fact]
+    public void Reaudit02_ProviderRunDecidesWhateverTheWindowRefreshRate()
+    {
+        // the window refreshes once per three HWiNFO measurements: it never saw the middle ones, the provider did
+        var frame = RunFrame(1, OverPins);
+        var vm = Real(() => frame);
+        vm.Tick();
+        Assert.Equal("주의 기준 초과 확인 중 1/3", vm.WireView.ConfirmText);
+        frame = RunFrame(4, OverPins, OverPins, OverPins);
+        vm.Tick();
+        Assert.True(vm.WireView.PinAlert);
+
+        // the same run shown again on faster ticks changes nothing; a normal newest measurement clears it
+        vm.Tick();
+        Assert.True(vm.WireView.PinAlert);
+        frame = RunFrame(5, OverPins, OverPins, NormalPins);
+        vm.Tick();
+        Assert.False(vm.WireView.PinAlert);
+        Assert.Equal("", vm.WireView.ConfirmText);
+    }
+
+    [Fact]
+    public void Reaudit02_ProviderRunEndedByAGapOrIncompletePinsNeverConfirms()
+    {
+        var frame = RunFrame(1, OverPins);
+        var vm = Real(() => frame);
+        foreach (var f in new[] { RunFrame(1, OverPins), RunFrame(2, OverPins, OverPins), RunFrame(4, OverPins), RunFrame(5, OverPins, OverPins) })
+        {
+            frame = f; // measurement 3 was missed by the provider: the run starts again at 4
+            vm.Tick();
+            Assert.False(vm.WireView.PinAlert);
+        }
+
+        frame = RunFrame(6); // five pins only: no run
+        vm.Tick();
+        Assert.False(vm.WireView.PinAlert);
+        Assert.Equal("", vm.WireView.ConfirmText);
+    }
+
+    [Fact]
+    public void Reaudit02_AThresholdChangeReEvaluatesTheSameMeasurementsWithoutCountingTicks()
+    {
+        var frame = RunFrame(3, [6.5, 4, 4, 4, 4, 4], [6.5, 4, 4, 4, 4, 4], [6.5, 4, 4, 4, 4, 4]);
+        var vm = Real(() => frame);
+        vm.Tick();
+        Assert.False(vm.WireView.PinAlert); // 6.5 A < 7 A
+        vm.PinCurrentLimit.Text = "6.0"; // three real measurements were over 6 A
+        Assert.True(vm.WireView.PinAlert);
+    }
+
     [Fact]
     public void Iron02_GpuTemperatureWarningStaysIndependent()
     {
@@ -123,6 +204,74 @@ public class AuditFixTests
         frame = frame with { Devices = null };
         vm.Tick();
         Assert.StartsWith("Antec FLUX PRO · 장치 상태 미확인", vm.Flux.BarText, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--source real --usb-released", "--usb-released")]
+    [InlineData("--usb-released --source real", "--usb-released")]
+    [InlineData("--usb-released --probe-real out", "--usb-released")]
+    [InlineData("--source real --mock-state alert", "--mock-state")]
+    [InlineData("--mock-state normal --probe-real out", "--mock-state")]
+    public void Reaudit05_MockOnlyDeviceStatesAreRefusedWithRealData(string args, string option)
+    {
+        var options = AppOptions.Parse(args.Split(' '));
+        var error = Assert.Single(options.Errors);
+        Assert.StartsWith(option + "는 모의 전용 옵션", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--usb-released")]
+    [InlineData("--mock-state alert --usb-released --source mock")]
+    [InlineData("--source real --no-jitter --tab devices")]
+    public void Reaudit05_TheMockKeepsItsOptionsAndRealDataItsOwn(string args) =>
+        Assert.Empty(AppOptions.Parse(args.Split(' ')).Errors);
+
+    [Fact]
+    public void Reaudit05_RealDataRefusesEveryPortChangeAndClaimsNoFirmwareOrOwner()
+    {
+        var vm = Real(() => Frame());
+        vm.Tick();
+
+        // the command line path, the tray menu (calls ToggleUsb directly) and the view model itself all refuse it
+        Assert.False(vm.WireView.SetPortImmediately(PortState.Released));
+        Assert.False(vm.WireView.SetPortImmediately(PortState.Busy));
+        vm.ToggleUsb();
+        vm.WireView.Release();
+        vm.Tick();
+        Assert.Equal(PortState.Active, vm.WireView.Port);
+        Assert.False(vm.WireView.IsReleasedOrBusy);
+        Assert.True(vm.WireView.IsReading);
+        Assert.DoesNotContain("해제", vm.WireView.StateText, StringComparison.Ordinal);
+
+        // nothing unconfirmed is shown as a fact: no firmware version, no "IRON reads the port", no direct USB link
+        Assert.False(vm.WireView.SimulatedUsb);
+        Assert.Equal(WireViewViewModel.RealFirmwareText, vm.WireView.FirmwareText);
+        Assert.Equal(WireViewViewModel.RealPortOwnerText, vm.WireView.PortOwnerText);
+        Assert.Equal("HWiNFO 경유", vm.WireView.BadgeText);
+        foreach (var text in new[] { vm.WireView.FirmwareText, vm.WireView.PortOwnerText, vm.WireView.SubtitleText, vm.DevicesFootnote })
+        {
+            Assert.DoesNotContain("v05", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("IRON 조회 중", text, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("직접 USB 통신 미구현", vm.WireView.FirmwareText, StringComparison.Ordinal);
+        Assert.Contains("직접 USB 미구현", vm.WireView.SubtitleText, StringComparison.Ordinal);
+        Assert.Contains("직접 USB 통신 미구현", vm.DevicesFootnote, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Reaudit05_MockTextsStayAsDesigned()
+    {
+        var vm = new ShellViewModel(new MockTelemetryProvider(jitter: false), new TestScheduler(Rig.T0));
+        vm.Tick();
+        Assert.True(vm.WireView.SimulatedUsb);
+        Assert.Equal("v05 · 읽기 전용 조회", vm.WireView.FirmwareText);
+        Assert.Equal("IRON 조회 중 (읽기 전용)", vm.WireView.PortOwnerText);
+        Assert.Equal("읽기 전용", vm.WireView.BadgeText);
+        Assert.Equal("12V-2x6 커넥터 실측 · 읽기 전용 조회 · 펌웨어 v05 · USB 상세 정보는 '외부 장치'에", vm.WireView.SubtitleText);
+        Assert.StartsWith("Stage 1: 실제 USB 장치", vm.DevicesFootnote, StringComparison.Ordinal);
+        Assert.True(vm.WireView.SetPortImmediately(PortState.Released));
+        Assert.Equal("해제됨 — 공식 앱 사용 가능", vm.WireView.PortOwnerText);
     }
 
     [Fact]

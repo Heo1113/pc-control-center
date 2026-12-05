@@ -52,8 +52,13 @@ public sealed record Stage2Devices(bool? FluxUsbPresent, bool? WireViewUsbPresen
 
 /// <summary>WireView Pro II as HWiNFO reports it (read only; IRON never opens its USB port).</summary>
 /// <param name="Sequence">HWiNFO's distinct-measurement count for these values (see <see cref="HwInfo.HwInfoValues.Sequence"/>).</param>
+/// <param name="PinRun">
+/// The six pin currents of the last consecutive HWiNFO measurements, oldest first, at most three (see <see cref="HwInfo.PinRun"/>):
+/// the provider keeps it on every measurement it sees, so the 3-reading pin warning does not depend on the window timer
+/// (IRON-02). Null = not provided (the simulation and hand-made frames): the window then counts consecutive sample numbers.
+/// </param>
 public sealed record Stage2WireView(bool Connected, double? PowerW, double? VoltageV, double? ConnectorInC, double? ConnectorOutC,
-    IReadOnlyList<double> PinCurrentsA, string Completeness, long Sequence = 0)
+    IReadOnlyList<double> PinCurrentsA, string Completeness, long Sequence = 0, IReadOnlyList<IReadOnlyList<double>>? PinRun = null)
 {
     public static Stage2WireView None { get; } = new(false, null, null, null, null, [], "ABSENT");
 }

@@ -8,6 +8,7 @@ on:
     branches:
       - "feat/iron-stage2-integration"
       - "fix/iron-stage2-audit"
+      - "fix/iron-stage2-reaudit"
   workflow_dispatch:
 
 permissions:
@@ -26,6 +27,7 @@ env:
   IDENTITY_APPROVED: "a9d69f48d7049cb80fb3be8707e733df7f89f768"
   RC3_BASE: "ed8883d21adb04e327524478e55f72cccea3e46c"
   AUDIT_BASE: "71f8af912f410802a1e8976d7abde7ec1a5e70c0" # the build the Windows audit examined (before the IRON-01..12 fixes)
+  REAUDIT_BASE: "d5ff366f37dfc9866ed5a7dc7f408efe840a2a2a" # the build the independent re-audit examined (code of e761afe)
 
 jobs:
   linux:
@@ -284,6 +286,205 @@ jobs:
             dist/audit/**/*.txt
           if-no-files-found: warn
           retention-days: 14
+
+  reaudit:
+    name: Windows - re-audit e761afe combinations (required) - d5ff366 before vs this branch
+    runs-on: windows-latest
+    timeout-minutes: 80
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build and the re-audit tests by name (IRON-01/02/08 provider, IRON-02/05 window), then all tests
+        id: build
+        run: |
+          dotnet build Iron.slnx -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+          dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build -- --filter-class "*MeasurementClockCombinationTests" --filter-class "*PinRunTests" --filter-class "*LifecycleRaceTests"
+          if ($LASTEXITCODE -ne 0) { throw 'IRON-01/02/08 combination tests failed' }
+          dotnet test --project tests/Iron.App.Tests -c Release --no-build -- --filter-method "*Reaudit*"
+          if ($LASTEXITCODE -ne 0) { throw 'IRON-02/05 window tests failed' }
+          foreach ($t in 'Iron.Stage2.Tests', 'Iron.App.Tests') {
+            dotnet test --project "tests/$t" -c Release --no-build
+            if ($LASTEXITCODE -ne 0) { throw "$t failed" }
+          }
+
+      - name: IRON-08 - Start/Dispose race, 20 runs of 300 races
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          for ($i = 1; $i -le 20; $i++) {
+            dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build -- --filter-class "*LifecycleRaceTests" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "IRON-08: lifecycle race failed on run $i" }
+          }
+          '20/20 runs passed'
+
+      - name: Publish this branch and d5ff366 (before the re-audit fixes)
+        id: publish
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          ./scripts/iron-publish.ps1 -OutputDir dist | Out-Null
+          git fetch --no-tags --depth=1 origin $env:REAUDIT_BASE
+          git worktree add before FETCH_HEAD
+          ./before/scripts/iron-publish.ps1 -OutputDir dist-before | Out-Null
+          New-Item -ItemType Directory -Force -Path dist/reaudit | Out-Null
+
+      - name: IRON-12 - the package does not depend on the checkout's build history (3 checkouts, one with spaces)
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: |
+          # A: this checkout after build + tests (above). B: a fresh worktree. C: a worktree with a space in its path that first
+          # gets a Release and a Debug build, the tests and a plain publish without the script's flags, then the script.
+          git worktree add --detach C:\r12-clean HEAD
+          & C:\r12-clean\scripts\iron-publish.ps1 -OutputDir C:\r12-out-b | Out-Null
+          git worktree add --detach 'C:\r12 dirty 공백' HEAD
+          Push-Location 'C:\r12 dirty 공백'
+          dotnet build Iron.slnx -c Release | Out-Null; dotnet build Iron.slnx -c Debug | Out-Null
+          dotnet test --project tests/Iron.App.Tests -c Release --no-build | Out-Null
+          dotnet publish src/Iron.App/Iron.App.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o C:\r12-plain | Out-Null
+          Pop-Location
+          & 'C:\r12 dirty 공백\scripts\iron-publish.ps1' -OutputDir 'C:\r12 out c' | Out-Null
+          $h = [ordered]@{
+            'A this checkout' = (Get-FileHash dist/Iron.App-win-x64/Iron.App.exe).Hash; 'B fresh' = (Get-FileHash C:\r12-out-b\Iron.App-win-x64\Iron.App.exe).Hash
+            'C history + spaces' = (Get-FileHash 'C:\r12 out c\Iron.App-win-x64\Iron.App.exe').Hash }
+          $z = [ordered]@{ A = (Get-FileHash dist/Iron.App-win-x64.zip).Hash; B = (Get-FileHash C:\r12-out-b\Iron.App-win-x64.zip).Hash; C = (Get-FileHash 'C:\r12 out c\Iron.App-win-x64.zip').Hash }
+          $h.GetEnumerator() | ForEach-Object { "  Iron.App.exe $($_.Key): $($_.Value)" }
+          $z.GetEnumerator() | ForEach-Object { "  zip $($_.Key): $($_.Value)" }
+          # before (report only): d5ff366's script in a checkout with the same history vs a fresh one
+          git worktree add --detach C:\r12b-clean $env:REAUDIT_BASE
+          & C:\r12b-clean\scripts\iron-publish.ps1 -OutputDir C:\r12b-out-b | Out-Null
+          git worktree add --detach C:\r12b-dirty $env:REAUDIT_BASE
+          Push-Location C:\r12b-dirty
+          dotnet build Iron.slnx -c Release | Out-Null; dotnet build Iron.slnx -c Debug | Out-Null
+          dotnet test --project tests/Iron.App.Tests -c Release --no-build | Out-Null
+          dotnet publish src/Iron.App/Iron.App.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o C:\r12b-plain | Out-Null
+          Pop-Location
+          & C:\r12b-dirty\scripts\iron-publish.ps1 -OutputDir C:\r12b-out-c | Out-Null
+          $bb = (Get-FileHash C:\r12b-out-b\Iron.App-win-x64\Iron.App.exe).Hash; $bc = (Get-FileHash C:\r12b-out-c\Iron.App-win-x64\Iron.App.exe).Hash
+          "  before (d5ff366, report only): fresh $bb / with history $bc -> $(if ($bb -eq $bc) { 'same on this runner' } else { 'DIFFERENT (the re-audit finding)' })"
+          @{ after = $h; afterZip = $z; beforeFresh = $bb; beforeHistory = $bc } | ConvertTo-Json | Set-Content dist/reaudit/iron12.json
+          if (@($h.Values | Sort-Object -Unique).Count -ne 1) { throw 'IRON-12: Iron.App.exe depends on the build history or the source path' }
+          if (@($z.Values | Sort-Object -Unique).Count -ne 1) { throw 'IRON-12: the zip depends on the build history or the source path' }
+
+      - name: IRON-01/02 - HWiNFO combinations on the real probe (freeze + 503/cut JSON/drop/disorder, restart, step back, pin gaps)
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: |
+          "## d5ff366 (before, report only)"
+          ./tools/ci/Test-HwInfoCombinations.ps1 -Exe dist-before/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/combo-before -Only frozen-503, frozen-mixed, restart-then-freeze -ReportOnly
+          "## this branch (required: every check must pass)"
+          ./tools/ci/Test-HwInfoCombinations.ps1 -Exe dist/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/combo-after
+
+      - name: IRON-05 - real data refuses the mock-only device states (--usb-released, --mock-state)
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: |
+          $cases = @(@('--probe-real', 'dist/reaudit/i05-a', '--usb-released'), @('--source', 'real', '--usb-released', '--smoke-test', 'dist/reaudit/i05-b'), @('--mock-state', 'alert', '--probe-real', 'dist/reaudit/i05-c'))
+          foreach ($c in $cases) {
+            $p = Start-Process dist/Iron.App-win-x64/Iron.App.exe -ArgumentList $c -PassThru
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "IRON-05: $($c -join ' ') did not exit (a dialog or a window waited)" }
+            $dir = $c | Where-Object { $_ -like 'dist/*' }
+            $err = Get-Content (Join-Path $dir 'options-error.txt') -Raw -ErrorAction SilentlyContinue
+            "  after  $($c -join ' '): exit $($p.ExitCode) — $($err.Trim())"
+            if ($p.ExitCode -ne 2 -or $err -notmatch '모의 전용 옵션') { throw "IRON-05: $($c -join ' ') was not refused" }
+          }
+          $p = Start-Process dist-before/Iron.App-win-x64/Iron.App.exe -ArgumentList '--probe-real', 'dist/reaudit/i05-before', '--usb-released', '--probe-seconds', '3' -Wait -PassThru
+          "  before --probe-real --usb-released: exit $($p.ExitCode) (0 = accepted; d5ff366 also showed 'USB 해제됨' with real data in the window)"
+
+      - name: IRON-11 - RC3 reference tests while a WireView2 process runs (Korean CLI messages)
+        if: ${{ !cancelled() }}
+        env:
+          DOTNET_CLI_UI_LANGUAGE: ko-KR
+        run: |
+          $py = (Get-Command python).Source
+          $wv = Join-Path (Split-Path $py) 'WireView2.exe'
+          Copy-Item $py $wv -Force
+          $fake = Start-Process $wv -ArgumentList '-I', '-c', '"import time; time.sleep(900)"' -PassThru -WindowStyle Hidden
+          try {
+            if (Test-Path before/stage2-rc3) {
+              Push-Location before/stage2-rc3
+              python -X utf8 -I -m unittest discover -s tests -p "test_rc3_conformance.py" 2>&1 | Select-String 'FAIL:|ERROR:|^Ran|^OK|^FAILED' | ForEach-Object { "  before: $_" }
+              Pop-Location
+            }
+            Push-Location stage2-rc3
+            python -X utf8 -I -m unittest discover -s tests -p "test_rc3_conformance.py" -v 2>&1 | Tee-Object -FilePath ../dist/reaudit/rc3-wireview2.txt
+            $code = $LASTEXITCODE
+            Pop-Location
+            if ($fake.HasExited) { throw 'IRON-11: the WireView2 process was stopped by a test (it must never be)' }
+            if ($code -ne 0) { throw 'IRON-11: RC3 tests fail while WireView2 runs' }
+            if (-not (Select-String -Path dist/reaudit/rc3-wireview2.txt -Pattern 'test_wireview_client_running_blocks_collection .* ok' -Quiet)) { throw 'IRON-11: the WireView conflict guard test did not run' }
+          } finally {
+            Stop-Process -Id $fake.Id -ErrorAction SilentlyContinue
+          }
+
+      - name: Kit scripts from paths with spaces (Windows PowerShell 5.1)
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: |
+          $py = (Get-Command python).Source
+          $hw = Join-Path (Split-Path $py) 'HWiNFO64.exe'
+          if (-not (Test-Path $hw)) { Copy-Item $py $hw }
+          $mock = Start-Process $hw -ArgumentList '-I', 'stage2-rc3/tests/mock_hwinfo_server.py', '--port', '8764', '--fixtures', 'stage2-rc3/tests/fixtures', '--log', 'dist/reaudit/kit-mock.log' -PassThru -WindowStyle Hidden
+          $results = 'C:\IRON 결과 공백'
+          function Q([string[]]$a) { ($a | ForEach-Object { if ($_ -match '[\s"]') { '"' + $_ + '"' } else { $_ } }) -join ' ' }
+          # a script run with a time limit: d5ff366's IRON shows an option-error dialog when a path is split at its spaces
+          function Invoke-Kit([string]$Kit, [string]$Log, [string[]]$ScriptArgs) {
+            $p = Start-Process powershell.exe -ArgumentList (Q (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File') + $ScriptArgs)) -PassThru -RedirectStandardOutput $Log -RedirectStandardError "$Log.err"
+            if (-not $p.WaitForExit(90000)) {
+              Get-Process Iron.App -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Kit*" } | Stop-Process -Force
+              Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+              return 'hung (IRON waited on an option-error dialog: the path was split at its spaces)'
+            }
+            return "exit $($p.ExitCode)"
+          }
+          try {
+            foreach ($b in @(@('before', 'dist-before', 'before/stage2-verify'), @('after', 'dist', 'stage2-verify'))) {
+              $kit = "C:\IRON 검증 키트 공백 $($b[0])\IRON-Stage2-Kit"
+              New-Item -ItemType Directory -Force -Path "$kit\IRON", "$kit\scripts" | Out-Null
+              Copy-Item "$($b[1])/Iron.App-win-x64/Iron.App.exe" "$kit\IRON\"
+              Copy-Item "$($b[2])/*.ps1" "$kit\scripts\"
+              $probeOut = "$results\$($b[0]) probe"
+              $log = (Join-Path (Resolve-Path dist/reaudit) "kit-$($b[0])-probe.txt")
+              $code = Invoke-Kit $kit $log @("$kit\scripts\Run-IronProbe.ps1", '-Seconds', '6', '-Out', $probeOut)
+              $summary = @(Get-ChildItem -LiteralPath $probeOut -Recurse -Filter summary.md -ErrorAction SilentlyContinue)
+              "  $($b[0]): Run-IronProbe.ps1 $code, summary.md $($summary.Count)"
+              if ($b[0] -eq 'after') {
+                if ($code -ne 'exit 0' -or $summary.Count -ne 1) { Get-Content $log, "$log.err" -ErrorAction SilentlyContinue; throw 'kit: Run-IronProbe.ps1 fails from a path with spaces' }
+                $soakOut = "$results\soak out"
+                powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$kit\scripts\Start-IronSoak.ps1" -Out $soakOut
+                $csv = $null
+                for ($i = 0; $i -lt 30 -and -not $csv; $i++) { Start-Sleep 1; $csv = Get-ChildItem -LiteralPath $soakOut -Filter 'soak_*.csv' -ErrorAction SilentlyContinue | Where-Object { (Get-Content -LiteralPath $_.FullName).Count -ge 2 } | Select-Object -First 1 }
+                Get-Process Iron.App -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$kit*" } | Stop-Process
+                if (-not $csv) { throw 'kit: Start-IronSoak.ps1 wrote no soak line from a path with spaces' }
+                "  after: Start-IronSoak.ps1 -> $($csv.FullName)"
+                $first = Get-Content -LiteralPath $csv.FullName
+                $t = [DateTimeOffset]::Parse(($first[1] -split ',')[0])
+                $rest = ($first[1] -split ',', 2)[1]
+                $lines = @($first[0]) + (0..30 | ForEach-Object { $t.AddMinutes($_).ToString('yyyy-MM-ddTHH:mm:sszzz') + ',' + $rest })
+                $lines | Set-Content -LiteralPath "$results\soak out\30 min.csv" -Encoding utf8
+                powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$kit\scripts\Analyze-SoakLog.ps1" -Csv "$results\soak out\30 min.csv"
+                if ($LASTEXITCODE -ne 0) { throw 'kit: Analyze-SoakLog.ps1 fails on a path with spaces' }
+                powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$kit\scripts\Collect-Results.ps1" -Results $probeOut
+                if ($LASTEXITCODE -ne 0 -or -not (Get-ChildItem -LiteralPath $results -Filter 'IRON_Stage2_results_*.zip')) { throw 'kit: Collect-Results.ps1 fails on a path with spaces' }
+                "  after: Analyze-SoakLog.ps1 and Collect-Results.ps1 ran on paths with spaces"
+              }
+            }
+          } finally {
+            Stop-Process -Id $mock.Id -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload re-audit results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iron-stage2-reaudit
+          path: |
+            dist/reaudit/**
+          if-no-files-found: warn
+          retention-days: 30
 
   hwinfo:
     name: Windows - HWiNFO REST RC3.2 (mock server) - collector, PoC, outage timeline before/after

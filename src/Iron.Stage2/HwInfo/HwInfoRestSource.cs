@@ -8,14 +8,18 @@ namespace Iron.Stage2.HwInfo;
 /// <summary>What IRON shows from HWiNFO (everything else comes from NVML and Windows). Null = not reported.</summary>
 /// <param name="At">When the HTTP response arrived (wall clock; for reports only — freshness never uses it).</param>
 /// <param name="MeasuredMs">HWiNFO's own measurement time ("Timestamp ms" of the read): the sensors' time, not the HTTP time.</param>
-/// <param name="Sequence">Counts distinct HWiNFO measurements (it grows only when <paramref name="MeasuredMs"/> advances); a UI tick or a
-/// repeated response never gives a new number. The WireView pin warning counts only new numbers (IRON-02).</param>
+/// <param name="Sequence">Counts distinct HWiNFO measurements (it grows only when <paramref name="MeasuredMs"/> advances or a restart is
+/// confirmed); a UI tick, a repeated response or a reconnect never gives a new number.</param>
 /// <param name="Synthetic">The response says it is a synthetic test fixture (RC3 "_notice" / "System: Synthetic Test"), not real sensors.</param>
+/// <param name="Generation">HWiNFO sensor generation (+1 on a confirmed restart, see <see cref="MeasurementClock"/>).</param>
 public sealed record HwInfoValues(DateTimeOffset At, double? CpuTctlC, double? CpuPackagePowerW, double? NvmeMaxTempC, Stage2WireView WireView,
-    double? MeasuredMs = null, long Sequence = 0, bool Synthetic = false);
+    double? MeasuredMs = null, long Sequence = 0, bool Synthetic = false, int Generation = 0);
 
 /// <param name="Invalid">Responses dropped by the RC3 rule (RS ≤ TS ≤ RE violated, or the timestamp went back).</param>
 /// <param name="Frozen">Responses whose measurement time had not advanced for longer than allowed (shown as stale, never as live).</param>
+/// <summary>The last accepted measurement as the clock knows it, also while its values are hidden (probe and soak diagnostics).</summary>
+public sealed record HwInfoClockInfo(double? MeasuredMs, int Generation, long Sequence, int PinRun);
+
 public sealed record HwInfoStats(long Requests, long Ok, long Failed, long SkippedLate, double LongestFailMs, long SdbLoads, long Invalid = 0, long Frozen = 0,
     long Measurements = 0);
 
@@ -26,11 +30,16 @@ public sealed record HwInfoStats(long Requests, long Ok, long Failed, long Skipp
 /// older than three intervals are not shown (state <see cref="SourceState.Stale"/>). HWiNFO going away never makes IRON
 /// open the WireView USB port: WireView simply becomes N/A.
 /// <para>
-/// Freshness is HWiNFO's, not HTTP's (IRON-01): each response's measurement time ("Timestamp ms") goes through the RC3
-/// tracker. A response whose measurement time has not advanced for longer than gates.json freshness.maxFrozenMs (6 s; HWiNFO
-/// updates about every 2 s, IRON polls every 1 s, so repeats are normal) is "stale": its values are not shown although the
-/// HTTP request succeeded. A frame breaking RS ≤ TS ≤ RE or going back in time is dropped; going back also means HWiNFO
-/// restarted, so the tracker starts over.
+/// Freshness is HWiNFO's, not HTTP's (IRON-01): each response's measurement time ("Timestamp ms") goes through one
+/// <see cref="MeasurementClock"/> that lives as long as this source. A response whose measurement time has not advanced for
+/// longer than gates.json freshness.maxFrozenMs (6 s; HWiNFO updates about every 2 s, IRON polls every 1 s, so repeats are
+/// normal) is "stale": its values are not shown although the HTTP request succeeded. HTTP errors, timeouts, reconnects and
+/// SDB reloads never reset that clock (re-audit: a 503 used to make the same frozen time count as new again); only a
+/// confirmed new HWiNFO generation does (<see cref="MeasurementClock"/>: one step back is not enough).
+/// </para>
+/// <para>
+/// Values, state and measurement number are published together as one immutable snapshot and read together
+/// (<see cref="Read"/>), so the window never shows values of one moment with the state of another.
 /// </para>
 /// <para>
 /// Transport boundary (IRON-03): http on a loopback address only, no user info, never port 8080; no redirect is followed
@@ -49,8 +58,9 @@ public sealed class HwInfoRestSource : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly TimeSpan _requestLimit;
     private Task? _loop;
-    private volatile SourceStatus _status;
+    private readonly object _lifecycle = new();
     private Dictionary<string, SdbMeta>? _sdb;
+    private string? _sdbFingerprint;
     private long _requests;
     private long _ok;
     private long _failed;
@@ -59,11 +69,9 @@ public sealed class HwInfoRestSource : IDisposable
     private double _longestFail;
     private long _invalid;
     private long _frozen;
-    private long _sequence;
     private readonly long _startTs;
-    private Tracker _tracker;
-    private double? _lastMeasuredMs;
-    private double _lastAdvanceMs;
+    private readonly MeasurementClock _clock = new();
+    private readonly PinRun _pins = new();
     private readonly double _maxFrozenMs;
 
     /// <summary>Largest /api/sensors/read or /sdb body accepted (a real HWiNFO read is a few hundred KB at most).</summary>
@@ -77,12 +85,11 @@ public sealed class HwInfoRestSource : IDisposable
         _config = config ?? EmbeddedConfig();
         _time = time ?? TimeProvider.System;
         _startTs = _time.GetTimestamp();
-        _tracker = new Tracker(_config);
         _maxFrozenMs = _config.Gates.GetProperty("freshness").GetProperty("maxFrozenMs").GetDouble();
         var (connect, request) = Timeouts(_interval);
         _requestLimit = request;
         _http = new HttpClient(handler ?? CreateHandler(connect)) { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = MaxResponseBytes };
-        _status = new SourceStatus("HWiNFO REST", SourceState.Off, baseUrl.ToString());
+        _snap = new Snapshot(null, new SourceStatus("HWiNFO REST", SourceState.Off, baseUrl.ToString()), 0, 0);
     }
 
     /// <summary>The read-only loopback contract as a check on the address (IRON-03).</summary>
@@ -131,7 +138,8 @@ public sealed class HwInfoRestSource : IDisposable
     public static (TimeSpan Connect, TimeSpan Request) Timeouts(TimeSpan interval) =>
         (TimeSpan.FromMilliseconds(Math.Clamp(interval.TotalMilliseconds, 250, 1000)), TimeSpan.FromMilliseconds(Math.Clamp(interval.TotalMilliseconds * 2, 1000, 5000)));
 
-    public SourceStatus Status => _status;
+    /// <summary>The state as of now (same snapshot and clock as <see cref="Latest"/>; prefer <see cref="Read"/> for both).</summary>
+    public SourceStatus Status => Read().Status;
 
     /// <summary>stage2-rc3/config (mapping rules, Stage 1 thresholds, gates), embedded in this assembly.</summary>
     public static IronConfig EmbeddedConfig()
@@ -148,41 +156,83 @@ public sealed class HwInfoRestSource : IDisposable
 
     private double NowMs => _time.GetElapsedTime(_startTs).TotalMilliseconds;
 
-    private volatile Fresh? _fresh;
-
-    /// <summary>The values and when (monotonic, this source's clock) they were received and last advanced.</summary>
-    private sealed record Fresh(HwInfoValues Values, double ReceivedMs, double AdvancedMs);
+    private volatile Snapshot _snap;
 
     /// <summary>
-    /// The newest values, or null when the last response is older than three intervals (no HTTP answer) or HWiNFO's measurement
-    /// time has not advanced for longer than maxFrozenMs (HTTP answers, sensors frozen).
+    /// What one response (or failure) left behind, published as a whole: the values (null before the first measurement), the
+    /// state, and when (this source's monotonic clock) the last response arrived and the measurement time last advanced.
     /// </summary>
-    public HwInfoValues? Latest
-    {
-        get
-        {
-            var f = _fresh;
-            if (f is null)
-            {
-                return null;
-            }
+    private sealed record Snapshot(HwInfoValues? Values, SourceStatus Status, double ReceivedMs, double AdvancedMs);
 
-            var now = NowMs;
-            return now - f.ReceivedMs <= (_interval * 3).TotalMilliseconds && now - f.AdvancedMs <= _maxFrozenMs ? f.Values : null;
+    /// <summary>
+    /// Values and state from the same snapshot at the same moment. Values are withheld — and a live state turns stale — when
+    /// no response came for three intervals or HWiNFO's measurement time has not advanced for longer than maxFrozenMs.
+    /// </summary>
+    public (HwInfoValues? Values, SourceStatus Status) Read()
+    {
+        var s = _snap;
+        if (s.Values is null)
+        {
+            return (null, s.Status);
         }
+
+        var now = NowMs;
+        var frozen = now - s.AdvancedMs;
+        var silent = now - s.ReceivedMs;
+        var showable = silent <= (_interval * 3).TotalMilliseconds && frozen <= _maxFrozenMs;
+        var live = s.Status.State is SourceState.Live or SourceState.Synthetic;
+        if (showable)
+        {
+            // values shown ⇔ live state (re-audit): one failed or dropped response does not make a measurement that is still
+            // current by HWiNFO's clock stale — it stays shown under its live state and the detail says what happened; it
+            // turns Stale (and hidden) only by its own times above
+            return live
+                ? (s.Values, s.Status)
+                : (s.Values, new SourceStatus("HWiNFO REST", s.Values.Synthetic ? SourceState.Synthetic : SourceState.Live,
+                    $"마지막 측정 {Math.Floor(frozen / 1000):0}초 전 · 표시 유지 — 직전 응답: {s.Status.Detail}"));
+        }
+
+        // hidden by its own times: the reason is the frozen or missing measurement, the last response only adds to it
+        var why = frozen > _maxFrozenMs
+            ? $"HWiNFO 측정 시각이 {Math.Floor(frozen / 1000):0}초째 그대로입니다 — 값을 표시하지 않음"
+            : $"{Math.Floor(silent / 1000):0}초째 새 측정 없음 — 값을 표시하지 않음";
+        var status = s.Status.State == SourceState.Unavailable
+            ? s.Status
+            : new SourceStatus("HWiNFO REST", SourceState.Stale, live ? why : $"{why} (직전 응답: {s.Status.Detail})");
+        return (null, status);
     }
 
-    public HwInfoStats Stats => new(Interlocked.Read(ref _requests), Interlocked.Read(ref _ok), Interlocked.Read(ref _failed), Interlocked.Read(ref _skipped),
-        _longestFail, Interlocked.Read(ref _sdbLoads), Interlocked.Read(ref _invalid), Interlocked.Read(ref _frozen), Interlocked.Read(ref _sequence));
+    /// <summary>The clock of the last accepted measurement (diagnostics; values may be hidden by <see cref="Read"/>).</summary>
+    public HwInfoClockInfo Clock => _snap.Values is { } v ? new(v.MeasuredMs, v.Generation, v.Sequence, v.WireView.PinRun?.Count ?? 0) : new(null, 0, 0, 0);
 
-    public void Start() => _loop ??= Task.Run(() => RunAsync(_stop.Token));
+    /// <summary>The newest values, or null (see <see cref="Read"/>).</summary>
+    public HwInfoValues? Latest => Read().Values;
+
+    public HwInfoStats Stats => new(Interlocked.Read(ref _requests), Interlocked.Read(ref _ok), Interlocked.Read(ref _failed), Interlocked.Read(ref _skipped),
+        _longestFail, Interlocked.Read(ref _sdbLoads), Interlocked.Read(ref _invalid), Interlocked.Read(ref _frozen), Interlocked.Read(ref _measurements));
+
+    private long _measurements;
+
+    /// <summary>Starts the polling loop once; never after <see cref="Dispose"/> (serialised with it, IRON-08).</summary>
+    public void Start()
+    {
+        lock (_lifecycle)
+        {
+            if (_disposed != 0 || _loop is not null)
+            {
+                return;
+            }
+
+            _loop = Task.Run(() => RunAsync(_stop.Token));
+        }
+    }
 
     private async Task RunAsync(CancellationToken ct)
     {
         var clock = Stopwatch.StartNew();
         var due = TimeSpan.Zero;
         var consecutiveFailures = 0;
-        _status = _status with { State = SourceState.Connecting };
+        _snap = _snap with { Status = _snap.Status with { State = SourceState.Connecting } };
         while (!ct.IsCancellationRequested)
         {
             // never catch up: a period that has already passed is skipped (counted), the next one is waited for
@@ -207,56 +257,113 @@ public sealed class HwInfoRestSource : IDisposable
             }
 
             var started = clock.Elapsed;
-            try
-            {
-                _sdb ??= await LoadSdbAsync(ct).ConfigureAwait(false);
-                Interlocked.Increment(ref _requests);
-                using var doc = await GetJsonAsync("/api/sensors/read", _requestLimit, ct).ConfigureAwait(false);
-                Interlocked.Increment(ref _ok);
-                consecutiveFailures = 0;
-                if (ct.IsCancellationRequested)
-                {
-                    return; // not published after shutdown began
-                }
-
-                Accept(doc.RootElement, _sdb);
-                due += _interval;
-            }
-            catch (Exception ex) when (ct.IsCancellationRequested && ex is OperationCanceledException or ObjectDisposedException or HttpRequestException)
+            var outcome = await PollOnceAsync(ct).ConfigureAwait(false);
+            if (outcome == PollOutcome.Stopped)
             {
                 return; // shutting down: nothing is published after this (IRON-08)
             }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException or KeyNotFoundException
-                                           or InvalidOperationException or FormatException)
-            {
-                Interlocked.Increment(ref _failed);
-                var took = (clock.Elapsed - started).TotalMilliseconds;
-                if (took > _longestFail)
-                {
-                    _longestFail = took;
-                }
 
-                consecutiveFailures++;
-                // the periods the failing request held are skipped (counted), never sent later
-                Interlocked.Add(ref _skipped, (long)(TimeSpan.FromMilliseconds(took) / _interval));
-                _sdb = null; // HWiNFO may have restarted with another sensor list: read the SDB again on reconnect
-                _tracker = new Tracker(_config); // and its timestamps start over
-                var reason = ex is InvalidDataException ? ex.Message : ex.GetType().Name + ": " + ex.Message;
-                _status = new SourceStatus("HWiNFO REST", ex is InvalidDataException ? SourceState.Unavailable : Latest is null ? SourceState.Offline : SourceState.Stale,
-                    Short(reason, 200));
-                // back off while it is down: 1, 2, 4, (max 5) intervals — one request at a time, nothing queued
-                var backoff = TimeSpan.FromMilliseconds(Math.Min(_interval.TotalMilliseconds * Math.Pow(2, Math.Min(consecutiveFailures - 1, 3)), 5000));
-                due = clock.Elapsed + backoff;
+            if (outcome == PollOutcome.Ok)
+            {
+                consecutiveFailures = 0;
+                due += _interval;
+                continue;
             }
+
+            var took = (clock.Elapsed - started).TotalMilliseconds;
+            if (took > _longestFail)
+            {
+                _longestFail = took;
+            }
+
+            consecutiveFailures++;
+            // the periods the failing request held are skipped (counted), never sent later
+            Interlocked.Add(ref _skipped, (long)(TimeSpan.FromMilliseconds(took) / _interval));
+            // back off while it is down: 1, 2, 4, (max 5) intervals — one request at a time, nothing queued
+            var backoff = TimeSpan.FromMilliseconds(Math.Min(_interval.TotalMilliseconds * Math.Pow(2, Math.Min(consecutiveFailures - 1, 3)), 5000));
+            due = clock.Elapsed + backoff;
         }
     }
 
-    private async Task<Dictionary<string, SdbMeta>> LoadSdbAsync(CancellationToken ct)
+    internal enum PollOutcome
+    {
+        Ok,
+        Failed,
+        Stopped,
+    }
+
+    private int _failuresInRow;
+
+    /// <summary>
+    /// One poll: the SDB when needed, one /api/sensors/read, then <see cref="Accept"/>. A failure is counted and reported but
+    /// leaves the measurement clock alone (a frozen time stays frozen across 503s, timeouts, cut connections and broken JSON);
+    /// it only ends the WireView pin run, since a measurement may have been missed.
+    /// </summary>
+    internal async Task<PollOutcome> PollOnceAsync(CancellationToken ct)
+    {
+        try
+        {
+            if (_sdb is null)
+            {
+                var (sdb, fingerprint) = await LoadSdbAsync(ct).ConfigureAwait(false);
+                if (_sdbFingerprint is not null && fingerprint != _sdbFingerprint)
+                {
+                    _clock.SensorListChanged(); // corroborates a restart; never resets the clock by itself
+                }
+
+                _sdbFingerprint = fingerprint;
+                _sdb = sdb;
+            }
+
+            Interlocked.Increment(ref _requests);
+            using var doc = await GetJsonAsync("/api/sensors/read", _requestLimit, ct).ConfigureAwait(false);
+            Interlocked.Increment(ref _ok);
+            if (ct.IsCancellationRequested)
+            {
+                return PollOutcome.Stopped; // not published after shutdown began
+            }
+
+            Accept(doc.RootElement, _sdb);
+            _failuresInRow = 0;
+            return PollOutcome.Ok;
+        }
+        catch (Exception ex) when (ct.IsCancellationRequested && ex is OperationCanceledException or ObjectDisposedException or HttpRequestException)
+        {
+            return PollOutcome.Stopped;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException or KeyNotFoundException
+                                       or InvalidOperationException or FormatException)
+        {
+            Interlocked.Increment(ref _failed);
+            _failuresInRow++;
+            _pins.Break(); // something between two measurements is unknown
+            // read the SDB again only when HWiNFO may really have gone away (no connection, or several failures in a row) or
+            // the read no longer matches it — not for every 503 or cut-off body (re-audit: 7 SDB loads for 6 errors)
+            if (ex is HttpRequestException { StatusCode: null, HttpRequestError: not HttpRequestError.Unknown } or KeyNotFoundException || _failuresInRow >= 3)
+            {
+                _sdb = null;
+            }
+
+            var reason = ex is InvalidDataException ? ex.Message : ex.GetType().Name + ": " + ex.Message;
+            var s = _snap;
+            var state = ex is InvalidDataException ? SourceState.Unavailable : s.Values is null ? SourceState.Offline : SourceState.Stale;
+            // the values stay in the snapshot with their own times: Read() keeps hiding them by those times, never by this failure alone
+            _snap = s with { Status = new SourceStatus("HWiNFO REST", state, Short(reason, 200)) };
+            return PollOutcome.Failed;
+        }
+    }
+
+    private async Task<(Dictionary<string, SdbMeta> Sdb, string Fingerprint)> LoadSdbAsync(CancellationToken ct)
     {
         using var doc = await GetJsonAsync("/api/sensors/sdb", TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
         Interlocked.Increment(ref _sdbLoads);
-        return IronModel.ParseSdb(doc.RootElement.Clone()); // throws InvalidDataException for an SDB version other than 1
+        var sdb = IronModel.ParseSdb(doc.RootElement.Clone()); // throws InvalidDataException for an SDB version other than 1
+        return (sdb, Fingerprint(sdb));
     }
+
+    /// <summary>The sensor list as one string (names and units): a different list after a reconnect is a sign of a new HWiNFO.</summary>
+    internal static string Fingerprint(Dictionary<string, SdbMeta> sdb) =>
+        string.Join("\n", sdb.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "\t" + kv.Value.Unit));
 
     private async Task<JsonDocument> GetJsonAsync(string path, TimeSpan limit, CancellationToken ct)
     {
@@ -303,52 +410,66 @@ public sealed class HwInfoRestSource : IDisposable
     }
 
     /// <summary>
-    /// One successful /api/sensors/read: RC3 mapping, then RC3 freshness on HWiNFO's own measurement time. Sets the values and
-    /// the state; a frozen or out-of-order measurement never becomes "live".
+    /// One successful /api/sensors/read: RC3 mapping, then HWiNFO's measurement clock. Publishes values, state and measurement
+    /// number as one snapshot; a frozen, older or out-of-order measurement never becomes "live".
     /// </summary>
     internal void Accept(JsonElement read, Dictionary<string, SdbMeta> sdb)
     {
         var synthetic = IsSynthetic(read);
         var model = IronModel.MapFrame(IronModel.ParseRead(read), sdb, synthetic ? "SYNTHETIC" : "LIVE", _config);
         var now = NowMs;
-        var f = _tracker.Update(model, now);
-        var freshness = f["freshness"]!.GetValue<string>();
-        if (freshness == "INVALID")
+        var h = model["hwinfo"]!;
+        var ts = h["timestampMs"] is JsonNode t ? t.GetValue<double>() : (double?)null;
+        var verdict = _clock.Observe(ts, h["ordered"]!.GetValue<bool>(), now);
+        var s = _snap;
+        if (verdict is ClockVerdict.Invalid or ClockVerdict.Behind)
         {
             Interlocked.Increment(ref _invalid);
-            var ts = model["hwinfo"]!["timestampMs"] is JsonNode t ? t.GetValue<double>() : (double?)null;
-            if (ts is not null && _lastMeasuredMs is not null && ts < _lastMeasuredMs && model["hwinfo"]!["ordered"]!.GetValue<bool>())
-            {
-                // the measurement time went back: HWiNFO restarted. Start over (this frame is dropped; the next one counts)
-                _tracker = new Tracker(_config);
-                _lastMeasuredMs = null;
-            }
-
-            _status = new SourceStatus("HWiNFO REST", _fresh is null ? SourceState.Connecting : SourceState.Stale,
-                "타임스탬프 순서 오류로 응답을 버렸습니다 (RS ≤ TS ≤ RE 위반 또는 역행).");
+            // dropped: the last confirmed values keep their own times (they go stale on schedule); only the reason is new
+            var detail = verdict == ClockVerdict.Invalid
+                ? "타임스탬프 순서 오류로 응답을 버렸습니다 (RS ≤ TS ≤ RE 위반)."
+                : $"측정 시각이 이전 값보다 앞선 응답을 버렸습니다 (HWiNFO 재시작 여부 확인 중: 연속 {MeasurementClock.RestartConfirmations}회 필요).";
+            _snap = s with { Status = new SourceStatus("HWiNFO REST", s.Values is null ? SourceState.Connecting : SourceState.Stale, detail) };
             return;
         }
 
-        var measured = model["hwinfo"]!["timestampMs"]!.GetValue<double>();
-        if (f["newMeasurement"]!.GetValue<bool>())
+        var extracted = Extract(model, _time.GetUtcNow());
+        if (verdict is ClockVerdict.New or ClockVerdict.Restarted)
         {
-            Interlocked.Increment(ref _sequence);
-            _lastAdvanceMs = now;
+            Interlocked.Increment(ref _measurements);
+            var w = extracted.WireView;
+            var complete = w.Connected && w.Completeness == "COMPLETE" && w.PinCurrentsA.Count == 6 ? w.PinCurrentsA : null;
+            _pins.Add(_clock.LastMs!.Value, _clock.Generation, complete, _maxFrozenMs);
         }
 
-        _lastMeasuredMs = measured;
-        var values = Extract(model, _time.GetUtcNow()) with { MeasuredMs = measured, Sequence = Interlocked.Read(ref _sequence), Synthetic = synthetic };
-        _fresh = new Fresh(values, now, _lastAdvanceMs);
-        if (freshness == "STALE")
+        var frozenMs = now - _clock.AdvancedAt;
+        if (frozenMs > _maxFrozenMs)
+        {
+            _pins.Break(); // a frozen stretch: the next new measurement cannot be shown to follow the last one
+        }
+
+        var values = extracted with
+        {
+            MeasuredMs = _clock.LastMs,
+            Sequence = _clock.Sequence,
+            Synthetic = synthetic,
+            WireView = extracted.WireView.Connected ? extracted.WireView with { PinRun = _pins.Current } : extracted.WireView,
+            Generation = _clock.Generation,
+        };
+        SourceStatus status;
+        if (frozenMs > _maxFrozenMs)
         {
             Interlocked.Increment(ref _frozen);
-            _status = new SourceStatus("HWiNFO REST", SourceState.Stale,
-                $"HWiNFO 측정 시각이 {Math.Floor((now - _lastAdvanceMs) / 1000):0}초째 그대로입니다 (HTTP는 응답) — 값을 표시하지 않음");
-            return;
+            status = new SourceStatus("HWiNFO REST", SourceState.Stale,
+                $"HWiNFO 측정 시각이 {Math.Floor(frozenMs / 1000):0}초째 그대로입니다 (HTTP는 응답) — 값을 표시하지 않음");
+        }
+        else
+        {
+            status = new SourceStatus("HWiNFO REST", synthetic ? SourceState.Synthetic : SourceState.Live,
+                (verdict == ClockVerdict.Restarted ? "HWiNFO 재시작 확인 (새 측정 세대) — " : "") + (synthetic ? "합성 시험 데이터 (실측 아님) — " + _base : _base.ToString()));
         }
 
-        _status = new SourceStatus("HWiNFO REST", synthetic ? SourceState.Synthetic : SourceState.Live,
-            synthetic ? "합성 시험 데이터 (실측 아님) — " + _base : _base.ToString());
+        _snap = new Snapshot(values, status, now, _clock.AdvancedAt); // one write: values, state and number belong together
     }
 
     /// <summary>RC3 synthetic fixtures say so in "_notice" or carry a "System: Synthetic Test" sensor; real HWiNFO has neither.</summary>
@@ -397,9 +518,14 @@ public sealed class HwInfoRestSource : IDisposable
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        lock (_lifecycle)
         {
-            return;
+            if (_disposed != 0)
+            {
+                return;
+            }
+
+            _disposed = 1; // from here Start does nothing
         }
 
         _stop.Cancel();

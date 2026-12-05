@@ -19,12 +19,19 @@ param(
     [string]$Out = (Join-Path $PSScriptRoot '..\results')
 )
 $ErrorActionPreference = 'Stop'
+# Start-Process joins -ArgumentList items with plain spaces, so a path with a space becomes two arguments (re-audit: kit
+# paths). Each item is quoted by the Windows command-line rules (CommandLineToArgvW / .NET) and passed as one string.
+function Join-ProcessArguments([string[]]$Items) {
+    ($Items | ForEach-Object {
+        if ($_ -eq '' -or $_ -match '[\s"]') { '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' } else { $_ }
+    }) -join ' '
+}
 $exe = Join-Path $PSScriptRoot '..\IRON\Iron.App.exe'
 if (-not (Test-Path $exe)) { throw "Iron.App.exe 없음: $exe" }
 $dir = Join-Path $Out ('probe_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 Write-Host "IRON 실제 읽기 탐침 $Seconds 초 → $dir"
-$p = Start-Process $exe -ArgumentList '--probe-real', $dir, '--probe-seconds', $Seconds, '--hwinfo-url', $HwInfoUrl -Wait -PassThru
+$p = Start-Process $exe -ArgumentList (Join-ProcessArguments '--probe-real', $dir, '--probe-seconds', $Seconds, '--hwinfo-url', $HwInfoUrl) -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "탐침 종료 코드 $($p.ExitCode) (crash.txt 확인: $dir)" }
 $raw = Get-Content (Join-Path $dir 'probe.json') -Raw -Encoding utf8
 $j = $raw | ConvertFrom-Json

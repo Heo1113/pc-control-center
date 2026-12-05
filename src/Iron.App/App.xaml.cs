@@ -1,4 +1,4 @@
-using System.Threading;
+﻿using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using Iron.App.Hosting;
@@ -64,6 +64,23 @@ public partial class App : Application
         var options = AppOptions.Parse(e.Args);
         if (options.Errors.Count > 0)
         {
+            // runs without a window (probe, screen render, smoke test: CI and the kit) get no dialog to wait on: the errors go
+            // to options-error.txt in their output folder, exit code 2 (re-audit IRON-05: CI checks the refusal this way)
+            if ((options.ProbeRealTo ?? options.SmokeTestTo ?? options.RenderScreensTo) is { } unattended)
+            {
+                try
+                {
+                    System.IO.Directory.CreateDirectory(unattended);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(unattended, "options-error.txt"), string.Join(Environment.NewLine, options.Errors) + Environment.NewLine);
+                }
+                catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+                {
+                }
+
+                Shutdown(2);
+                return;
+            }
+
             MessageBox.Show(string.Join(Environment.NewLine, options.Errors) + Environment.NewLine + Environment.NewLine + AppOptions.Usage,
                 "IRON — 옵션 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
             Shutdown(2);
@@ -121,7 +138,7 @@ public partial class App : Application
         }
 
         var vm = new ShellViewModel(mock, scheduler, real, identities) { Tab = options.Tab };
-        if (options.UsbReleased)
+        if (options.UsbReleased && !options.RealData) // Parse refuses it with real data; the view model refuses it too (IRON-05)
         {
             vm.WireView.SetPortImmediately(PortState.Released);
         }

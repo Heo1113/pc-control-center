@@ -1,0 +1,108 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Iron.Stage2;
+using Iron.Stage2.HwInfo;
+using IronPoc;
+
+namespace Iron.Stage2.Tests;
+
+/// <summary>Scripted HWiNFO: each /api/sensors/read call number (1-based) gets the response the script gives.</summary>
+internal sealed class ScriptedHwInfo(Func<int, HttpResponseMessage> read) : HttpMessageHandler
+{
+    private int _reads;
+    public int Reads => Volatile.Read(ref _reads);
+    public int SdbLoads;
+
+    public static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
+    /// <summary>The RC3 fixture with HWiNFO's measurement time <paramref name="ts"/>.</summary>
+    public static string ReadAt(double ts, bool ordered = true, double? p1 = null)
+    {
+        var n = JsonNode.Parse(FakeHwInfo.Read)!.AsObject();
+        n["Timestamp RS ms"] = ts - 110;
+        n["Timestamp ms"] = ts;
+        n["Timestamp RE ms"] = ordered ? ts + 25 : ts - 50;
+        return n.ToJsonString();
+    }
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        if (request.RequestUri!.AbsolutePath == "/api/sensors/sdb")
+        {
+            Interlocked.Increment(ref SdbLoads);
+            return Task.FromResult(Json(FakeHwInfo.Sdb));
+        }
+
+        return Task.FromResult(read(Interlocked.Increment(ref _reads)));
+    }
+}
+
+/// <summary>Reproductions of the e761afe re-audit findings (pass = the defect is present).</summary>
+public class ReauditRepro
+{
+    private static readonly Uri Url = new("http://127.0.0.1:8764/");
+
+    [Fact]
+    public async Task R01_FrozenSensorsWithIntermittent503AreTakenAsNewMeasurements()
+    {
+        // HWiNFO's measurement time never moves; every 4th read answers 503 (the re-audit's "frozen-intermittent")
+        using var hw = new ScriptedHwInfo(n => n % 4 == 0 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : ScriptedHwInfo.Json(ScriptedHwInfo.ReadAt(14_000)));
+        using var src = new HwInfoRestSource(Url, TimeSpan.FromMilliseconds(500), handler: hw);
+        src.Start();
+        await Task.Delay(TimeSpan.FromSeconds(9), TestContext.Current.CancellationToken);
+        var stats = src.Stats;
+        Assert.True(stats.Measurements >= 3, $"one frozen time counted as {stats.Measurements} measurements");
+        Assert.NotNull(src.Latest); // values still shown after 9 s of frozen sensors
+    }
+
+    [Fact]
+    public void R01_OneBackwardTimestampIsTakenAsARestart()
+    {
+        var sdb = IronModel.ParseSdb(JsonDocument.Parse(FakeHwInfo.Sdb).RootElement.Clone());
+        using var src = new HwInfoRestSource(Url, TimeSpan.FromSeconds(1));
+        src.Accept(JsonDocument.Parse(ScriptedHwInfo.ReadAt(500_000)).RootElement, sdb);
+        src.Accept(JsonDocument.Parse(ScriptedHwInfo.ReadAt(2_000)).RootElement, sdb); // one glitch back
+        src.Accept(JsonDocument.Parse(ScriptedHwInfo.ReadAt(4_000)).RootElement, sdb);
+        Assert.Equal(4_000, src.Latest!.MeasuredMs); // the old series is gone after a single step back
+    }
+}
+
+/// <summary>IRON-08 re-audit: Start checks "disposed" and only then registers its threads, without excluding Dispose.</summary>
+public class ReauditLifecycleRepro
+{
+    [Fact]
+    public void R08_StartRacingDisposeLeavesReaderThreadsBehind()
+    {
+        var field = typeof(Stage2Collector).GetField("_threads", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var leaked = 0;
+        for (var i = 0; i < 300 && leaked == 0; i++)
+        {
+            var c = new Stage2Collector(new Stage2Options { HwInfoUrl = null, HardwareInterval = TimeSpan.FromMilliseconds(50), ProcessInterval = TimeSpan.FromMilliseconds(50) });
+            using var go = new Barrier(2);
+            var t = new Thread(() => { go.SignalAndWait(TestContext.Current.CancellationToken); try { c.Start(); } catch (ObjectDisposedException) { } });
+            t.Start();
+            go.SignalAndWait(TestContext.Current.CancellationToken);
+            try
+            {
+                c.Dispose();
+            }
+            catch (Exception ex) when (ex is ThreadStateException or InvalidOperationException or ArgumentException)
+            {
+                leaked++; // Dispose itself failed: it joined a thread Start had registered but not started yet
+                Console.WriteLine("R08 Dispose threw " + ex.GetType().Name + ": " + ex.Message);
+            }
+
+            t.Join();
+            Thread.Sleep(5);
+            var threads = ((List<Thread>)field.GetValue(c)!).ToArray();
+            if (threads.Any(th => th.IsAlive))
+            {
+                leaked++; // a reader started after Dispose finished: nobody will ever join it
+            }
+        }
+
+        Assert.True(leaked > 0, "race not hit in 300 tries");
+    }
+}

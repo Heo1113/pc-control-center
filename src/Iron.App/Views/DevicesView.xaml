@@ -92,7 +92,7 @@
                 <TextBlock FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontSmall}" Foreground="{StaticResource IronInkOrangeOnBezel}">
                   <TextBlock.Style>
                     <Style TargetType="TextBlock">
-                      <Setter Property="Text" Value="읽기 전용" />
+                      <Setter Property="Text" Value="{Binding WireView.BadgeText}" />
                       <Style.Triggers>
                         <DataTrigger Binding="{Binding WireView.IsReleasedOrBusy}" Value="True">
                           <Setter Property="Text" Value="USB 해제됨" />
@@ -124,7 +124,7 @@
               <TextBlock Text="대상 GPU" />
               <TextBlock Grid.Column="1" Text="{Binding AttachedCardName}" Foreground="{StaticResource IronInkBezelStrong}" FontWeight="Bold" />
               <TextBlock Grid.Row="1" Text="펌웨어" />
-              <TextBlock Grid.Row="1" Grid.Column="1" Text="v05 · 읽기 전용 조회" Foreground="{StaticResource IronInkBezelStrong}" FontWeight="Bold" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding WireView.FirmwareText}" TextWrapping="Wrap" Foreground="{StaticResource IronInkBezelStrong}" FontWeight="Bold" />
               <TextBlock Grid.Row="2" Text="하드웨어 보호" />
               <TextBlock Grid.Row="2" Grid.Column="1" Text="장치 펌웨어에서 독립 동작 (IRON은 차단을 대신하지 않음)" Foreground="{StaticResource IronInkOkOnBezel}" FontWeight="Bold" TextWrapping="Wrap" />
               <TextBlock Grid.Row="3" Text="포트 소유" />
@@ -153,6 +153,9 @@
             <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,6,0,12" />
             <Expander Style="{StaticResource Iron.Expander}" Header="USB CDC · Y케이블 상세">
               <StackPanel>
+                <TextBlock Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" LineHeight="20" Margin="0,0,0,4" Foreground="{StaticResource IronInkAmberOnBezel}"
+                           Visibility="{Binding IsMockSource, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}"
+                           Text="실측 모드: 직접 USB 통신은 구현되지 않았습니다. 아래는 설계 사양이며 IRON은 이 포트를 열거나 명령을 보내지 않습니다." />
                 <TextBlock Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" LineHeight="20"
                            Text="STM32 USB CDC 가상 COM 포트 · VID 0x0483 / PID 0x5740 · 장치 ID EF05 (Noctua Edition EF06)" />
                 <TextBlock Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" LineHeight="20" Margin="0,4,0,0"
@@ -167,7 +170,7 @@
           </StackPanel>
         </Border>
       </c:GapGrid>
-      <TextBlock Text="Stage 1: 실제 USB 장치(Antec FLUX PRO, WireView Pro II)에 접근하지 않습니다. 기존 iUnity·WireView 공식 앱은 삭제하거나 자동 시작을 끄지 마세요."
+      <TextBlock Text="{Binding DevicesFootnote}"
                  Style="{StaticResource Iron.Text.ChassisBody}" FontSize="{DynamicResource Iron.FontSmall}" Foreground="{StaticResource IronInkChassisMuted}" Margin="2,14,0,0" />
     </StackPanel>
   </ScrollViewer>

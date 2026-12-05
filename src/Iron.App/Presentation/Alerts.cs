@@ -59,11 +59,44 @@ public sealed class AlertMonitor
     }
 
     /// <summary>
-    /// One WireView reading. <paramref name="pins"/> null = no telemetry (released, resuming, not connected): the pin
-    /// warning and its count are cleared at once. <paramref name="counts"/> false = a re-evaluation of the same moment (a
-    /// switch was flipped), which may clear the warning but never advances the 3-reading confirmation.
+    /// Stage 2 pin warning from the provider's run of consecutive HWiNFO measurements (oldest first). The count is the number
+    /// of trailing measurements in the run that are over the threshold; three latch the warning. The warning stays latched
+    /// while telemetry is present and the newest measurement is still over; it clears on a normal measurement or no telemetry.
+    /// Re-evaluating the same run (a threshold change, a faster UI tick) gives the same answer: nothing is counted per tick.
     /// </summary>
-    public void AddPinReading(IReadOnlyList<double>? pins, double thresholdA, bool counts = true)
+    public void EvaluatePinRun(IReadOnlyList<IReadOnlyList<double>>? run, double thresholdA)
+    {
+        if (run is null || run.Count == 0 || run[^1].Count == 0)
+        {
+            ResetPins();
+            return;
+        }
+
+        var trailing = 0;
+        for (var i = run.Count - 1; i >= 0 && run[i].Count > 0 && run[i].Any(a => a >= thresholdA); i--)
+        {
+            trailing++;
+        }
+
+        if (trailing == 0)
+        {
+            ResetPins();
+            return;
+        }
+
+        _pinOverReadings = Math.Min(PinLatchReadings, trailing);
+        if (_pinOverReadings >= PinLatchReadings)
+        {
+            PinAlert = true;
+        }
+    }
+
+    /// <summary>
+    /// One reading without a provider run (simulation, hand-made frames): <paramref name="step"/> says whether it follows the
+    /// last counted one. Same = the same measurement again (never advances), Next = the next one (advances), Restart = the
+    /// continuity is unknown (the count starts again at this reading).
+    /// </summary>
+    public void AddPinReading(IReadOnlyList<double>? pins, double thresholdA, PinStep step)
     {
         if (pins is null || pins.Count == 0)
         {
@@ -71,21 +104,22 @@ public sealed class AlertMonitor
             return;
         }
 
-        var over = pins.Any(a => a >= thresholdA);
-        if (!over)
+        if (!pins.Any(a => a >= thresholdA))
         {
             _pinOverReadings = 0;
             PinAlert = false;
             return;
         }
 
-        if (counts)
+        _pinOverReadings = step switch
         {
-            _pinOverReadings = Math.Min(PinLatchReadings, _pinOverReadings + 1);
-            if (_pinOverReadings >= PinLatchReadings)
-            {
-                PinAlert = true;
-            }
+            PinStep.Next => Math.Min(PinLatchReadings, _pinOverReadings + 1),
+            PinStep.Restart => 1,
+            _ => _pinOverReadings,
+        };
+        if (_pinOverReadings >= PinLatchReadings)
+        {
+            PinAlert = true;
         }
     }
 
@@ -94,6 +128,14 @@ public sealed class AlertMonitor
         _pinOverReadings = 0;
         PinAlert = false;
     }
+}
+
+/// <summary>How a reading relates to the last counted one (pin warning without a provider run).</summary>
+public enum PinStep
+{
+    Same,
+    Next,
+    Restart,
 }
 
 public enum StatusKind

@@ -36,7 +36,7 @@
             </StackPanel>
             <StackPanel>
               <TextBlock Text="{Binding WireViewTitle}" FontSize="{DynamicResource Iron.FontPanelTitle}" FontWeight="Bold" Foreground="{StaticResource IronInkChassis}" />
-              <TextBlock Text="12V-2x6 커넥터 실측 · 읽기 전용 조회 · 펌웨어 v05 · USB 상세 정보는 '외부 장치'에" FontSize="{DynamicResource Iron.FontSmall}"
+              <TextBlock Text="{Binding WireView.SubtitleText}" FontSize="{DynamicResource Iron.FontSmall}"
                          Foreground="{StaticResource IronInkChassisMuted}" Margin="0,2,0,0" />
             </StackPanel>
           </DockPanel>

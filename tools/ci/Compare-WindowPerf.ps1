@@ -11,12 +11,19 @@ param(
     [string]$Out = 'dist/perf'
 )
 $ErrorActionPreference = 'Stop'
+# Start-Process joins -ArgumentList items with plain spaces, so a path with a space becomes two arguments (re-audit: kit
+# paths). Each item is quoted by the Windows command-line rules (CommandLineToArgvW / .NET) and passed as one string.
+function Join-ProcessArguments([string[]]$Items) {
+    ($Items | ForEach-Object {
+        if ($_ -eq '' -or $_ -match '[\s"]') { '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' } else { $_ }
+    }) -join ' '
+}
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $results = @()
 for ($r = 1; $r -le $Rounds; $r++) {
     for ($i = 0; $i -lt $Labels.Count; $i++) {
         $csv = Join-Path (Resolve-Path $Out) ("perf-{0}-r{1}.csv" -f ($Labels[$i] -replace '[^\w.-]', '_'), $r)
-        $p = Start-Process $Exes[$i] -ArgumentList '--source', 'real', '--soak-log', $csv -PassThru
+        $p = Start-Process $Exes[$i] -ArgumentList (Join-ProcessArguments '--source', 'real', '--soak-log', $csv) -PassThru
         if ($p.WaitForExit([int]($Minutes * 60 * 1000 + 20000))) { throw "$($Labels[$i]) exited during the run (exit $($p.ExitCode))" }
         Stop-Process -Id $p.Id
         Start-Sleep 2

@@ -196,7 +196,7 @@ class Collector(unittest.TestCase):
         except OSError:
             return None
 
-    def _mock(self, log, as_hwinfo=True):
+    def _mock(self, log, as_hwinfo=True, extra=()):
         port = free_port()
         exe = PY
         if os.name == "nt" and as_hwinfo:
@@ -204,7 +204,7 @@ class Collector(unittest.TestCase):
             if fake is None:
                 self.skipTest("HWiNFO64.exe 이름의 python 사본을 만들 수 없음(읽기 전용 위치)")
             exe = [fake, "-I"]
-        p = subprocess.Popen(exe + [os.path.join(ROOT, "tests", "mock_hwinfo_server.py"), "--port", str(port), "--fixtures", os.path.join(ROOT, "tests", "fixtures"), "--log", log])
+        p = subprocess.Popen(exe + [os.path.join(ROOT, "tests", "mock_hwinfo_server.py"), "--port", str(port), "--fixtures", os.path.join(ROOT, "tests", "fixtures"), "--log", log, *extra])
         for _ in range(50):
             try:
                 socket.create_connection(("127.0.0.1", port), 0.2).close()
@@ -215,9 +215,11 @@ class Collector(unittest.TestCase):
         return port
 
     def test_collect_against_mock_server(self):
+        # the general synthetic path has no WireView sensor (--no-wireview): it runs whatever the PC runs, also with the
+        # WireView app open (re-audit IRON-11: exit 5 on a Korean PC with WireView2). The conflict guard is tested below.
         tmp = tempfile.mkdtemp(prefix="iron_rc3_e2e_")
         log = os.path.join(tmp, "requests.log")
-        port = self._mock(log)
+        port = self._mock(log, extra=("--no-wireview",))
         out = os.path.join(tmp, "results")
         r = self.ps("-Mode", "Collect", "-BaseUrl", f"http://127.0.0.1:{port}", "-Samples", "8", "-IntervalMs", "500", "-OutRoot", out)
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
@@ -232,6 +234,7 @@ class Collector(unittest.TestCase):
         self.assertTrue(all(x["ok"] for x in lines))
         # 응답에 charset이 없어도 '°C'가 깨지지 않아야 한다(SDB 단위 매핑의 전제)
         self.assertIn('"Unit": "°C"', read_text(os.path.join(d, "sdb.json")))
+        self.assertFalse(man["evidence"]["wireViewInSdb"], "일반 합성 시험의 SDB에 WireView가 없어야 함")
         with open(log, encoding="utf-8") as f:
             reqs = [x.split() for x in f if x.strip()]
         self.assertTrue(all(m == "GET" for m, _ in reqs), reqs)
@@ -254,12 +257,29 @@ class Collector(unittest.TestCase):
         self.assertIn("HWiNFO가 아닌 프로세스", r.stdout + r.stderr)
         self.assertEqual(glob.glob(os.path.join(out, "*", "samples_all.jsonl")), [])
 
-    @unittest.skipIf(os.name == "nt", "가짜 프로세스 이름 시험은 Linux/macOS에서만")
+    @staticmethod
+    def _fake_wireview_client(tmp):
+        """A running process named like the WireView app (gates.json wireViewClientProcessNames): sleep on Linux/macOS, a
+        copy of python named WireView2.exe next to python.exe (its DLLs) on Windows. None when that copy cannot be made."""
+        if os.name != "nt":
+            fake = os.path.join(tmp, "WireView")
+            shutil.copy(shutil.which("sleep"), fake)
+            return subprocess.Popen([fake, "60"])
+        base = os.path.join(sys.base_prefix, "python.exe")
+        fake = os.path.join(os.path.dirname(base), "WireView2.exe")
+        try:
+            if not os.path.exists(fake):
+                shutil.copy2(base, fake)
+        except OSError:
+            return None
+        return subprocess.Popen([fake, "-I", "-c", "import time; time.sleep(60)"])
+
     def test_wireview_client_running_blocks_collection(self):
+        # kept on every OS (re-audit IRON-11): HWiNFO reading the WireView + a WireView client running = no collection (exit 5)
         tmp = tempfile.mkdtemp(prefix="iron_rc3_wv_")
-        fake = os.path.join(tmp, "WireView")
-        shutil.copy(shutil.which("sleep"), fake)
-        proc = subprocess.Popen([fake, "60"])
+        proc = self._fake_wireview_client(tmp)
+        if proc is None:
+            self.skipTest("WireView2.exe 이름의 python 사본을 만들 수 없음(읽기 전용 위치)")
         self.addCleanup(lambda: (proc.kill(), proc.wait(5)))
         port = self._mock(os.path.join(tmp, "requests.log"))
         out = os.path.join(tmp, "results")

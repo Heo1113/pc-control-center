@@ -59,8 +59,8 @@ public sealed record AppOptions
         Iron.App.exe [옵션]
           --tab overview|processes|power|devices|settings   시작 화면
           --layout full|half                                 작업 영역 전체 / 절반
-          --mock-state normal|alert|disconnected|loading      시작 모의 상태
-          --usb-released                                     WireView USB 해제 상태로 시작 (모의)
+          --mock-state normal|alert|disconnected|loading      시작 모의 상태 (모의 전용, 실측과 함께 쓰면 오류)
+          --usb-released                                     WireView USB 해제 상태로 시작 (모의 전용, 실측과 함께 쓰면 오류)
           --tray                                             트레이에서 시작
           --no-jitter                                        모의 값 흔들림 없음 (설계 값 그대로)
           --render-screens DIR [--render-size 2194x1186,1097x1186] [--render-scale 1.75]
@@ -75,6 +75,7 @@ public sealed record AppOptions
     {
         var options = new AppOptions();
         var errors = new List<string>();
+        var mockStateGiven = false;
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
@@ -103,6 +104,7 @@ public sealed record AppOptions
                     };
                     break;
                 case "--mock-state":
+                    mockStateGiven = true;
                     options = Next()?.ToLowerInvariant() switch
                     {
                         "normal" => options with { Preset = MockPreset.Normal },
@@ -166,8 +168,25 @@ public sealed record AppOptions
             }
         }
 
+        if (options.RealData)
+        {
+            // IRON-05 re-audit: device states that only the mock can simulate are refused, never shown as facts of real data
+            if (options.UsbReleased)
+            {
+                errors.Add(MockOnlyInRealMode("--usb-released", "실측 모드에서 IRON은 WireView USB 포트를 열지 않으므로 해제 상태가 없습니다."));
+            }
+
+            if (mockStateGiven)
+            {
+                errors.Add(MockOnlyInRealMode("--mock-state", "실측 모드의 장치 상태는 실제 읽기 결과로만 정해집니다."));
+            }
+        }
+
         return options with { Errors = errors };
     }
+
+    public static string MockOnlyInRealMode(string option, string why) =>
+        $"{option}는 모의 전용 옵션이라 --source real / --probe-real과 함께 쓸 수 없습니다. {why}";
 
     public static bool TryTab(string text, out IronTab tab)
     {

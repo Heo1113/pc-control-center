@@ -1,0 +1,22 @@
+# IRON 독립 재감사(e761afe) 잔여 결함 수정
+
+기준: `fix/iron-stage2-audit` d5ff366(코드는 e761afe). 작업 브랜치: `fix/iron-stage2-reaudit`. main 병합 없음, 정본 문서 변경 없음.
+제외(이번 범위 아님): FLUX PRO 송신, iUnity 충돌 보호, WireView 직접 USB, 설정 저장, 3개 이상 GPU 카드, 신규 센서 화면.
+재현 시험: `docs/audit/repro-e761afe/` (수정 전 5/5 재현, 수정 후 0/5). CI 필수 조합: 워크플로의 `reaudit` 작업.
+
+| 결함 | 원인 (d5ff366) | 수정 | 시험 · CI 필수 조건 |
+|---|---|---|---|
+| IRON-01 신선도 | 요청 실패 때마다 `Tracker`를 새로 만들어 정지 시각이 "새 측정"이 됨(정지 + 503 4회마다 → 측정 7회, `Synthetic`, SDB 7회). 역행 1회로 재시작 확정. 값·상태를 따로 게시 | `MeasurementClock`: 소스 수명 동안 하나. 오류·타임아웃·재연결·SDB 재조회는 시계를 건드리지 않음. 재시작은 과거 시계의 서로 다른 증가 시각 3회, 또는 재연결 뒤 센서 목록이 바뀐 상태의 역행일 때만 확정(세대 +1). SDB는 연결 단절·KeyNotFound·연속 3회 실패에서만 재조회. 값·상태·측정 번호를 불변 스냅샷 하나로 게시. **값 표시 ⇔ Live/Synthetic** 보장(실패 1회 직후 "Stale인데 값 표시"도 이번에 발견해 수정) | `MeasurementClockCombinationTests`(정지 × 503/잘린 JSON/연결 단절/전부, 역행 1회, 재시작 확정, 재시작 후 정지, 순서 역행, 동시 읽기) — 매 폴링 불변식 검사. CI: `Test-HwInfoCombinations.ps1` 7개 시나리오 30개 검사(실제 `--probe-real`) |
+| IRON-02 핀 경고 | UI가 SampleId가 바뀌기만 하면 연속으로 셈(1·3·5 → 경고) | 공급자가 측정마다 `PinRun` 유지: 같은 세대, 6핀 완전, 측정 시각 간격 ≤ 관측 주기 × 1.5일 때만 연속. 주기를 모르면(간격 2개 미만) 연속 불인정. 실패·정지·세대 변경·불완전 6핀이면 끊음. UI는 이 연속 측정만 평가(화면 주기와 무관). 공급자 값이 없으면 번호가 정확히 +1일 때만 셈 | `PinRunTests`, `Reaudit02_*`(1·1·1, 1·3·5, 1·2·4·5·6, 역행, 화면 주기 3배, 기준 변경). CI: `pin-gap`(최대 연속 1), `clean`(3 도달) |
+| IRON-05 실측 장치 표시 | 실측에서 `--usb-released`를 그대로 적용. 트레이 메뉴가 `ToggleUsb()`를 직접 호출해 실측에서도 해제됨(이번에 발견). 펌웨어 "v05", 포트 "IRON 조회 중"을 고정 표시 | `--usb-released`·`--mock-state`를 실측(`--source real`/`--probe-real`)과 함께 주면 거부(창 없는 실행은 `options-error.txt`, 종료 2). 실측에서는 뷰모델이 포트 변경을 거부, 트레이 항목 비활성. 펌웨어 "확인 안 됨 — 직접 USB 통신 미구현", 포트 "IRON은 COM 포트를 열지 않음 — HWiNFO가 읽음 (소유 프로그램 확인 안 됨)". 모의 화면 문구는 그대로 | `Reaudit05_*` 4건. CI: 세 가지 조합이 종료 2로 거부되는지 |
+| IRON-08 수명 | Start의 disposed 확인과 스레드 등록이 Dispose와 직렬화되지 않음(시작 안 된 스레드 Join, 해제된 토큰 접근으로 프로세스 종료) | `Stage2Collector`·`HwInfoRestSource`에 수명 잠금. 스레드는 시작 뒤 목록에 추가, Dispose는 잠금 안에서 목록 복사 후 밖에서 취소·대기 | `LifecycleRaceTests`(300회 경합). CI: 20회 반복 |
+| IRON-11 RC3 시험 | 일반 합성 시험의 SDB에 WireView가 있어, WireView2 실행 중인 PC에서 수집기가 종료 5 | 모의 서버 `--no-wireview`로 일반 시험 분리. 충돌 보호 시험은 Windows(python 사본 `WireView2.exe`)까지 확대 | CI: WireView2 실행 중 RC3 전체 통과 + 보호 시험 실행 확인 + WireView2 프로세스 생존 확인 |
+| IRON-12 재현성 | 게시가 체크아웃의 bin/obj(일반 빌드·시험 이력)를 재사용할 수 있음. Linux에서는 이력 차이가 재현되지 않아 Windows 원인은 확정하지 못함 | `iron-publish.ps1`이 `artifacts/iron-publish`(먼저 비움)에서 `--artifacts-path`로 매번 처음부터 빌드 → 이력과 무관. 보장 범위: 같은 커밋 + 같은 .NET SDK(BUILD-INFO.txt) | CI: A(빌드·시험 후 이 체크아웃) · B(새 체크아웃) · C(공백·한글 경로 + Release/Debug 빌드·시험·일반 게시 이력) EXE·ZIP 해시 일치 |
+| 공백 경로 | `Start-Process -ArgumentList`가 공백 경로를 두 인수로 나눔 | `Join-ProcessArguments`(Windows 명령줄 규칙으로 인용). `Collect-Results.ps1`은 `-LiteralPath` | 인용 함수 9개 사례 역파싱 확인. CI: 공백·한글 경로에서 Windows PowerShell 5.1로 탐침·연속 실행·분석·묶음 |
+
+## 남은 한계 (사실 그대로)
+
+- IRON-12의 증분 이력 차이는 Linux에서 재현되지 않았습니다. 수정은 게시가 이력을 쓰지 않게 만든 구조적 조치이며, Windows에서의 보장은 CI 3경로 비교 결과로만 확인합니다.
+- 재시작 확정에는 새 시계의 측정 3회(약 6초)가 필요합니다. 그동안 HWiNFO 값은 숨겨지고 상태는 Stale입니다(보수적 선택).
+- 핀 경고는 HWiNFO 갱신 주기를 관측해야(측정 간격 2개) 연속을 인정하므로, 시작 직후 약 4~6초는 3회 연속 경고가 나지 않습니다.
+- 사용자 PC 실기(실제 HWiNFO·WireView) 재확인은 최신 검증 키트로 진행해야 합니다.

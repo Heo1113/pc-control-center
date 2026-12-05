@@ -29,7 +29,8 @@ IRON은 기본으로 **모의 데이터**로 켜집니다(화면 확인용, 센�
 
 ## 지금 하지 않는 것
 
-- **WireView Pro II USB**: IRON은 WireView의 COM 포트를 열지 않습니다(HWiNFO를 통해 읽음). 그래서 실측 모드에서는 "Release USB" 버튼과 F9가 꺼져 있습니다.
+- **WireView Pro II 직접 USB 통신**: 구현되지 않았습니다. IRON은 WireView의 COM 포트를 열지 않고 HWiNFO를 통해서만 읽습니다. 그래서 실측 모드에서는 "Release USB" 버튼·F9·트레이 메뉴가 꺼져 있고, 장치 화면의 펌웨어는 "확인 안 됨", 포트 소유는 "IRON은 COM 포트를 열지 않음 — HWiNFO가 읽음 (소유 프로그램 확인 안 됨)"으로 표시합니다(펌웨어 버전·포트 소유자를 확인한 사실처럼 쓰지 않음).
+- **모의 전용 옵션**: `--usb-released`, `--mock-state`는 모의 화면에서만 씁니다. `--source real`·`--probe-real`과 함께 주면 오류로 거부합니다(창 없는 실행은 결과 폴더의 `options-error.txt`와 종료 코드 2).
 - **Antec FLUX PRO 표시 송신**: 지원하지 않습니다(별도 개발 단계). 화면에는 USB 장치가 Windows에 보이는지만 표시합니다.
 - **iUnity 감지·충돌 보호**: 별도 개발 단계입니다.
 - **설정 저장**: 아직 저장하지 않습니다. IRON을 끄면 기본값으로 돌아갑니다.

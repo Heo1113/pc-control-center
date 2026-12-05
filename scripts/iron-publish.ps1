@@ -6,6 +6,9 @@
   Reproducible output (IRON-12): the same commit built by the same SDK gives the same Iron.App.exe and the same zip,
   whatever folder the source is in and whenever it is built:
   - compiler paths are mapped to /_/ (PathMap, ContinuousIntegrationBuild), so no local path or path-derived ID is embedded;
+  - the build never reuses the checkout's own bin/obj (re-audit IRON-12): every project is built from scratch in
+    artifacts/iron-publish (--artifacts-path, emptied first), so a normal build, test or publish run earlier in the same
+    checkout cannot change the package — it is the same as a build from a fresh clone;
   - the zip is written entry by entry in a fixed order with a fixed time stamp (the commit time), not the files' times;
   - BUILD-INFO.txt records the commit, the SDK and the runtime the package was built with (a different SDK may give
     different bytes: compare packages built by the same SDK).
@@ -25,7 +28,10 @@ $out = Join-Path $OutputDir $name
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 
 $rootFull = (Resolve-Path $root).Path.TrimEnd('\', '/')
-dotnet publish (Join-Path $root 'src/Iron.App/Iron.App.csproj') -c $Configuration -r win-x64 --self-contained true `
+# this script's own build folder (inside the checkout, so PathMap covers it): emptied so nothing of an earlier build is reused
+$build = Join-Path $rootFull 'artifacts/iron-publish'
+if (Test-Path $build) { Remove-Item -Recurse -Force $build }
+dotnet publish (Join-Path $root 'src/Iron.App/Iron.App.csproj') -c $Configuration -r win-x64 --self-contained true --artifacts-path $build `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
     -p:ContinuousIntegrationBuild=true -p:Deterministic=true "-p:PathMap=$rootFull=/_/" -o $out
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
@@ -47,7 +53,8 @@ $sdk = (dotnet --version)
     "commit time: $commitTime"
     ".NET SDK: $sdk"
     "Iron.App.exe SHA-256: $((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())"
-    "reproduce: the same commit and the same .NET SDK give the same Iron.App.exe and zip (any source folder)."
+    "reproduce: the same commit and the same .NET SDK give the same Iron.App.exe and zip (any source folder, with or without"
+    "  earlier builds in it: this script builds from scratch in artifacts/iron-publish). A different SDK may give other bytes."
 ) | Set-Content (Join-Path $out 'BUILD-INFO.txt') -Encoding utf8NoBOM
 
 # deterministic zip: sorted entries, fixed time (the commit time, or 2026-01-01 without git), fixed compression

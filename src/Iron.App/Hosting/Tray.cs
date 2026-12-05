@@ -74,7 +74,9 @@ internal sealed class TrayIcon : IDisposable
         _icon.Icon = IconFor(_vm.Status);
         var tip = _vm.TrayToolTip;
         _icon.Text = tip.Length <= 127 ? tip : tip[..127];
-        _usbItem.Text = _vm.WireView.Port == PortState.Active ? "WireView USB 해제 (모의)" : "WireView 재개 (모의)";
+        _usbItem.Enabled = _vm.CanToggleUsb;
+        _usbItem.Text = !_vm.CanToggleUsb ? "WireView: HWiNFO 경유 (IRON은 USB 포트를 열지 않음)"
+            : _vm.WireView.Port == PortState.Active ? "WireView USB 해제 (모의)" : "WireView 재개 (모의)";
     }
 
     /// <summary>The app icon drawn at the tray's size, with the LED dot in the status color.</summary>

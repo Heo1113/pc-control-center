@@ -4,5 +4,7 @@
 #>
 param([string]$Results = (Join-Path $PSScriptRoot '..\results'))
 $zip = Join-Path (Split-Path $Results) ('IRON_Stage2_results_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.zip')
-Compress-Archive -Path (Join-Path $Results '*') -DestinationPath $zip
+$ErrorActionPreference = 'Stop'
+# -LiteralPath: a results folder with spaces or [ ] in its path is taken as it is, not as a wildcard pattern
+Compress-Archive -LiteralPath @(Get-ChildItem -LiteralPath $Results | ForEach-Object FullName) -DestinationPath $zip
 Write-Host "묶음: $zip"
