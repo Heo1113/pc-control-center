@@ -28,6 +28,7 @@ param(
     [string]$Repo = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
     [string[]]$Fixtures = @('real_ko', 'real_ko_enhanced_first', 'runner_disks'),
     [int]$Seconds = 10,
+    [switch]$ExpectNotNvmeDisk, # a disk that is certainly not NVMe is attached (tools/ci/Mount-TestDisk.ps1): runner_disks must have it
     [switch]$ReportOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -95,6 +96,13 @@ foreach ($fx in $Fixtures) {
         "    disk list read by IRON ($($j.stats.HwInfo.DiskListReads) read(s)): $(if ($j.diskListError) { 'ERROR ' + $j.diskListError } else { (@($j.diskList) | ForEach-Object { "#$($_.Number) $($_.FriendlyName) bus $($_.BusType) [$(@($_.Letters) -join ',')]" }) -join ' · ' })"
     } else { '    drives: (this build reads no Windows disk list: every S.M.A.R.T. group counts as NVMe)' }
     $checks = [ordered]@{}
+    # the expected values are only as good as the independent disk list: an unreadable one must fail, not skip (run 19)
+    $checks["this PC's disk list from CIM ($(@($cim.disks).Count) disk(s)$(if ($cim.error) { ', ERROR ' + $cim.error }))"] = (-not $cim.error) -and @($cim.disks).Count -ge 1
+    if ($fx -eq 'runner_disks') {
+        $named = @($cim.disks | Where-Object { $_.friendlyName -or $_.model }).Count
+        $checks["runner_disks: a drive group for each of the $named disk(s)"] = $named -ge 1 -and @($exp.drives).Count -eq $named
+        if ($ExpectNotNvmeDisk) { $checks['runner_disks: at least one disk that is certainly not NVMe (NOT_NVME)'] = @($exp.drives | Where-Object class -eq 'NOT_NVME').Count -ge 1 }
+    }
     $checks['REST connected (live or synthetic)'] = $src.State -in 'Live', 'Synthetic'
     foreach ($k in $want.Keys) { $checks["final $k = $(Show $want[$k])"] = Same $final[$k] $want[$k] }
     if ($perSecond) {
@@ -119,7 +127,7 @@ foreach ($fx in $Fixtures) {
             elseif (((@($m.Letters) | Sort-Object) -join ',') -ne ((@($c.letters) | Sort-Object) -join ',')) { "#$($c.number) letters $(@($m.Letters) -join ',') vs CIM $(@($c.letters) -join ',')" }
         })
         $checks["IRON's disk list = CIM (number, bus type, letters of $(@($cim.disks).Count) disk(s))$(if ($diff) { ': ' + ($diff -join '; ') })"] = (-not $j.diskListError) -and @($j.diskList).Count -eq @($cim.disks).Count -and $diff.Count -eq 0
-    } elseif (-not $hasDrives) { $checks["IRON's disk list = CIM"] = $false }
+    } else { $checks["IRON's disk list = CIM"] = $false }
     foreach ($c in $checks.GetEnumerator()) {
         "    [$(if ($c.Value) { 'PASS' } else { 'FAIL' })] $($c.Key)"
         $rows += [pscustomobject]@{ Fixture = $fx; Check = $c.Key; Result = $(if ($c.Value) { 'PASS' } else { 'FAIL' }) }

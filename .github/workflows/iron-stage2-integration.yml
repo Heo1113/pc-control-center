@@ -417,7 +417,7 @@ jobs:
             "## 3847c29 (before the sensor type and drive bus fixes, report only)"
             ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist-mapping/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-before-3847c29 -Fixtures $fx -ReportOnly
             "## this branch (required)"
-            ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-after -Fixtures $fx
+            ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-after -Fixtures $fx -ExpectNotNvmeDisk
           } finally {
             ./tools/ci/Mount-TestDisk.ps1 -Detach
           }

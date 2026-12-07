@@ -74,7 +74,8 @@ if ($null -ne $j.PSObject.Properties['diskList'] -and ($j.diskList -or $j.diskLi
             elseif (((@($m.Letters) | Sort-Object) -join ',') -ne ((@($c.letters) | Sort-Object) -join ',')) { "#$($c.number) letters $(@($m.Letters) -join ',') vs CIM $(@($c.letters) -join ',')" }
         })
         Check "disk list = Windows Storage CIM (bus type, drive letters of $(@($cim.disks).Count) disk(s))" (@($j.diskList).Count -eq @($cim.disks).Count -and $diff.Count -eq 0) ($diff -join '; ')
-    } else { "  (disk list not compared with CIM: $(if ($null -eq $cim) { 'Get-WindowsDiskList.ps1 not next to this script' } elseif ($cim.error) { 'CIM: ' + $cim.error } else { 'IRON could not read it' }))" }
+    } elseif ($env:GITHUB_ACTIONS -eq 'true') { Check 'disk list compared with Windows Storage CIM (CI: must be possible)' $false $(if ($null -eq $cim) { 'Get-WindowsDiskList.ps1 not next to this script' } elseif ($cim.error) { 'CIM: ' + $cim.error } else { 'IRON could not read it' }) }
+    else { "  (disk list not compared with CIM: $(if ($null -eq $cim) { 'Get-WindowsDiskList.ps1 not next to this script' } elseif ($cim.error) { 'CIM: ' + $cim.error } else { 'IRON could not read it' }))" }
 } elseif ($ExpectHwInfo) { Check 'Windows disk list recorded in probe.json (diskList)' $false 'this build reads no disk list' }
 $ids = @($j.identities)
 Check 'processes identified' ($ids.Count -ge 30) $ids.Count
