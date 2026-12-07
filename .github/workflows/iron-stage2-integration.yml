@@ -408,12 +408,19 @@ jobs:
         run: |
           # expected values: JS reference model (eval_frame.js) + this runner's disk list from CIM; IRON reads its own (SetupAPI + IOCTL)
           $fx = 'real_ko', 'real_ko_enhanced_first', 'runner_disks', 'type_etype_string', 'type_no_type_key', 'type_unexpected_key'
-          "## a103abb (before the Korean mapping, report only)"
-          ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist-residual/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-before -ReportOnly
-          "## 3847c29 (before the sensor type and drive bus fixes, report only)"
-          ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist-mapping/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-before-3847c29 -Fixtures $fx -ReportOnly
-          "## this branch (required)"
-          ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-after -Fixtures $fx
+          # runner VMs differ (run 18: this job only NVMe disks, another only SAS): a VHDX (bus 15, not NVMe, 65 °C in runner_disks)
+          # makes sure every run has a disk that must not count
+          ./tools/ci/Mount-TestDisk.ps1 -Attach
+          try {
+            "## a103abb (before the Korean mapping, report only)"
+            ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist-residual/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-before -ReportOnly
+            "## 3847c29 (before the sensor type and drive bus fixes, report only)"
+            ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist-mapping/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-before-3847c29 -Fixtures $fx -ReportOnly
+            "## this branch (required)"
+            ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-after -Fixtures $fx
+          } finally {
+            ./tools/ci/Mount-TestDisk.ps1 -Detach
+          }
 
       - name: IRON-05 - real data refuses the mock-only device states (--usb-released, --mock-state)
         if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
