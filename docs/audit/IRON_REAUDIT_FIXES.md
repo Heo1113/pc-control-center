@@ -76,3 +76,5 @@ CPU Enhanced 그룹 누락과 SDB(영어)·read(한국어) 이름 차이로 Tctl
    - type 키 없는 리딩과, type 키 4에 W인 리딩을 받아들였습니다.
    - 정확한 이름 매칭에는 type 검사가 없었습니다.
 2. **NVMe 집계:** S.M.A.R.T. 그룹을 모두 NVMe로 셌습니다. NVMe 43과 SATA 65가 함께 있으면 65가 되었습니다.
+
+CI 실행 20(e078c35): 7개 작업이 모두 성공했습니다. 실제 Iron.App.exe의 `runner_disks` 결과는 3847c29가 NVMe 65 °C(시험용 VHDX를 NVMe로 셈), 이 브랜치가 43 °C였고, 확인 항목은 69 통과 / 0 실패입니다. 키트 id 16022741141, Iron.App.exe SHA-256 d4f9c6f9d54a22ce41d27e907dd76ad75611275e237ba8cb012f37f6ead4fa6d.

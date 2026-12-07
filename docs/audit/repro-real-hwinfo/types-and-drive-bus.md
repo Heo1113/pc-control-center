@@ -161,8 +161,40 @@ type 픽스처에서 NVMe가 38인 이유: 드라이브 A의 기본 온도에도
     - 그룹별 분류가 JS와 같은지.
     - NVMe가 65 미만이거나 N/A인지.
     - type 픽스처 세 개를 실제 탐침에서도 확인합니다.
+  - 러너 VM마다 디스크 구성이 다릅니다(실행 18: 한 작업은 NVMe 둘, 다른 작업은 SAS 둘). 그래서 64 MB VHDX를 드라이브 문자와 함께 붙여, NVMe가 아닌 것이 확실한 디스크(버스 15 File Backed Virtual, 65 °C)를 항상 하나 둡니다(`tools/ci/Mount-TestDisk.ps1`, GitHub Actions에서만 실행).
   - 3847c29와 a103abb는 같은 시험에 보고용으로만 돌립니다.
 - **`Check-Stage2Probe.ps1`:** 관리자와 일반 사용자의 탐침에서 디스크 목록을 읽었는지, 읽은 횟수가 2회 이하인지, CIM과 같은지 확인합니다. 모의 HWiNFO 픽스처의 드라이브("Samsung SSD 990 PRO 2TB", 문자 없음)는 이 PC에 그 NVMe 디스크가 하나 있을 때만 48입니다. 없으면 N/A입니다.
+
+## CI 실행 20 (e078c35, 47732128470)
+
+키트: `IRON-Stage2-Verification-Kit` id 16022741141, Iron.App.exe SHA-256 d4f9c6f9d54a22ce41d27e907dd76ad75611275e237ba8cb012f37f6ead4fa6d. IRON-12 시험에서 체크아웃 세 곳의 해시가 같았습니다.
+
+**실제 Iron.App.exe 탐침, 재감사 작업의 러너:** 디스크는 CIM 기준 #0 "Virtual_Disk NVME Premium" 버스 17 [C], #1 "Microsoft NVMe Direct Disk v2" 버스 17 [D], #2 시험용 VHDX "Msft Virtual Disk" 버스 15 [V]였습니다.
+
+| 픽스처 | 3847c29 (보고용) | 이 브랜치 (필수) |
+|---|---|---|
+| `runner_disks` (NVMe 43·41, VHDX 65) | 42.9 / 30 / **65** — VHDX를 NVMe로 셈 | 42.9 / 30 / **43** — VHDX는 NOT_NVME(File Backed Virtual) |
+| `real_ko`, `real_ko_enhanced_first` (사용자 드라이브 C:·G:는 이 러너에 없음) | 42.9 / 30 / 43 | 42.9 / 30 / N/A (BUS_UNCONFIRMED) |
+| `type_etype_string`, `type_no_type_key`, `type_unexpected_key` | 42.9 / 30 / 43 | N/A / N/A / N/A (TYPE_INVALID, TYPE_MISSING, TYPE_MISMATCH) |
+| 확인 항목 합계 | 26 통과 / 42 실패 | **69 통과 / 0 실패** |
+
+- 모든 실행에서 IRON이 읽은 디스크 목록(번호, 버스, 드라이브 문자)이 CIM과 같았습니다.
+- 그룹별 분류가 JS 참조와 같았습니다.
+- 디스크 목록은 탐침마다 1회만 읽었습니다.
+- **같은 실행의 다른 작업:** 메인 Windows 작업의 관리자 탐침과, 일반 사용자 탐침(elevated=False)에서 모두 디스크 목록을 1회, 오류 없이 읽었고 CIM과 같았습니다. 모의 픽스처 드라이브는 이 PC에 없어서 NVMe N/A(BUS_UNCONFIRMED)였습니다. 실행 18의 메인 작업 러너는 SAS 디스크 둘이었고, 결과는 같았습니다.
+- **유지 확인 (7개 작업 모두 성공):**
+  - HWiNFO 조합 시험 34/0
+  - IRON-08 경합 20/20
+  - Stage 1 화면 회귀
+  - 20분 창 연속 실행
+  - 자원 사용 비교
+- **실행 19의 시험 결함과 수정:**
+  - 결함: 시험용 디스크를 붙이면서 같은 세션에 Storage 모듈이 올라가 CIM BusType이 문자열("NVMe")로 바뀌었습니다. 그 결과 CIM 목록 읽기가 실패했는데, 비교를 건너뛰는 바람에 통과처럼 보였습니다.
+  - 수정 1: 원시 CIM 값(`CimInstanceProperties`)을 읽습니다.
+  - 수정 2: 아래 경우를 모두 필수 실패로 바꿨습니다(실행 20).
+    - CIM 목록이 없음
+    - `runner_disks`의 디스크별 그룹이 맞지 않음
+    - NOT_NVME 디스크가 없음
 
 ## 남은 한계 (사실 그대로)
 
@@ -171,5 +203,5 @@ type 픽스처에서 NVMe가 38인 이유: 드라이브 A의 기본 온도에도
   - 드라이브 문자가 있으면 문자와 앞부분 일치로 대응합니다. 문자가 없는 SATA는 이름이 다르면 `BUS_UNCONFIRMED`(N/A)로 남고, 잘못 세지는 않습니다.
   - 사용자 PC 키트의 summary.md에서 그룹별 분류와 사유를 확인해야 합니다.
 - **NVMe로 세지 않는 경우:** RAID 또는 Intel VMD 뒤의 NVMe, USB 외장 케이스 안의 NVMe, SCSI로 보고되는 NVMe는 실제로 NVMe라도 세지 않습니다(사유 표시). 버스를 확인할 수 없는 장치를 NVMe로 추정하지 않는다는 요구에 따른 것입니다.
-- **러너의 시험 범위:** GitHub 러너의 디스크 구성은 실행마다 확인됩니다. 러너에 NVMe 디스크가 없으면, 실제 exe에서 확인되는 것은 "NVMe가 없을 때 N/A"까지입니다. 값이 43으로 흐르는 경로는 단위 시험(운영 클라이언트와 장치 목록 주입)으로 확인합니다.
+- **러너의 시험 범위:** GitHub 러너의 디스크 구성은 작업마다 다릅니다. 시험용 VHDX로 "NVMe가 아닌 디스크를 세지 않음"은 매번 실제 exe에서 확인합니다. 러너에 NVMe 디스크가 없으면 실제 exe에서는 NVMe N/A까지만 확인되고, 43이 흐르는 경로는 단위 시험이 맡습니다. 실행 20의 재감사 작업 러너에는 NVMe가 있어서 실제 exe로 43까지 확인했습니다. 실제 SATA 디스크(버스 11)는 러너에 없어서 단위 시험과 픽스처로만 확인했습니다.
 - **사용자 PC 재확인:** WireView 실측, 12시간 연속 실행, BIOS 관련 항목은 이번에도 실행하지 않았습니다.
