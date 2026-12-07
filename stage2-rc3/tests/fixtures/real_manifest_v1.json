@@ -1,0 +1,197 @@
+{
+ "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+ "frames": [
+  {
+   "name": "real_ko",
+   "read": "real_ko_read_v1.json",
+   "sdb": "real_ko_sdb_v1.json",
+   "drives": "real_ko_drives_v1.json"
+  },
+  {
+   "name": "real_ko_enhanced_first",
+   "read": "real_ko_enhanced_first_read_v1.json",
+   "sdb": "real_ko_enhanced_first_sdb_v1.json",
+   "drives": "real_ko_enhanced_first_drives_v1.json"
+  },
+  {
+   "name": "real_en",
+   "read": "real_en_read_v1.json",
+   "sdb": "real_en_sdb_v1.json",
+   "drives": "real_en_drives_v1.json"
+  },
+  {
+   "name": "real_ko_two_cpus",
+   "read": "real_ko_two_cpus_read_v1.json",
+   "sdb": "real_ko_two_cpus_sdb_v1.json",
+   "drives": "real_ko_two_cpus_drives_v1.json"
+  },
+  {
+   "name": "real_ko_cpu0_missing",
+   "read": "real_ko_cpu0_missing_read_v1.json",
+   "sdb": "real_ko_cpu0_missing_sdb_v1.json",
+   "drives": "real_ko_cpu0_missing_drives_v1.json"
+  },
+  {
+   "name": "real_ko_duplicate_tctl",
+   "read": "real_ko_duplicate_tctl_read_v1.json",
+   "sdb": "real_ko_duplicate_tctl_sdb_v1.json",
+   "drives": "real_ko_duplicate_tctl_drives_v1.json"
+  },
+  {
+   "name": "real_ko_duplicate_same",
+   "read": "real_ko_duplicate_same_read_v1.json",
+   "sdb": "real_ko_duplicate_same_sdb_v1.json",
+   "drives": "real_ko_duplicate_same_drives_v1.json"
+  },
+  {
+   "name": "real_ko_unit_mismatch",
+   "read": "real_ko_unit_mismatch_read_v1.json",
+   "sdb": "real_ko_unit_mismatch_sdb_v1.json",
+   "drives": "real_ko_unit_mismatch_drives_v1.json"
+  },
+  {
+   "name": "real_ko_nvme_secondary_only",
+   "read": "real_ko_nvme_secondary_only_read_v1.json",
+   "sdb": "real_ko_nvme_secondary_only_sdb_v1.json",
+   "drives": "real_ko_nvme_secondary_only_drives_v1.json"
+  },
+  {
+   "name": "real_ko_unknown_alias",
+   "read": "real_ko_unknown_alias_read_v1.json",
+   "sdb": "real_ko_unknown_alias_sdb_v1.json",
+   "drives": "real_ko_unknown_alias_drives_v1.json"
+  },
+  {
+   "name": "type_etype_missing",
+   "read": "type_etype_missing_read_v1.json",
+   "sdb": "type_etype_missing_sdb_v1.json",
+   "drives": "type_etype_missing_drives_v1.json"
+  },
+  {
+   "name": "type_etype_mismatch",
+   "read": "type_etype_mismatch_read_v1.json",
+   "sdb": "type_etype_mismatch_sdb_v1.json",
+   "drives": "type_etype_mismatch_drives_v1.json"
+  },
+  {
+   "name": "type_etype_string",
+   "read": "type_etype_string_read_v1.json",
+   "sdb": "type_etype_string_sdb_v1.json",
+   "drives": "type_etype_string_drives_v1.json"
+  },
+  {
+   "name": "type_etype_float_null",
+   "read": "type_etype_float_null_read_v1.json",
+   "sdb": "type_etype_float_null_sdb_v1.json",
+   "drives": "type_etype_float_null_drives_v1.json"
+  },
+  {
+   "name": "type_no_type_key",
+   "read": "type_no_type_key_read_v1.json",
+   "sdb": "type_no_type_key_sdb_v1.json",
+   "drives": "type_no_type_key_drives_v1.json"
+  },
+  {
+   "name": "type_unexpected_key",
+   "read": "type_unexpected_key_read_v1.json",
+   "sdb": "type_unexpected_key_sdb_v1.json",
+   "drives": "type_unexpected_key_drives_v1.json"
+  },
+  {
+   "name": "type_unexpected_key_etype",
+   "read": "type_unexpected_key_etype_read_v1.json",
+   "sdb": "type_unexpected_key_etype_sdb_v1.json",
+   "drives": "type_unexpected_key_etype_drives_v1.json"
+  },
+  {
+   "name": "type_key_differs",
+   "read": "type_key_differs_read_v1.json",
+   "sdb": "type_key_differs_sdb_v1.json",
+   "drives": "type_key_differs_drives_v1.json"
+  },
+  {
+   "name": "bus_nvme_sata",
+   "read": "bus_nvme_sata_read_v1.json",
+   "sdb": "bus_nvme_sata_sdb_v1.json",
+   "drives": "bus_nvme_sata_drives_v1.json"
+  },
+  {
+   "name": "bus_sata_only",
+   "read": "bus_sata_only_read_v1.json",
+   "sdb": "bus_sata_only_sdb_v1.json",
+   "drives": "bus_sata_only_drives_v1.json"
+  },
+  {
+   "name": "bus_no_inventory",
+   "read": "bus_no_inventory_read_v1.json",
+   "sdb": "bus_no_inventory_sdb_v1.json",
+   "drives": null
+  },
+  {
+   "name": "bus_inventory_error",
+   "read": "bus_inventory_error_read_v1.json",
+   "sdb": "bus_inventory_error_sdb_v1.json",
+   "drives": "bus_inventory_error_drives_v1.json"
+  },
+  {
+   "name": "bus_same_model_letters",
+   "read": "bus_same_model_letters_read_v1.json",
+   "sdb": "bus_same_model_letters_sdb_v1.json",
+   "drives": "bus_same_model_letters_drives_v1.json"
+  },
+  {
+   "name": "bus_same_model_no_letter",
+   "read": "bus_same_model_no_letter_read_v1.json",
+   "sdb": "bus_same_model_no_letter_sdb_v1.json",
+   "drives": "bus_same_model_no_letter_drives_v1.json"
+  },
+  {
+   "name": "bus_same_model_serial",
+   "read": "bus_same_model_serial_read_v1.json",
+   "sdb": "bus_same_model_serial_sdb_v1.json",
+   "drives": "bus_same_model_serial_drives_v1.json"
+  },
+  {
+   "name": "bus_no_letter",
+   "read": "bus_no_letter_read_v1.json",
+   "sdb": "bus_no_letter_sdb_v1.json",
+   "drives": "bus_no_letter_drives_v1.json"
+  },
+  {
+   "name": "bus_multi_partition",
+   "read": "bus_multi_partition_read_v1.json",
+   "sdb": "bus_multi_partition_sdb_v1.json",
+   "drives": "bus_multi_partition_drives_v1.json"
+  },
+  {
+   "name": "bus_usb_raid_unknown",
+   "read": "bus_usb_raid_unknown_read_v1.json",
+   "sdb": "bus_usb_raid_unknown_sdb_v1.json",
+   "drives": "bus_usb_raid_unknown_drives_v1.json"
+  },
+  {
+   "name": "bus_letter_model_mismatch",
+   "read": "bus_letter_model_mismatch_read_v1.json",
+   "sdb": "bus_letter_model_mismatch_sdb_v1.json",
+   "drives": "bus_letter_model_mismatch_drives_v1.json"
+  },
+  {
+   "name": "bus_letters_span",
+   "read": "bus_letters_span_read_v1.json",
+   "sdb": "bus_letters_span_sdb_v1.json",
+   "drives": "bus_letters_span_drives_v1.json"
+  },
+  {
+   "name": "bus_truncated_name",
+   "read": "bus_truncated_name_read_v1.json",
+   "sdb": "bus_truncated_name_sdb_v1.json",
+   "drives": "bus_truncated_name_drives_v1.json"
+  },
+  {
+   "name": "bus_three_nvme",
+   "read": "bus_three_nvme_read_v1.json",
+   "sdb": "bus_three_nvme_sdb_v1.json",
+   "drives": "bus_three_nvme_drives_v1.json"
+  }
+ ]
+}

@@ -63,6 +63,13 @@ if ($j.PSObject.Properties['hwinfoMapping'] -and $j.hwinfoMapping) {
     L "- HWiNFO 센서 매핑:"
     foreach ($m in $j.hwinfoMapping) { L "  - $($m.Item): **$($m.State)**$(if ($m.Join -eq 'alias') { ' (현지화 이름 → SDB 결합)' })$(if ($m.Reason) { ' — ' + $m.Reason })" }
 }
+# which HWiNFO drive group is which Windows disk, and its bus: only NVMe-bus disks count toward the highest base NVMe temperature
+if ($null -ne $j.PSObject.Properties['hwinfoDrives'] -and @($j.hwinfoDrives).Count -gt 0) {
+    L "- HWiNFO 드라이브 그룹 ↔ Windows 디스크 (NVMe 버스만 NVMe 최대 기본 온도에 셈):"
+    foreach ($d in @($j.hwinfoDrives)) { L "  - $($d.Sensor): **$($d.Class)**$(if ($null -ne $d.Disk) { ' · 디스크 ' + $d.Disk + ' · 버스 ' + $d.Bus })$(if ($d.Reason) { ' — ' + $d.Reason })" }
+    if ($j.diskListError) { L "  - Windows 디스크 목록 오류: $($j.diskListError)" }
+    else { L "  - Windows 디스크 목록($($j.stats.HwInfo.DiskListReads)회 읽음, 일련번호 제외): $((@($j.diskList) | ForEach-Object { "#$($_.Number) $($_.FriendlyName) · $($_.Bus) [$(@($_.Letters) -join ',')]" }) -join ' · ')" }
+}
 L ""
 L "## 2. 실제 값"
 $f = $j.frame

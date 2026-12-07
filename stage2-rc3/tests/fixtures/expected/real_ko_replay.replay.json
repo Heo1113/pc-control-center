@@ -1,0 +1,2665 @@
+{
+ "fixture": "real_ko_replay",
+ "frames": [
+  {
+   "ts": 1796470929368.735,
+   "tctlC": 42.9,
+   "packagePowerW": 30,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470929640.573,
+   "tctlC": 42.9,
+   "packagePowerW": 32,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470929918.905,
+   "tctlC": 42.9,
+   "packagePowerW": 37.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470930283.73,
+   "tctlC": 42.9,
+   "packagePowerW": 39.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470930664.878,
+   "tctlC": 42.9,
+   "packagePowerW": 40.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470930867.304,
+   "tctlC": 42.9,
+   "packagePowerW": 32.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470931221.365,
+   "tctlC": 43,
+   "packagePowerW": 33.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470931584.225,
+   "tctlC": 43,
+   "packagePowerW": 36.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470931778.932,
+   "tctlC": 43,
+   "packagePowerW": 31.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470932167.112,
+   "tctlC": 43,
+   "packagePowerW": 30.1,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470932526.832,
+   "tctlC": 43,
+   "packagePowerW": 40.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470932735.611,
+   "tctlC": 43,
+   "packagePowerW": 32.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470933084.439,
+   "tctlC": 43,
+   "packagePowerW": 32.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470933457.501,
+   "tctlC": 43,
+   "packagePowerW": 32.1,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470933644.814,
+   "tctlC": 43,
+   "packagePowerW": 30.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470933863.841,
+   "tctlC": 43,
+   "packagePowerW": 31.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470934243.498,
+   "tctlC": 43,
+   "packagePowerW": 29.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470934607.452,
+   "tctlC": 43,
+   "packagePowerW": 33.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470934810.389,
+   "tctlC": 43,
+   "packagePowerW": 32.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470935177.519,
+   "tctlC": 43,
+   "packagePowerW": 31,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470935549.119,
+   "tctlC": 43,
+   "packagePowerW": 29,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470935756.547,
+   "tctlC": 43,
+   "packagePowerW": 30.1,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470936109.818,
+   "tctlC": 43,
+   "packagePowerW": 30.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470936477.387,
+   "tctlC": 43,
+   "packagePowerW": 30.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470936649.376,
+   "tctlC": 43,
+   "packagePowerW": 32.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470936851.729,
+   "tctlC": 43,
+   "packagePowerW": 29.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470937214.937,
+   "tctlC": 43,
+   "packagePowerW": 29.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470937561.728,
+   "tctlC": 42.9,
+   "packagePowerW": 31.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470937742.625,
+   "tctlC": 42.9,
+   "packagePowerW": 30.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470938112.16,
+   "tctlC": 42.9,
+   "packagePowerW": 30,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470938477.255,
+   "tctlC": 42.9,
+   "packagePowerW": 29.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470938695.396,
+   "tctlC": 42.9,
+   "packagePowerW": 37.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470939085.783,
+   "tctlC": 42.9,
+   "packagePowerW": 30.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470939447.726,
+   "tctlC": 42.9,
+   "packagePowerW": 29.1,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470939650.181,
+   "tctlC": 42.9,
+   "packagePowerW": 29.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470939864.535,
+   "tctlC": 42.9,
+   "packagePowerW": 29,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470940242.281,
+   "tctlC": 42.9,
+   "packagePowerW": 29.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470940624.941,
+   "tctlC": 42.9,
+   "packagePowerW": 30.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470940829.359,
+   "tctlC": 42.8,
+   "packagePowerW": 30.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470941207.637,
+   "tctlC": 42.8,
+   "packagePowerW": 28.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470941587.586,
+   "tctlC": 42.8,
+   "packagePowerW": 28.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470941784.597,
+   "tctlC": 42.8,
+   "packagePowerW": 28.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470942150.823,
+   "tctlC": 42.8,
+   "packagePowerW": 29.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470942530.416,
+   "tctlC": 42.8,
+   "packagePowerW": 28.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470942724.45,
+   "tctlC": 42.8,
+   "packagePowerW": 30.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470943082.889,
+   "tctlC": 42.8,
+   "packagePowerW": 30.1,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470943438.785,
+   "tctlC": 42.8,
+   "packagePowerW": 29.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470943638.903,
+   "tctlC": 42.8,
+   "packagePowerW": 29,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470943843.16,
+   "tctlC": 42.8,
+   "packagePowerW": 28.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470944221.125,
+   "tctlC": 42.8,
+   "packagePowerW": 29.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470944577.458,
+   "tctlC": 42.8,
+   "packagePowerW": 28.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470944777.927,
+   "tctlC": 42.8,
+   "packagePowerW": 28.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470945160.279,
+   "tctlC": 42.6,
+   "packagePowerW": 30.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470945531.173,
+   "tctlC": 42.6,
+   "packagePowerW": 30.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470945744.086,
+   "tctlC": 42.6,
+   "packagePowerW": 31.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470946096.907,
+   "tctlC": 42.6,
+   "packagePowerW": 31,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470946460.385,
+   "tctlC": 42.6,
+   "packagePowerW": 30,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470946662.515,
+   "tctlC": 42.6,
+   "packagePowerW": 29.1,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470946864.818,
+   "tctlC": 42.6,
+   "packagePowerW": 29,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470947229.181,
+   "tctlC": 42.6,
+   "packagePowerW": 30.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470947598.584,
+   "tctlC": 42.8,
+   "packagePowerW": 29.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470947792.032,
+   "tctlC": 42.8,
+   "packagePowerW": 28.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470948168.416,
+   "tctlC": 42.8,
+   "packagePowerW": 29.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470948537.835,
+   "tctlC": 42.8,
+   "packagePowerW": 29,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470948752.292,
+   "tctlC": 42.8,
+   "packagePowerW": 29.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470949135.44,
+   "tctlC": 42.8,
+   "packagePowerW": 33.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470949500.076,
+   "tctlC": 42.6,
+   "packagePowerW": 29.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470949697.781,
+   "tctlC": 42.6,
+   "packagePowerW": 28.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470950066.032,
+   "tctlC": 42.6,
+   "packagePowerW": 28.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470950417.583,
+   "tctlC": 42.6,
+   "packagePowerW": 30.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470950632.315,
+   "tctlC": 42.6,
+   "packagePowerW": 29.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470950843.483,
+   "tctlC": 42.6,
+   "packagePowerW": 28.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470951202.359,
+   "tctlC": 42.8,
+   "packagePowerW": 29.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470951560.548,
+   "tctlC": 42.8,
+   "packagePowerW": 29,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470951765.933,
+   "tctlC": 42.8,
+   "packagePowerW": 29.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470952117.865,
+   "tctlC": 42.8,
+   "packagePowerW": 29.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470952472.664,
+   "tctlC": 42.8,
+   "packagePowerW": 29.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470952668.537,
+   "tctlC": 42.8,
+   "packagePowerW": 29.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470952851.723,
+   "tctlC": 42.8,
+   "packagePowerW": 30.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470953210.974,
+   "tctlC": 42.8,
+   "packagePowerW": 29.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470953562.552,
+   "tctlC": 42.8,
+   "packagePowerW": 29,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470953760.284,
+   "tctlC": 42.8,
+   "packagePowerW": 29.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470954126.926,
+   "tctlC": 42.8,
+   "packagePowerW": 28.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470954487.876,
+   "tctlC": 42.8,
+   "packagePowerW": 29.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470954703.541,
+   "tctlC": 42.8,
+   "packagePowerW": 32.1,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470955058.463,
+   "tctlC": 42.8,
+   "packagePowerW": 29.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470955434.297,
+   "tctlC": 42.8,
+   "packagePowerW": 30.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470955628.877,
+   "tctlC": 42.8,
+   "packagePowerW": 29.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470955829.486,
+   "tctlC": 42.8,
+   "packagePowerW": 32.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470956204.498,
+   "tctlC": 42.8,
+   "packagePowerW": 41.9,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470956563.75,
+   "tctlC": 42.8,
+   "packagePowerW": 32.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470956758.331,
+   "tctlC": 42.8,
+   "packagePowerW": 32.1,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470957132.317,
+   "tctlC": 42.8,
+   "packagePowerW": 29.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470957497.931,
+   "tctlC": 42.8,
+   "packagePowerW": 29.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470957683.226,
+   "tctlC": 42.8,
+   "packagePowerW": 30.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470958052.003,
+   "tctlC": 42.8,
+   "packagePowerW": 31.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470958410.212,
+   "tctlC": 42.8,
+   "packagePowerW": 30.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470958610.367,
+   "tctlC": 42.8,
+   "packagePowerW": 29.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470958814.98,
+   "tctlC": 42.8,
+   "packagePowerW": 32.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470959192.044,
+   "tctlC": 42.9,
+   "packagePowerW": 39.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470959559.464,
+   "tctlC": 42.9,
+   "packagePowerW": 30.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470959763.533,
+   "tctlC": 42.9,
+   "packagePowerW": 30.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470959957.021,
+   "tctlC": 42.9,
+   "packagePowerW": 30.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470960316.314,
+   "tctlC": 42.9,
+   "packagePowerW": 30.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470960528.666,
+   "tctlC": 42.9,
+   "packagePowerW": 34.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470960725.092,
+   "tctlC": 42.9,
+   "packagePowerW": 46.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470960922.052,
+   "tctlC": 42.9,
+   "packagePowerW": 30.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470961100.159,
+   "tctlC": 42.9,
+   "packagePowerW": 31.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470961295.666,
+   "tctlC": 42.9,
+   "packagePowerW": 31.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470961495.616,
+   "tctlC": 42.9,
+   "packagePowerW": 31.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470961703.835,
+   "tctlC": 42.9,
+   "packagePowerW": 29,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470961925.033,
+   "tctlC": 42.9,
+   "packagePowerW": 31.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470962112.562,
+   "tctlC": 42.9,
+   "packagePowerW": 33.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470962309.578,
+   "tctlC": 42.9,
+   "packagePowerW": 30.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470962509.693,
+   "tctlC": 42.9,
+   "packagePowerW": 29.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470962744.183,
+   "tctlC": 42.9,
+   "packagePowerW": 28.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470963364.25,
+   "tctlC": 42.9,
+   "packagePowerW": 28,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470964364.498,
+   "tctlC": 42.9,
+   "packagePowerW": 36.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470964607.306,
+   "tctlC": 42.9,
+   "packagePowerW": 38.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470964824.331,
+   "tctlC": 42.9,
+   "packagePowerW": 36.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470965035.067,
+   "tctlC": 43,
+   "packagePowerW": 30.7,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470965245.093,
+   "tctlC": 43,
+   "packagePowerW": 41.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470965426.628,
+   "tctlC": 43,
+   "packagePowerW": 37.1,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470965621.513,
+   "tctlC": 43,
+   "packagePowerW": 33,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470965819.956,
+   "tctlC": 43,
+   "packagePowerW": 34.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470966002.242,
+   "tctlC": 43,
+   "packagePowerW": 33.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470966209.243,
+   "tctlC": 43,
+   "packagePowerW": 34.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470966441.369,
+   "tctlC": 43,
+   "packagePowerW": 32,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470966626.272,
+   "tctlC": 43,
+   "packagePowerW": 30.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470966814.225,
+   "tctlC": 43,
+   "packagePowerW": 31.6,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470967022.846,
+   "tctlC": 43,
+   "packagePowerW": 31.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470967239.696,
+   "tctlC": 43,
+   "packagePowerW": 31.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470967452.931,
+   "tctlC": 43,
+   "packagePowerW": 31.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470967640.477,
+   "tctlC": 43,
+   "packagePowerW": 30.4,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470967864.887,
+   "tctlC": 43,
+   "packagePowerW": 31.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470968072.435,
+   "tctlC": 43,
+   "packagePowerW": 29.5,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470968266.299,
+   "tctlC": 43,
+   "packagePowerW": 30.3,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470968475.591,
+   "tctlC": 43,
+   "packagePowerW": 31.2,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470968688.848,
+   "tctlC": 43,
+   "packagePowerW": 30.1,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  },
+  {
+   "ts": 1796470968888.982,
+   "tctlC": 43,
+   "packagePowerW": 29.8,
+   "nvmeMaxC": 43,
+   "nvmeDrives": 2,
+   "states": [
+    [
+     "OK"
+    ],
+    [
+     "OK"
+    ],
+    [
+     "OK",
+     "OK"
+    ]
+   ]
+  }
+ ]
+}

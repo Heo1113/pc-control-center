@@ -60,6 +60,7 @@
 |---|---|
 | 소스 상태 | NVML `Live`(GPU 2개), Windows CPU·RAM `Live`, WDDM `Live`, 식별 `Live`, HWiNFO REST `Live` |
 | 실제 값 | GPU 0 = RTX 5080, GPU 1 = RTX 5060 Ti. CPU Tctl·NVMe 온도가 HWiNFO 센서 창과 같은 값. WireView 6핀이 모두 있음 |
+| NVMe 드라이브 판정 | summary.md "HWiNFO 드라이브 그룹 ↔ Windows 디스크"에서 NVMe 두 대가 각각 **NVME**(버스 NVMe, 디스크 번호·근거 표시)이고, SATA·USB 디스크가 있다면 NOT_NVME 또는 BUS_UNCONFIRMED. NVMe 최대 기본 온도가 HWiNFO 센서 창의 NVMe 기본 "디스크 온도" 중 가장 높은 값과 같음. `Check-Stage2Probe.ps1`의 "disk list = Windows Storage CIM"이 OK |
 | 한글 MUI | `cmd.exe → Windows 명령 처리기`처럼 한글 파일 설명이 나옴. 영어로만 나온 항목은 목록으로 확인 |
 | svchost | 역할 칸에 한글 서비스 설명(예: "이 컴퓨터의 오디오를 관리합니다") |
 | WebView2 | `WebView2 · <호스트 앱>` + 공유 호스트 `True` |

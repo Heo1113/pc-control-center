@@ -64,7 +64,9 @@ public class HwInfoTests
     [Fact]
     public void MapsTheRc3FixtureToWhatIronShows()
     {
-        using var src = new HwInfoRestSource(Url, TimeSpan.FromSeconds(1), handler: new FakeHwInfo());
+        // the fixture's drive group is an NVMe drive only once the Windows disk list says its bus is NVMe (here: given)
+        var nvmeDisk = new IronPoc.DiskInventory([new IronPoc.DiskInfo(0, "Samsung SSD 990 PRO 2TB", null, null, 17, [])]);
+        using var src = new HwInfoRestSource(Url, TimeSpan.FromSeconds(1), handler: new FakeHwInfo(), disks: () => nvmeDisk);
         using var sdb = System.Text.Json.JsonDocument.Parse(FakeHwInfo.Sdb);
         using var read = System.Text.Json.JsonDocument.Parse(FakeHwInfo.Read);
         var v = src.Map(read.RootElement, IronPoc.IronModel.ParseSdb(sdb.RootElement.Clone()), DateTimeOffset.UnixEpoch);

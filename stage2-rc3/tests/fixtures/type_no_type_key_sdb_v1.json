@@ -1,0 +1,153 @@
+{
+ "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+ "Version": 1,
+ "CPU [#0]: AMD Ryzen 7 9800X3D": {
+  "Core Clocks (avg)": {
+   "6": {
+    "hide": 0,
+    "monitoring": 1,
+    "logging": 1,
+    "Unit": "MHz",
+    "Tooltip": "Core Clocks (avg)",
+    "tSensorLocation": {},
+    "tReadingLocation": {},
+    "tReadingType": {
+     "eType": 6,
+     "eTypeUnion": 0
+    }
+   }
+  }
+ },
+ "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+  "CPU (Tctl/Tdie)": {
+   "hide": 0,
+   "monitoring": 1,
+   "logging": 1,
+   "Unit": "°C",
+   "Tooltip": "CPU (Tctl/Tdie)",
+   "tSensorLocation": {},
+   "tReadingLocation": {},
+   "tReadingType": {
+    "eTypeUnion": 0
+   }
+  },
+  "CPU Package Power": {
+   "hide": 0,
+   "monitoring": 1,
+   "logging": 1,
+   "Unit": "W",
+   "Tooltip": "CPU Package Power",
+   "tSensorLocation": {},
+   "tReadingLocation": {},
+   "tReadingType": {
+    "eTypeUnion": 0
+   }
+  },
+  "CPU PPT": {
+   "5": {
+    "hide": 0,
+    "monitoring": 1,
+    "logging": 1,
+    "Unit": "W",
+    "Tooltip": "CPU PPT",
+    "tSensorLocation": {},
+    "tReadingLocation": {},
+    "tReadingType": {
+     "eType": 5,
+     "eTypeUnion": 0
+    }
+   }
+  }
+ },
+ "S.M.A.R.T.: SSD A 4TB [C:]": {
+  "Drive Temperature": {
+   "hide": 0,
+   "monitoring": 1,
+   "logging": 1,
+   "Unit": "°C",
+   "Tooltip": "Drive Temperature",
+   "tSensorLocation": {},
+   "tReadingLocation": {},
+   "tReadingType": {
+    "eTypeUnion": 0
+   }
+  },
+  "Drive Temperature 2": {
+   "1": {
+    "hide": 0,
+    "monitoring": 1,
+    "logging": 1,
+    "Unit": "°C",
+    "Tooltip": "Drive Temperature 2",
+    "tSensorLocation": {},
+    "tReadingLocation": {},
+    "tReadingType": {
+     "eType": 1,
+     "eTypeUnion": 0
+    }
+   }
+  },
+  "Drive Temperature 3": {
+   "1": {
+    "hide": 0,
+    "monitoring": 1,
+    "logging": 1,
+    "Unit": "°C",
+    "Tooltip": "Drive Temperature 3",
+    "tSensorLocation": {},
+    "tReadingLocation": {},
+    "tReadingType": {
+     "eType": 1,
+     "eTypeUnion": 0
+    }
+   }
+  }
+ },
+ "S.M.A.R.T.: SSD B 1TB [G:]": {
+  "Drive Temperature": {
+   "1": {
+    "hide": 0,
+    "monitoring": 1,
+    "logging": 1,
+    "Unit": "°C",
+    "Tooltip": "Drive Temperature",
+    "tSensorLocation": {},
+    "tReadingLocation": {},
+    "tReadingType": {
+     "eType": 1,
+     "eTypeUnion": 0
+    }
+   }
+  },
+  "Drive Temperature 2": {
+   "1": {
+    "hide": 0,
+    "monitoring": 1,
+    "logging": 1,
+    "Unit": "°C",
+    "Tooltip": "Drive Temperature 2",
+    "tSensorLocation": {},
+    "tReadingLocation": {},
+    "tReadingType": {
+     "eType": 1,
+     "eTypeUnion": 0
+    }
+   }
+  },
+  "Drive Temperature 3": {
+   "1": {
+    "hide": 0,
+    "monitoring": 1,
+    "logging": 1,
+    "Unit": "°C",
+    "Tooltip": "Drive Temperature 3",
+    "tSensorLocation": {},
+    "tReadingLocation": {},
+    "tReadingType": {
+     "eType": 1,
+     "eTypeUnion": 0
+    }
+   }
+  }
+ }
+}

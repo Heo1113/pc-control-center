@@ -89,6 +89,11 @@ internal static partial class RealProbe
             sources = frame.Sources.Select(s => new { s.Name, State = s.State.ToString(), s.Detail }),
             // the REST connection (sources) and each HWiNFO sensor's mapping are separate: OK, or why it is N/A
             hwinfoMapping = collector.HwInfoMapping,
+            // each HWiNFO drive group matched to a Windows physical disk (NVMe only when the disk's bus is NVMe) and the disk list
+            // used (number, model, Plug and Play name, bus, drive letters — no serial numbers)
+            hwinfoDrives = collector.HwInfoDrives,
+            diskList = collector.DiskList,
+            diskListError = collector.DiskListError,
             stats = collector.Stats,
             iron = new
             {

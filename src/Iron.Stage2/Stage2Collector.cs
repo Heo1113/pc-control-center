@@ -160,6 +160,17 @@ public sealed class Stage2Collector : IDisposable
     /// <summary>How HWiNFO's last accepted response mapped to Tctl, package power and NVMe (null without HWiNFO).</summary>
     public IReadOnlyList<HwInfoSensorMapping>? HwInfoMapping => _hwinfo?.Mapping;
 
+    /// <summary>The HWiNFO drive groups of the last response and whether each is a confirmed NVMe drive (probe diagnostics).</summary>
+    public IReadOnlyList<HwInfoDrive>? HwInfoDrives => _hwinfo?.Drives;
+
+    /// <summary>The Windows disk list the drive mapping used, without serial numbers (probe diagnostics).</summary>
+    public IReadOnlyList<object>? DiskList => _hwinfo?.DiskList is { } l
+        ? l.Disks.Select(d => (object)new { d.Number, d.Model, d.FriendlyName, d.BusType, Bus = d.BusType is int b ? IronPoc.IronModel.BusName(b) : null, d.Letters }).ToList()
+        : null;
+
+    /// <summary>Why the Windows disk list could not be read (null when it was read or not needed yet).</summary>
+    public string? DiskListError => _hwinfo?.DiskList?.Error;
+
     /// <summary>The newest values of every source as one frame (cheap; called by the UI timer).</summary>
     public Stage2Frame Latest(DateTimeOffset now)
     {

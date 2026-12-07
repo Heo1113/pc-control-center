@@ -71,7 +71,22 @@
     return { ts: { rs: t('Timestamp RS ms'), ts: t('Timestamp ms'), re: t('Timestamp RE ms') }, timestampText: json.Timestamp ? String(json.Timestamp) : null, rows: rows };
   }
 
-  /** GET /api/sensors/sdb → 키("센서|경로|타입") → { unit, eType, hide, monitoring } */
+  /**
+   * SDB 리딩의 tReadingType.eType: 명세의 0..8 정수면 { value }, 없으면(tReadingType이나 eType 키가 없음) { value: null, error: null },
+   * 있는데 정수가 아니면(문자열·소수·null·불리언·객체, tReadingType이 객체가 아님) 형식 오류 { value: null, error: 원문 }.
+   * 누락과 형식 오류를 구분한다(형식 오류는 채택하지 않음, 누락은 type 키로 판정 — mapping_rules.json typeCheck._note).
+   */
+  function eTypeOf(v) {
+    if (!Object.prototype.hasOwnProperty.call(v, 'tReadingType')) return { value: null, error: null };
+    var t = v.tReadingType;
+    if (!isObj(t)) return { value: null, error: 'tReadingType=' + JSON.stringify(t) };
+    if (!Object.prototype.hasOwnProperty.call(t, 'eType')) return { value: null, error: null };
+    var e = t.eType;
+    if (typeof e === 'number' && isFinite(e) && Math.floor(e) === e && e >= 0) return { value: e, error: null };
+    return { value: null, error: JSON.stringify(e) };
+  }
+
+  /** GET /api/sensors/sdb → 키("센서|경로|타입") → { unit, eType, eTypeError, hide, monitoring } */
   function parseSdb(json) {
     checkVersion(json, 'sdb');
     var index = {};
@@ -83,9 +98,11 @@
           var isType = /^\d+$/.test(k);
           var rPath = isType ? path : path.concat([k]);
           var key = sensor + '|' + rPath.join(' / ') + '|' + (isType ? k : '');
+          var et = eTypeOf(v);
           index[key] = {
             unit: typeof v.Unit === 'string' ? v.Unit : '',
-            eType: isObj(v.tReadingType) && typeof v.tReadingType.eType === 'number' ? v.tReadingType.eType : null,
+            eType: et.value,
+            eTypeError: et.error,
             hide: v.hide === 1 || v.hide === true,
             monitoring: !(v.monitoring === 0 || v.monitoring === false)
           };
@@ -158,6 +175,141 @@
     return idx;
   }
 
+  function typeName(k) { return k === '' ? '(없음)' : k + '(' + (TYPE_NAMES[k] || '?') + ')'; }
+
+  /**
+   * 규칙에 types(허용 type 키)가 있으면 정확 결합·별칭 결합 모두 같은 검사: read type 키가 있어야 하고(명세: type은 항상 트리 단계),
+   * 허용 목록에 있어야 하며, SDB eType이 형식에 맞는 정수이고 type 키와 같아야 한다(eType이 없으면 type 키로 판정, 호환).
+   * 실패하면 사유 문자열(TYPE_MISSING / TYPE_INVALID / TYPE_MISMATCH 접두), 통과하면 null.
+   */
+  function typeProblem(r, rule) {
+    if (!rule.types) return null;
+    var unit = r.unit ? ' (' + r.unit + ')' : '';
+    if (r.typeKey === '') return 'type 키 없음: ' + r.key + unit;
+    if (rule.types.indexOf(r.typeKey) < 0) return 'type 불일치: ' + r.key + ' type ' + typeName(r.typeKey) + unit + ' — 허용 ' + rule.types.map(typeName).join('/');
+    if (r.eTypeError !== null && r.eTypeError !== undefined) return 'eType 형식 오류: ' + r.key + ' eType=' + r.eTypeError;
+    if (r.eType !== null && String(r.eType) !== r.typeKey) return 'type 불일치: ' + r.key + ' SDB eType ' + typeName(String(r.eType)) + ' ≠ type 키 ' + typeName(r.typeKey);
+    return null;
+  }
+
+  var WHY_STATES = [['단위 불일치', 'UNIT_MISMATCH'], ['type 불일치', 'TYPE_MISMATCH'], ['eType 형식 오류', 'TYPE_INVALID'], ['type 키 없음', 'TYPE_MISSING'], ['SDB에 없음', 'NOT_IN_SDB']];
+  function stateOf(why) {
+    for (var i = 0; i < WHY_STATES.length; i++) {
+      var p = WHY_STATES[i][0];
+      if (why.some(function (w) { return w.indexOf(p) === 0; })) return WHY_STATES[i][1];
+    }
+    return 'NO_VALUE';
+  }
+
+  /**
+   * 설정 자체 검사: types가 있는 규칙은 typeCheck.typeUnits(명세의 type 이름에 맞는 단위)와 규칙 단위가 어긋나지 않아야 한다
+   * (예: type 5 POWER에 단위 V를 허용하면 안 됨). 문제 목록(빈 배열이면 통과).
+   */
+  function checkRules(rules) {
+    var out = [], tu = (rules.typeCheck || {}).typeUnits || {};
+    Object.keys(rules.groups).forEach(function (g) {
+      var rd = rules.groups[g].readings || {};
+      Object.keys(rd).forEach(function (k) {
+        var r = rd[k];
+        if (!r.types) return;
+        r.types.forEach(function (t) {
+          if (!TYPE_NAMES[t]) out.push(g + '.' + k + ': 명세에 없는 type ' + t);
+          else if (!tu[t]) out.push(g + '.' + k + ': type ' + t + '의 단위 표 없음');
+          else r.units.forEach(function (u) { if (tu[t].indexOf(u) < 0) out.push(g + '.' + k + ': type ' + typeName(t) + '에 단위 ' + u); });
+        });
+      });
+    });
+    return out;
+  }
+
+  // Windows STORAGE_BUS_TYPE (= MSFT_Disk.BusType). NVMe(17)만 NVMe로 센다.
+  var BUS_NAMES = { 0: 'Unknown', 1: 'SCSI', 2: 'ATAPI', 3: 'ATA', 4: '1394', 5: 'SSA', 6: 'Fibre Channel', 7: 'USB', 8: 'RAID', 9: 'iSCSI', 10: 'SAS', 11: 'SATA',
+    12: 'SD', 13: 'MMC', 14: 'Virtual', 15: 'File Backed Virtual', 16: 'Storage Spaces', 17: 'NVMe', 18: 'SCM', 19: 'UFS' };
+  // NVMe가 아닌 것이 확실한 버스. 그 밖(Unknown·SCSI·USB·RAID·Storage Spaces·모르는 값)은 뒤의 실제 프로토콜을 확인할 수 없어 '미확인'.
+  var NOT_NVME_BUS = { 2: true, 3: true, 4: true, 5: true, 6: true, 9: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 18: true, 19: true };
+  function busName(t) { return BUS_NAMES[t] !== undefined ? BUS_NAMES[t] : 'BusType ' + t; }
+  function normModel(s) {
+    return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/ (ata|scsi|usb) (disk )?device$/, '');
+  }
+
+  /** "S.M.A.R.T.: <모델> (<괄호>) [C:, D:]" → { model, base, paren, letters } (괄호·문자는 없을 수 있음). */
+  function driveName(sensor) {
+    var rest = sensor.replace(/^S\.M\.A\.R\.T\.:\s*/, '');
+    var letters = [];
+    var m = /\[([^\]]*)\]\s*$/.exec(rest);
+    if (m) {
+      var toks = m[1].split(/[\s,;]+/).filter(function (x) { return x !== ''; });
+      if (toks.length && toks.every(function (x) { return /^[A-Za-z]:$/.test(x); })) {
+        letters = toks.map(function (x) { return x.charAt(0).toUpperCase(); });
+        rest = rest.slice(0, m.index);
+      }
+    }
+    rest = rest.trim();
+    var p = /\(([^()]+)\)$/.exec(rest);
+    return { model: rest, base: p ? rest.slice(0, p.index).trim() : rest, paren: p ? p[1].trim() : null, letters: letters };
+  }
+
+  /**
+   * HWiNFO 드라이브 그룹을 Windows 물리 디스크 목록(opts.drives: { disks: [{ number, model, friendlyName, serial, busType, letters }], error })과
+   * 맞춘다. 근거는 그룹 이름의 일련번호(괄호, 정확히 같을 때) → 드라이브 문자(모든 문자를 가진 디스크가 하나 + 모델명 일치) → 모델명
+   * (같은 모델 디스크가 하나)의 순서. 그룹 이름의 "NVMe" 같은 글자로는 판단하지 않는다. 맞는 디스크의 버스가 NVMe(17)일 때만 NVME,
+   * 확실히 다른 버스면 NOT_NVME, 대응이 모호하거나 버스를 확인할 수 없으면 UNCONFIRMED(사유와 함께, NVMe로 세지 않음).
+   */
+  function classifyDrive(sensor, inv) {
+    var n = driveName(sensor);
+    var out = { sensor: sensor, class: 'UNCONFIRMED', disk: null, busType: null, bus: null, basis: null, letters: n.letters, reason: null };
+    if (!inv) { out.reason = 'Windows 장치 목록 없음 — 버스를 확인할 수 없어 NVMe로 세지 않음'; return out; }
+    if (inv.error) { out.reason = 'Windows 장치 목록을 읽지 못함(' + inv.error + ') — NVMe로 세지 않음'; return out; }
+    var disks = (inv.disks || []).filter(isObj);
+    function names(d) { return [d.model, d.friendlyName].filter(function (x) { return typeof x === 'string' && x.trim() !== ''; }).map(normModel); }
+    function sameModel(d, text) { return text !== '' && names(d).indexOf(normModel(text)) >= 0; }
+    function modelOk(d) { return sameModel(d, n.model) || (n.paren !== null && sameModel(d, n.base)); }
+    // Windows 장치 이름이 잘린 경우(SCSI 변환 제품명 16자 등): 드라이브 문자로 디스크가 하나로 정해졌을 때만, 12자 이상의 앞부분 일치를 인정
+    function prefixOk(d) {
+      var xs = [normModel(n.model)].concat(n.paren !== null ? [normModel(n.base)] : []);
+      return names(d).some(function (y) { return y.length >= 12 && xs.some(function (x) { return x.length > y.length && x.indexOf(y) === 0; }); });
+    }
+    function nums(list) { return list.map(function (d) { return d.number; }).join(', '); }
+    function shown(d) { return d.friendlyName || d.model || '?'; }
+    var hit = null, basis = null;
+    if (n.paren !== null) {
+      var bySerial = disks.filter(function (d) { return typeof d.serial === 'string' && d.serial.trim() !== '' && d.serial.trim().toLowerCase() === n.paren.toLowerCase(); });
+      if (bySerial.length === 1) { hit = bySerial[0]; basis = '일련번호'; }
+    }
+    if (hit === null && n.letters.length) {
+      var L = n.letters.map(function (x) { return x + ':'; }).join(', ');
+      var byLetters = disks.filter(function (d) {
+        var dl = (d.letters || []).map(function (x) { return String(x).toUpperCase(); });
+        return n.letters.every(function (x) { return dl.indexOf(x) >= 0; });
+      });
+      if (byLetters.length === 0) { out.reason = '드라이브 문자 ' + L + '을(를) 모두 가진 Windows 디스크 없음 — NVMe로 세지 않음'; return out; }
+      if (byLetters.length > 1) { out.reason = '드라이브 문자 ' + L + '이(가) 디스크 여러 개(' + nums(byLetters) + ')에 걸침 — 어느 디스크인지 모호, NVMe로 세지 않음'; return out; }
+      if (modelOk(byLetters[0])) { hit = byLetters[0]; basis = '드라이브 문자 ' + L + '·모델명'; }
+      else if (prefixOk(byLetters[0])) { hit = byLetters[0]; basis = '드라이브 문자 ' + L + '·모델명 앞부분(Windows 이름 잘림)'; }
+      else {
+        out.reason = '드라이브 문자 ' + L + '은(는) 디스크 ' + byLetters[0].number + '와 맞지만 모델명이 다름(HWiNFO "' + n.model + '", Windows "' + shown(byLetters[0]) + '") — NVMe로 세지 않음';
+        return out;
+      }
+    }
+    if (hit === null) {
+      var byModel = disks.filter(modelOk);
+      if (byModel.length === 0) { out.reason = '모델명 "' + n.model + '"인 Windows 디스크 없음' + (n.letters.length ? '' : '(드라이브 문자도 없음)') + ' — NVMe로 세지 않음'; return out; }
+      if (byModel.length > 1) { out.reason = '같은 모델 디스크 ' + byModel.length + '개(' + nums(byModel) + ') — 드라이브 문자·일련번호로 구분할 수 없어 모호, NVMe로 세지 않음'; return out; }
+      hit = byModel[0]; basis = '모델명';
+    }
+    out.disk = typeof hit.number === 'number' ? hit.number : null;
+    out.busType = typeof hit.busType === 'number' ? hit.busType : null;
+    out.bus = out.busType === null ? null : busName(out.busType);
+    out.basis = basis;
+    var who = 'Windows 디스크 ' + out.disk + '(' + basis + ')';
+    if (out.busType === 17) { out.class = 'NVME'; out.reason = who + ' 버스 NVMe'; }
+    else if (out.busType !== null && NOT_NVME_BUS[out.busType]) { out.class = 'NOT_NVME'; out.reason = who + ' 버스 ' + out.bus + ' — NVMe 최대 기본 온도에 넣지 않음'; }
+    else {
+      out.reason = who + ' 버스 ' + (out.bus || '없음') + ' — ' + (out.busType === 8 ? 'RAID 컨트롤러 뒤의 실제 프로토콜' : out.busType === 7 ? 'USB 연결 장치 내부의 프로토콜' : '실제 프로토콜') + '을 확인할 수 없어 NVMe로 세지 않음';
+    }
+    return out;
+  }
+
   function mapFrame(read, sdbIndex, opts) {
     if (SOURCES.indexOf(opts.source) < 0) throw new Error('알 수 없는 데이터 출처: ' + opts.source);
     var rules = opts.rules, th = opts.thresholds, lim = limitsOf(opts);
@@ -168,16 +320,17 @@
       var meta = sdbIndex[key];
       var name = r.name, sdbKey = key, join = meta ? 'exact' : null;
       if (!meta && Object.prototype.hasOwnProperty.call(aliases, r.name)) {
-        // 같은 센서 그룹·같은 type 키의 SDB 리딩에만 결합하고, SDB의 리딩 유형(eType)도 type 키와 같아야 함
+        // 같은 센서 그룹·같은 type 키의 SDB 리딩에만 결합한다. type 키·eType·단위 검사는 정확 결합과 같이 pick에서 한다.
         var parts = r.path.split(' / ');
         parts[parts.length - 1] = aliases[r.name];
         var alt = r.sensor + '|' + parts.join(' / ') + '|' + r.typeKey;
         var m = sdbIndex[alt];
-        if (m && (m.eType === null || r.typeKey === '' || m.eType === Number(r.typeKey))) { meta = m; name = aliases[r.name]; sdbKey = alt; join = 'alias'; aliasJoins++; }
+        if (m) { meta = m; name = aliases[r.name]; sdbKey = alt; join = 'alias'; aliasJoins++; }
       }
       if (meta) mapped++; else unmapped.push(key);
       if (DECIMAL_COMMA.test(r.raw.trim())) commaSuspects.push(key);
-      return { sensor: r.sensor, path: r.path, name: name, typeKey: r.typeKey, raw: r.raw, num: r.num, unit: meta ? normUnit(meta.unit, rules) : null, key: key, sdbKey: sdbKey, join: join };
+      return { sensor: r.sensor, path: r.path, name: name, typeKey: r.typeKey, raw: r.raw, num: r.num, unit: meta ? normUnit(meta.unit, rules) : null, key: key, sdbKey: sdbKey, join: join,
+        eType: meta ? meta.eType : null, eTypeError: meta ? meta.eTypeError || null : null };
     });
 
     /**
@@ -191,7 +344,13 @@
         if (!re.test(r.name)) return;
         (candidates[label] = candidates[label] || []).push(r.key);
         if (r.unit === null) { why.push('SDB에 없음: ' + r.key); return; } // unmapped로 따로 집계
-        if (rule.units.indexOf(r.unit) < 0) { mismatches.push({ item: label, key: r.key, unit: r.unit, allowed: rule.units }); why.push('단위 불일치: ' + r.key + ' (' + r.unit + ')'); return; }
+        var tp = typeProblem(r, rule);
+        if (tp) { why.push(tp); return; }
+        if (rule.units.indexOf(r.unit) < 0) {
+          mismatches.push({ item: label, key: r.key, unit: r.unit, allowed: rule.units });
+          why.push('단위 불일치: ' + r.key + ' (' + r.unit + ')' + (rule.types ? ' — type ' + typeName(r.typeKey) + ' 허용 단위 ' + rule.units.join('/') : ''));
+          return;
+        }
         if (r.num === null) { why.push('숫자 아님: ' + r.key); return; }
         if (found === null) { found = r; return; }
         if (r.name === found.name && round(r.num, 6) !== round(found.num, 6)) ambiguous = r;
@@ -203,9 +362,12 @@
         found = null;
       } else if (found !== null) {
         item.key = found.key; item.join = found.join;
-        if (found.join === 'alias') item.reason = '현지화 이름을 SDB 리딩 ' + found.sdbKey + '에 결합';
+        var notes = [];
+        if (found.join === 'alias') notes.push('현지화 이름을 SDB 리딩 ' + found.sdbKey + '에 결합');
+        if (rule.types && found.eType === null) notes.push('SDB eType 없음 — type 키 ' + typeName(found.typeKey) + '로 판정(호환)');
+        if (notes.length) item.reason = notes.join('; ');
       } else {
-        item.state = why.length ? (why.some(function (w) { return w.indexOf('단위 불일치') === 0; }) ? 'UNIT_MISMATCH' : why.some(function (w) { return w.indexOf('SDB에 없음') === 0; }) ? 'NOT_IN_SDB' : 'NO_VALUE') : 'NO_CANDIDATE';
+        item.state = why.length ? stateOf(why) : 'NO_CANDIDATE';
         var loose = list.filter(function (r) { return r.unit === null; }).map(function (r) { return r.key; });
         item.reason = why.length ? why.join('; ') : '이름이 맞는 리딩 없음' + (loose.length ? ' — SDB와 결합하지 못한 리딩 ' + loose.length + '개: ' + loose.slice(0, 3).join(', ') : '');
       }
@@ -315,7 +477,24 @@
       });
     }
     var dimms = many(g.dimm, g.dimm.readings, 'dimm');
-    var nvme = many(g.nvme, g.nvme.readings, 'nvme');
+    // NVMe: S.M.A.R.T. 그룹이라는 이유만으로 세지 않는다. Windows 물리 디스크와 맞고 버스가 NVMe인 그룹만(classifyDrive).
+    var driveGroups = groupBy(g.nvme.sensor);
+    var drives = [], nvme = [];
+    Object.keys(driveGroups).forEach(function (s) {
+      var c = classifyDrive(s, opts.drives);
+      drives.push(c);
+      if (c.class !== 'NVME') {
+        items.push({ item: 'nvme.temp', sensor: s, state: c.class === 'NOT_NVME' ? 'NOT_NVME' : 'BUS_UNCONFIRMED', key: null, join: null, reason: c.reason });
+        return;
+      }
+      var o = { sensor: s, disk: c.disk };
+      Object.keys(g.nvme.readings).forEach(function (k) {
+        o[k] = val(pick(driveGroups[s].rows, g.nvme.readings[k], 'nvme.' + k, s), 1);
+        var it = items[items.length - 1];
+        if (k === 'temp') it.reason = (it.reason ? it.reason + '; ' : '') + c.reason;
+      });
+      nvme.push(o);
+    });
 
     // WireView: 핀 번호와 단위로 전류·전압·전력을 가른다.
     var wvRule = g.wireview;
@@ -366,7 +545,7 @@
         jsonBuildMs: read.ts.re !== null && read.ts.ts !== null ? round(read.ts.re - read.ts.ts, 1) : null,
         ordered: read.ts.rs !== null && read.ts.ts !== null && read.ts.re !== null && read.ts.rs > 0 && read.ts.rs <= read.ts.ts && read.ts.ts <= read.ts.re
       },
-      cpu: cpu, gpus: gpus, gpuPower: gpuPower, gpuTemps: gpuTemps, ram: ram, dimms: dimms, nvme: nvme, wireview: wireview,
+      cpu: cpu, gpus: gpus, gpuPower: gpuPower, gpuTemps: gpuTemps, ram: ram, dimms: dimms, nvme: nvme, drives: drives, wireview: wireview,
       mapping: {
         readings: rows.length, mappedToSdb: mapped,
         mappingPct: rows.length ? round(mapped * 100 / rows.length, 2) : 0,
@@ -476,5 +655,6 @@
     };
   }
 
-  return { evaluateG2: evaluateG2, validateSetting: validateSetting, limitsOf: limitsOf, SOURCES: SOURCES, TYPE_NAMES: TYPE_NAMES, SDB_META_KEYS: Object.keys(SDB_META_KEYS), parseValue: parseValue, parseRead: parseRead, parseSdb: parseSdb, normUnit: normUnit, mapFrame: mapFrame, createTracker: createTracker, summarize: summarize };
+  return { evaluateG2: evaluateG2, validateSetting: validateSetting, limitsOf: limitsOf, SOURCES: SOURCES, TYPE_NAMES: TYPE_NAMES, SDB_META_KEYS: Object.keys(SDB_META_KEYS), parseValue: parseValue, parseRead: parseRead, parseSdb: parseSdb, normUnit: normUnit, mapFrame: mapFrame, createTracker: createTracker, summarize: summarize,
+    checkRules: checkRules, classifyDrive: classifyDrive, BUS_NAMES: BUS_NAMES };
 });

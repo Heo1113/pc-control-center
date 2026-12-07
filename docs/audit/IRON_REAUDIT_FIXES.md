@@ -66,3 +66,13 @@
 ## HWiNFO 8.61-6135 한국어 실측 대조 — 센서 매핑
 
 CPU Enhanced 그룹 누락과 SDB(영어)·read(한국어) 이름 차이로 Tctl·패키지 전력·NVMe가 비던 결함의 수정: `docs/audit/repro-real-hwinfo/results.md`.
+
+## 실행 17 재대조의 재현 결함 — 센서 타입, SATA의 NVMe 집계
+
+3847c29의 실제 30초 재대조는 통과했습니다. 다만 합성 입력으로 두 결함이 재현되었습니다. 수정과 전후 비교는 `docs/audit/repro-real-hwinfo/types-and-drive-bus.md`에 있습니다.
+
+1. **센서 타입:**
+   - 문자열 eType을 누락으로 처리했습니다.
+   - type 키 없는 리딩과, type 키 4에 W인 리딩을 받아들였습니다.
+   - 정확한 이름 매칭에는 type 검사가 없었습니다.
+2. **NVMe 집계:** S.M.A.R.T. 그룹을 모두 NVMe로 셌습니다. NVMe 43과 SATA 65가 함께 있으면 65가 되었습니다.

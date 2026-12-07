@@ -9,7 +9,39 @@ public sealed record RawRow(string Sensor, string Path, string Name, string Type
 
 public sealed record ReadFrame(double? Rs, double? Ts, double? Re, List<RawRow> Rows);
 
-public sealed record SdbMeta(string Unit, double? EType, bool Hide, bool Monitoring);
+/// <param name="EType">SDB tReadingType.eType when it is a whole number ≥ 0; null when absent or malformed.</param>
+/// <param name="ETypeError">The raw JSON of an eType (or tReadingType) that is present but not such a number; null otherwise (absent ≠ malformed).</param>
+public sealed record SdbMeta(string Unit, double? EType, bool Hide, bool Monitoring, string? ETypeError = null);
+
+/// <summary>One Windows physical disk as IRON reads it (number, model, friendly name, serial, STORAGE_BUS_TYPE, drive letters).</summary>
+public sealed record DiskInfo(int? Number, string? Model, string? FriendlyName, string? Serial, int? BusType, IReadOnlyList<string> Letters);
+
+/// <summary>
+/// The Windows physical disk list given to the mapping (JS opts.drives: { disks: [...], error }). Error = the list could not be read.
+/// Supplied from outside the model (Stage 2: Windows; tests and the PoC: fixture files).
+/// </summary>
+public sealed record DiskInventory(IReadOnlyList<DiskInfo> Disks, string? Error = null)
+{
+    public static DiskInventory FromJson(JsonElement e)
+    {
+        string? S(JsonElement o, string k) => Js.Has(o, k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        int? I(JsonElement o, string k) => Js.Has(o, k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
+        var disks = new List<DiskInfo>();
+        if (Js.Has(e, "disks", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var d in arr.EnumerateArray().Where(Js.IsObj))
+            {
+                var letters = Js.Has(d, "letters", out var l) && l.ValueKind == JsonValueKind.Array
+                    ? l.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList()
+                    : [];
+                disks.Add(new DiskInfo(I(d, "number"), S(d, "model"), S(d, "friendlyName"), S(d, "serial"), I(d, "busType"), letters));
+            }
+        }
+
+        var err = Js.Has(e, "error", out var er) && er.ValueKind == JsonValueKind.String && er.GetString()!.Length > 0 ? er.GetString() : null;
+        return new DiskInventory(disks, err);
+    }
+}
 
 /// <summary>config/*.json 세 파일. JS(assets/iron-config.js)와 같은 원본.</summary>
 public sealed class IronConfig
@@ -103,10 +135,10 @@ public static class IronModel
                     var rPath = isType ? path : [.. path, k];
                     var key = sensor + "|" + string.Join(" / ", rPath) + "|" + (isType ? k : "");
                     var unit = Js.Has(v, "Unit", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString()! : "";
-                    double? eType = Js.Has(v, "tReadingType", out var rt) && Js.IsObj(rt) && Js.Has(rt, "eType", out var et) && et.ValueKind == JsonValueKind.Number ? et.GetDouble() : null;
+                    var (eType, eTypeError) = ETypeOf(v);
                     var hidden = (hide.ValueKind == JsonValueKind.Number && hide.GetDouble() == 1) || hide.ValueKind == JsonValueKind.True;
                     var monitoring = !(Js.Has(v, "monitoring", out var mo) && ((mo.ValueKind == JsonValueKind.Number && mo.GetDouble() == 0) || mo.ValueKind == JsonValueKind.False));
-                    index[key] = new SdbMeta(unit, eType, hidden, monitoring);
+                    index[key] = new SdbMeta(unit, eType, hidden, monitoring, eTypeError);
                 }
                 else
                 {
@@ -121,6 +153,16 @@ public static class IronModel
         }
 
         return index;
+    }
+
+    /// <summary>JS eTypeOf와 같다: 0 이상 정수면 값, 없으면 (null, null), 있는데 정수가 아니면 (null, 원문) — 누락과 형식 오류를 구분.</summary>
+    private static (double? Value, string? Error) ETypeOf(JsonElement v)
+    {
+        if (!Js.Has(v, "tReadingType", out var t)) return (null, null);
+        if (!Js.IsObj(t)) return (null, "tReadingType=" + t.GetRawText());
+        if (!Js.Has(t, "eType", out var e)) return (null, null);
+        if (e.ValueKind == JsonValueKind.Number && e.TryGetDouble(out var d) && double.IsFinite(d) && Math.Floor(d) == d && d >= 0) return (d, null);
+        return (null, e.GetRawText());
     }
 
     public static string NormUnit(string? unit, JsonElement rules)
@@ -166,7 +208,188 @@ public static class IronModel
         return (g, p);
     }
 
-    private sealed record Row(string Sensor, string Path, string Name, string TypeKey, string Raw, double? Num, string? Unit, string Key, string SdbKey, string? Join);
+    private sealed record Row(string Sensor, string Path, string Name, string TypeKey, string Raw, double? Num, string? Unit, string Key, string SdbKey, string? Join,
+        double? EType = null, string? ETypeError = null);
+
+    private static readonly Dictionary<string, string> TypeNames = new(StringComparer.Ordinal)
+    {
+        ["0"] = "NONE", ["1"] = "TEMP", ["2"] = "VOLT", ["3"] = "FAN", ["4"] = "CURRENT", ["5"] = "POWER", ["6"] = "CLOCK", ["7"] = "USAGE", ["8"] = "OTHER",
+    };
+
+    private static string TypeName(string k) => k.Length == 0 ? "(없음)" : k + "(" + (TypeNames.TryGetValue(k, out var n) ? n : "?") + ")";
+
+    private static List<string>? Types(JsonElement rule) =>
+        Js.Has(rule, "types", out var t) && t.ValueKind == JsonValueKind.Array ? t.EnumerateArray().Select(x => x.GetString()!).ToList() : null;
+
+    /// <summary>JS typeProblem과 같다(정확 결합·별칭 결합에 같은 검사).</summary>
+    private static string? TypeProblem(Row r, List<string>? types)
+    {
+        if (types is null) return null;
+        var unit = r.Unit is { Length: > 0 } ? " (" + r.Unit + ")" : "";
+        if (r.TypeKey.Length == 0) return "type 키 없음: " + r.Key + unit;
+        if (!types.Contains(r.TypeKey)) return "type 불일치: " + r.Key + " type " + TypeName(r.TypeKey) + unit + " — 허용 " + string.Join("/", types.Select(TypeName));
+        if (r.ETypeError is not null) return "eType 형식 오류: " + r.Key + " eType=" + r.ETypeError;
+        if (r.EType is double e && Js.Num(e) != r.TypeKey) return "type 불일치: " + r.Key + " SDB eType " + TypeName(Js.Num(e)) + " ≠ type 키 " + TypeName(r.TypeKey);
+        return null;
+    }
+
+    private static readonly (string Prefix, string State)[] WhyStates =
+        [("단위 불일치", "UNIT_MISMATCH"), ("type 불일치", "TYPE_MISMATCH"), ("eType 형식 오류", "TYPE_INVALID"), ("type 키 없음", "TYPE_MISSING"), ("SDB에 없음", "NOT_IN_SDB")];
+
+    private static string StateOf(List<string> why)
+    {
+        foreach (var (prefix, state) in WhyStates)
+        {
+            if (why.Any(w => w.StartsWith(prefix, StringComparison.Ordinal))) return state;
+        }
+
+        return "NO_VALUE";
+    }
+
+    /// <summary>JS checkRules와 같다: types가 있는 규칙의 단위가 typeCheck.typeUnits를 벗어나면 문제로 보고(빈 목록 = 통과).</summary>
+    public static List<string> CheckRules(JsonElement rules)
+    {
+        var outp = new List<string>();
+        var tu = Js.Has(rules, "typeCheck", out var tc) && Js.Has(tc, "typeUnits", out var x) ? x : default;
+        foreach (var (g, grp) in Js.Keys(rules.GetProperty("groups")))
+        {
+            if (!Js.Has(grp, "readings", out var rd)) continue;
+            foreach (var (k, r) in Js.Keys(rd))
+            {
+                var types = Types(r);
+                if (types is null) continue;
+                foreach (var t in types)
+                {
+                    if (!TypeNames.ContainsKey(t)) outp.Add(g + "." + k + ": 명세에 없는 type " + t);
+                    else if (tu.ValueKind != JsonValueKind.Object || !Js.Has(tu, t, out var us)) outp.Add(g + "." + k + ": type " + t + "의 단위 표 없음");
+                    else
+                    {
+                        var allowed = us.EnumerateArray().Select(u => u.GetString()).ToList();
+                        foreach (var u in r.GetProperty("units").EnumerateArray().Select(u => u.GetString()!))
+                        {
+                            if (!allowed.Contains(u)) outp.Add(g + "." + k + ": type " + TypeName(t) + "에 단위 " + u);
+                        }
+                    }
+                }
+            }
+        }
+
+        return outp;
+    }
+
+    // Windows STORAGE_BUS_TYPE (= MSFT_Disk.BusType). JS BUS_NAMES·NOT_NVME_BUS와 같다.
+    private static readonly Dictionary<int, string> BusNames = new()
+    {
+        [0] = "Unknown", [1] = "SCSI", [2] = "ATAPI", [3] = "ATA", [4] = "1394", [5] = "SSA", [6] = "Fibre Channel", [7] = "USB", [8] = "RAID", [9] = "iSCSI",
+        [10] = "SAS", [11] = "SATA", [12] = "SD", [13] = "MMC", [14] = "Virtual", [15] = "File Backed Virtual", [16] = "Storage Spaces", [17] = "NVMe", [18] = "SCM", [19] = "UFS",
+    };
+
+    private static readonly HashSet<int> NotNvmeBus = [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 18, 19];
+
+    public static string BusName(int t) => BusNames.TryGetValue(t, out var n) ? n : "BusType " + t;
+
+    private static string NormModel(string? s) =>
+        Re(" (ata|scsi|usb) (disk )?device$").Replace(Re(@"\s+").Replace((s ?? "").ToLowerInvariant(), " ").Trim(), "", 1);
+
+    private static (string Model, string Base, string? Paren, List<string> Letters) DriveName(string sensor)
+    {
+        var rest = Re(@"^S\.M\.A\.R\.T\.:\s*").Replace(sensor, "", 1);
+        var letters = new List<string>();
+        var m = Re(@"\[([^\]]*)\]\s*$").Match(rest);
+        if (m.Success)
+        {
+            var toks = Re(@"[\s,;]+").Split(m.Groups[1].Value).Where(x => x.Length > 0).ToList();
+            if (toks.Count > 0 && toks.All(x => Re("^[A-Za-z]:$").IsMatch(x)))
+            {
+                letters = toks.Select(x => x[..1].ToUpperInvariant()).ToList();
+                rest = rest[..m.Index];
+            }
+        }
+
+        rest = rest.Trim();
+        var p = Re(@"\(([^()]+)\)$").Match(rest);
+        return (rest, p.Success ? rest[..p.Index].Trim() : rest, p.Success ? p.Groups[1].Value.Trim() : null, letters);
+    }
+
+    /// <summary>JS classifyDrive와 같다(근거 순서: 일련번호 → 드라이브 문자+모델명 → 모델명; 버스 NVMe(17)만 NVME).</summary>
+    public static JsonObject ClassifyDrive(string sensor, DiskInventory? inv)
+    {
+        var n = DriveName(sensor);
+        var o = new JsonObject
+        {
+            ["sensor"] = sensor, ["class"] = "UNCONFIRMED", ["disk"] = null, ["busType"] = null, ["bus"] = null, ["basis"] = null,
+            ["letters"] = Js.Arr(n.Letters.Select(x => (JsonNode?)x)), ["reason"] = null,
+        };
+        if (inv is null) { o["reason"] = "Windows 장치 목록 없음 — 버스를 확인할 수 없어 NVMe로 세지 않음"; return o; }
+        if (inv.Error is not null) { o["reason"] = "Windows 장치 목록을 읽지 못함(" + inv.Error + ") — NVMe로 세지 않음"; return o; }
+        var disks = inv.Disks;
+        List<string> Names(DiskInfo d) => new[] { d.Model, d.FriendlyName }.Where(x => x is not null && x.Trim().Length > 0).Select(NormModel).ToList();
+        bool SameModel(DiskInfo d, string text) => text.Length > 0 && Names(d).Contains(NormModel(text));
+        bool ModelOk(DiskInfo d) => SameModel(d, n.Model) || (n.Paren is not null && SameModel(d, n.Base));
+        // Windows 장치 이름이 잘린 경우(SCSI 변환 제품명 16자 등): 드라이브 문자로 디스크가 하나로 정해졌을 때만, 12자 이상의 앞부분 일치를 인정
+        bool PrefixOk(DiskInfo d)
+        {
+            var xs = new List<string> { NormModel(n.Model) };
+            if (n.Paren is not null) xs.Add(NormModel(n.Base));
+            return Names(d).Any(y => y.Length >= 12 && xs.Any(x => x.Length > y.Length && x.StartsWith(y, StringComparison.Ordinal)));
+        }
+        static string Nums(IEnumerable<DiskInfo> list) => string.Join(", ", list.Select(d => d.Number?.ToString(CultureInfo.InvariantCulture) ?? "null"));
+        static string Shown(DiskInfo d) => d.FriendlyName is { Length: > 0 } f ? f : d.Model is { Length: > 0 } m ? m : "?";
+        DiskInfo? hit = null;
+        string? basis = null;
+        if (n.Paren is not null)
+        {
+            var bySerial = disks.Where(d => d.Serial is not null && d.Serial.Trim().Length > 0 && string.Equals(d.Serial.Trim(), n.Paren, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (bySerial.Count == 1) { hit = bySerial[0]; basis = "일련번호"; }
+        }
+
+        if (hit is null && n.Letters.Count > 0)
+        {
+            var l = string.Join(", ", n.Letters.Select(x => x + ":"));
+            var byLetters = disks.Where(d => n.Letters.All(x => d.Letters.Select(y => y.ToUpperInvariant()).Contains(x))).ToList();
+            if (byLetters.Count == 0) { o["reason"] = "드라이브 문자 " + l + "을(를) 모두 가진 Windows 디스크 없음 — NVMe로 세지 않음"; return o; }
+            if (byLetters.Count > 1) { o["reason"] = "드라이브 문자 " + l + "이(가) 디스크 여러 개(" + Nums(byLetters) + ")에 걸침 — 어느 디스크인지 모호, NVMe로 세지 않음"; return o; }
+            if (ModelOk(byLetters[0])) { hit = byLetters[0]; basis = "드라이브 문자 " + l + "·모델명"; }
+            else if (PrefixOk(byLetters[0])) { hit = byLetters[0]; basis = "드라이브 문자 " + l + "·모델명 앞부분(Windows 이름 잘림)"; }
+            else
+            {
+                o["reason"] = "드라이브 문자 " + l + "은(는) 디스크 " + Nums([byLetters[0]]) + "와 맞지만 모델명이 다름(HWiNFO \"" + n.Model + "\", Windows \"" + Shown(byLetters[0]) + "\") — NVMe로 세지 않음";
+                return o;
+            }
+        }
+
+        if (hit is null)
+        {
+            var byModel = disks.Where(ModelOk).ToList();
+            if (byModel.Count == 0) { o["reason"] = "모델명 \"" + n.Model + "\"인 Windows 디스크 없음" + (n.Letters.Count > 0 ? "" : "(드라이브 문자도 없음)") + " — NVMe로 세지 않음"; return o; }
+            if (byModel.Count > 1) { o["reason"] = "같은 모델 디스크 " + byModel.Count + "개(" + Nums(byModel) + ") — 드라이브 문자·일련번호로 구분할 수 없어 모호, NVMe로 세지 않음"; return o; }
+            hit = byModel[0];
+            basis = "모델명";
+        }
+
+        o["disk"] = hit.Number;
+        o["busType"] = hit.BusType;
+        o["bus"] = hit.BusType is int bt ? BusName(bt) : null;
+        o["basis"] = basis;
+        var who = "Windows 디스크 " + (hit.Number?.ToString(CultureInfo.InvariantCulture) ?? "null") + "(" + basis + ")";
+        if (hit.BusType == 17)
+        {
+            o["class"] = "NVME";
+            o["reason"] = who + " 버스 NVMe";
+        }
+        else if (hit.BusType is int b2 && NotNvmeBus.Contains(b2))
+        {
+            o["class"] = "NOT_NVME";
+            o["reason"] = who + " 버스 " + BusName(b2) + " — NVMe 최대 기본 온도에 넣지 않음";
+        }
+        else
+        {
+            o["reason"] = who + " 버스 " + (hit.BusType is int b3 ? BusName(b3) : "없음") + " — "
+                + (hit.BusType == 8 ? "RAID 컨트롤러 뒤의 실제 프로토콜" : hit.BusType == 7 ? "USB 연결 장치 내부의 프로토콜" : "실제 프로토콜") + "을 확인할 수 없어 NVMe로 세지 않음";
+        }
+
+        return o;
+    }
 
     /// <summary>
     /// 현지화 이름 → SDB 이름(영어). HWiNFO REST에는 언어와 무관한 식별자가 없어(read는 이름·type 키·Value만) 실측으로 확인한
@@ -185,7 +408,8 @@ public static class IronModel
         return idx;
     }
 
-    public static JsonObject MapFrame(ReadFrame read, Dictionary<string, SdbMeta> sdb, string source, IronConfig cfg, double? gpuTempC = null, double? pinA = null)
+    /// <param name="drives">Windows 물리 디스크 목록(JS opts.drives). null = 목록 없음: 드라이브 그룹을 NVMe로 세지 않는다.</param>
+    public static JsonObject MapFrame(ReadFrame read, Dictionary<string, SdbMeta> sdb, string source, IronConfig cfg, double? gpuTempC = null, double? pinA = null, DiskInventory? drives = null)
     {
         if (!Sources.Contains(source)) throw new ArgumentException("알 수 없는 데이터 출처: " + source);
         var rules = cfg.Rules;
@@ -207,11 +431,11 @@ public static class IronModel
             var (name, sdbKey, join) = (r.Name, key, has ? "exact" : null);
             if (!has && aliases.TryGetValue(r.Name, out var canon))
             {
-                // 같은 센서 그룹·같은 type 키의 SDB 리딩에만 결합하고, SDB의 리딩 유형(eType)도 type 키와 같아야 함
+                // 같은 센서 그룹·같은 type 키의 SDB 리딩에만 결합한다. type 키·eType·단위 검사는 정확 결합과 같이 Pick에서 한다.
                 var parts = r.Path.Split(" / ");
                 parts[^1] = canon;
                 var alt = r.Sensor + "|" + string.Join(" / ", parts) + "|" + r.TypeKey;
-                if (sdb.TryGetValue(alt, out var m) && (m.EType is null || r.TypeKey.Length == 0 || m.EType == double.Parse(r.TypeKey, CultureInfo.InvariantCulture)))
+                if (sdb.TryGetValue(alt, out var m))
                 {
                     (meta, has, name, sdbKey, join) = (m, true, canon, alt, "alias");
                     aliasJoins++;
@@ -220,7 +444,7 @@ public static class IronModel
 
             if (has) mapped++; else unmapped.Add(key);
             if (DecimalCommaRe.IsMatch(r.Raw.Trim())) commaSuspects.Add(key);
-            return new Row(r.Sensor, r.Path, name, r.TypeKey, r.Raw, r.Num, has ? NormUnit(meta!.Unit, rules) : null, key, sdbKey, join);
+            return new Row(r.Sensor, r.Path, name, r.TypeKey, r.Raw, r.Num, has ? NormUnit(meta!.Unit, rules) : null, key, sdbKey, join, has ? meta!.EType : null, has ? meta!.ETypeError : null);
         }).ToList();
 
         static List<string> Units(JsonElement rule) => rule.GetProperty("units").EnumerateArray().Select(x => x.GetString()!).ToList();
@@ -231,6 +455,7 @@ public static class IronModel
         {
             var re = Re(rule.GetProperty("name").GetString()!);
             var allowed = Units(rule);
+            var types = Types(rule);
             Row? found = null;
             Row? ambiguous = null;
             var why = new List<string>();
@@ -240,10 +465,11 @@ public static class IronModel
                 if (candidates[label] is not JsonArray c) { c = new JsonArray(); candidates[label] = c; }
                 c.Add(r.Key);
                 if (r.Unit is null) { why.Add("SDB에 없음: " + r.Key); continue; }
+                if (TypeProblem(r, types) is string tp) { why.Add(tp); continue; }
                 if (!allowed.Contains(r.Unit))
                 {
                     mismatches.Add(new JsonObject { ["item"] = label, ["key"] = r.Key, ["unit"] = r.Unit, ["allowed"] = Js.Arr(allowed.Select(a => (JsonNode?)a)) });
-                    why.Add("단위 불일치: " + r.Key + " (" + r.Unit + ")");
+                    why.Add("단위 불일치: " + r.Key + " (" + r.Unit + ")" + (types is not null ? " — type " + TypeName(r.TypeKey) + " 허용 단위 " + string.Join("/", allowed) : ""));
                     continue;
                 }
 
@@ -263,12 +489,14 @@ public static class IronModel
             {
                 item["key"] = found.Key;
                 item["join"] = found.Join;
-                if (found.Join == "alias") item["reason"] = "현지화 이름을 SDB 리딩 " + found.SdbKey + "에 결합";
+                var notes = new List<string>();
+                if (found.Join == "alias") notes.Add("현지화 이름을 SDB 리딩 " + found.SdbKey + "에 결합");
+                if (types is not null && found.EType is null) notes.Add("SDB eType 없음 — type 키 " + TypeName(found.TypeKey) + "로 판정(호환)");
+                if (notes.Count > 0) item["reason"] = string.Join("; ", notes);
             }
             else
             {
-                item["state"] = why.Count == 0 ? "NO_CANDIDATE" : why.Any(w => w.StartsWith("단위 불일치", StringComparison.Ordinal)) ? "UNIT_MISMATCH"
-                    : why.Any(w => w.StartsWith("SDB에 없음", StringComparison.Ordinal)) ? "NOT_IN_SDB" : "NO_VALUE";
+                item["state"] = why.Count == 0 ? "NO_CANDIDATE" : StateOf(why);
                 var loose = list.Where(r => r.Unit is null).Select(r => r.Key).ToList();
                 item["reason"] = why.Count == 0 ? "이름이 맞는 리딩 없음" + (loose.Count > 0 ? " — SDB와 결합하지 못한 리딩 " + loose.Count + "개: " + string.Join(", ", loose.Take(3)) : "") : string.Join("; ", why);
             }
@@ -422,7 +650,35 @@ public static class IronModel
         }
 
         var dimms = Many("dimm");
-        var nvme = Many("nvme");
+        // NVMe: S.M.A.R.T. 그룹이라는 이유만으로 세지 않는다. Windows 물리 디스크와 맞고 버스가 NVMe인 그룹만(JS와 같다).
+        var nvmeRule = g.GetProperty("nvme");
+        var driveList = new JsonArray();
+        var nvme = new JsonArray();
+        foreach (var x in GroupBy(nvmeRule.GetProperty("sensor").GetString()!))
+        {
+            var c = ClassifyDrive(x.Sensor, drives);
+            driveList.Add(c);
+            var cls = c["class"]!.GetValue<string>();
+            if (cls != "NVME")
+            {
+                items.Add(new JsonObject { ["item"] = "nvme.temp", ["sensor"] = x.Sensor, ["state"] = cls == "NOT_NVME" ? "NOT_NVME" : "BUS_UNCONFIRMED", ["key"] = null, ["join"] = null, ["reason"] = c["reason"]!.GetValue<string>() });
+                continue;
+            }
+
+            var o = new JsonObject { ["sensor"] = x.Sensor, ["disk"] = c["disk"]?.DeepClone() };
+            foreach (var (k, rule) in Js.Keys(nvmeRule.GetProperty("readings")))
+            {
+                o[k] = Js.N(Val(Pick(x.Rows, rule, "nvme." + k, x.Sensor), 1));
+                if (k == "temp")
+                {
+                    var it = items[items.Count - 1]!;
+                    var prev = it["reason"]?.GetValue<string>();
+                    it["reason"] = (prev is not null ? prev + "; " : "") + c["reason"]!.GetValue<string>();
+                }
+            }
+
+            nvme.Add(o);
+        }
 
         // WireView
         var wvRule = g.GetProperty("wireview");
@@ -513,6 +769,7 @@ public static class IronModel
             ["ram"] = ram,
             ["dimms"] = dimms,
             ["nvme"] = nvme,
+            ["drives"] = driveList,
             ["wireview"] = wireview,
             ["mapping"] = new JsonObject
             {

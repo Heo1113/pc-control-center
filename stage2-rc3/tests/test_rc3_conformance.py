@@ -128,6 +128,46 @@ class JsModel(unittest.TestCase):
         r = run([NODE, "tools/run_model.js", "--check"])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_runner_disk_fixture_counts_only_nvme_bus_disks(self):
+        """CI의 러너 디스크 시험(tools/ci/Test-RealSensorMapping.ps1)이 쓰는 도구: 디스크 목록 → HWiNFO 픽스처 → JS 기대값.
+        같은 모델의 SAS 가상 디스크 두 개(C:, D: — 드라이브 문자로 구분), 드라이브 문자 없는 NVMe, USB 디스크: NVMe 43만 센다."""
+        d = tempfile.mkdtemp(prefix="iron_runner_fx_")
+        disks = {"error": None, "disks": [
+            {"number": 0, "model": "Virtual Disk", "friendlyName": "Msft Virtual Disk", "busType": 10, "letters": ["C"]},
+            {"number": 1, "model": "Virtual Disk", "friendlyName": "Msft Virtual Disk", "busType": 10, "letters": ["D"]},
+            {"number": 2, "model": "NVMe Direct Disk v2", "friendlyName": "NVMe Direct Disk", "busType": 17, "letters": []},
+            {"number": 3, "model": "USB Disk", "friendlyName": "Generic USB Disk", "busType": 7, "letters": ["E"]}]}
+        with open(os.path.join(d, "disks.json"), "w", encoding="utf-8") as f:
+            json.dump(disks, f)
+        r = run(PY + ["tools/make_runner_fixture.py", "--disks", os.path.join(d, "disks.json"), "--base",
+                      os.path.join(ROOT, "tests", "fixtures", "real_ko"), "--out", d, "--name", "runner_disks"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        groups = json.loads(r.stdout)
+        self.assertEqual([g["baseC"] for g in groups], [65, 66, 43, 67])
+
+        def evaluate(drives):
+            args = [NODE, "tools/eval_frame.js", "--read", os.path.join(d, "runner_disks_read_v1.json"),
+                    "--sdb", os.path.join(d, "runner_disks_sdb_v1.json")] + (["--drives", drives] if drives else [])
+            e = run(args)
+            self.assertEqual(e.returncode, 0, e.stdout + e.stderr)
+            return json.loads(e.stdout)
+
+        e = evaluate(os.path.join(d, "disks.json"))
+        self.assertEqual((e["tctlC"], e["packagePowerW"], e["nvmeMaxC"]), (42.9, 30, 43))
+        self.assertEqual(e["states"], {"tctl": "OK", "packagePower": "OK", "nvme": "OK"})
+        self.assertEqual([x["class"] for x in e["drives"]], ["NOT_NVME", "NOT_NVME", "NVME", "UNCONFIRMED"])
+        # 디스크 목록이 없으면(읽기 실패 등) 어떤 드라이브도 NVMe로 세지 않는다: 3847c29는 이 경우 75(보조 센서 제외 시 67)
+        e = evaluate(None)
+        self.assertEqual((e["nvmeMaxC"], e["states"]["nvme"]), (None, "BUS_UNCONFIRMED"))
+        # NVMe가 없는 PC: 비어 있고 NOT_NVME(가상 디스크 둘만)
+        with open(os.path.join(d, "sas.json"), "w", encoding="utf-8") as f:
+            json.dump({"error": None, "disks": disks["disks"][:2]}, f)
+        r = run(PY + ["tools/make_runner_fixture.py", "--disks", os.path.join(d, "sas.json"), "--base",
+                      os.path.join(ROOT, "tests", "fixtures", "real_ko"), "--out", d, "--name", "runner_disks"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        e = evaluate(os.path.join(d, "sas.json"))
+        self.assertEqual((e["nvmeMaxC"], e["states"]["nvme"]), (None, "NOT_NVME"))
+
 
 @unittest.skipUnless(DOTNET, "dotnet(.NET 10 SDK) 없음")
 class DotnetPoc(unittest.TestCase):

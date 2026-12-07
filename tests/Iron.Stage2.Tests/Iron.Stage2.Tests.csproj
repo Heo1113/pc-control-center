@@ -18,7 +18,9 @@
   <ItemGroup>
     <None Include="..\..\stage2-rc3\tests\fixtures\synthetic_full_read_v1.json" Link="fixtures\read.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\stage2-rc3\tests\fixtures\synthetic_full_sdb_v1.json" Link="fixtures\sdb.json" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Korean HWiNFO 8.61-6135 real-derived fixtures and variants (stage2-rc3/tools/make_real_fixtures.py) -->
-    <None Include="..\..\stage2-rc3\tests\fixtures\real_*_v1.json" LinkBase="fixtures\real" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Korean HWiNFO 8.61-6135 real-derived fixtures, type and drive-bus variants, Windows disk lists, the manifest and the 12-05 replay (stage2-rc3/tools/make_real_fixtures.py) -->
+    <None Include="..\..\stage2-rc3\tests\fixtures\*_v1.json" LinkBase="fixtures\real" CopyToOutputDirectory="PreserveNewest" />
+    <!-- what the JS reference implementation gives for each of them (tools/run_model.js): the production client must give the same -->
+    <None Include="..\..\stage2-rc3\tests\fixtures\expected\*.model.json" LinkBase="fixtures\expected" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

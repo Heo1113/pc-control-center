@@ -19,10 +19,10 @@ REST는 `Live`였고 요청 31/31이 성공했지만 CPU Tctl·CPU 패키지 전
 
 | 규칙 | 내용 |
 |---|---|
-| 별칭 결합 | read 이름이 SDB에 없을 때만 `mapping_rules.json` `readingAliases`(실측 확인분 4개)로 같은 센서·같은 type 키의 SDB 리딩에 결합. SDB `eType`이 type 키와 다르면 결합하지 않음. 표에 없는 번역은 추정하지 않고 N/A |
+| 별칭 결합 | read 이름이 SDB에 없을 때만 `mapping_rules.json` `readingAliases`(실측 확인분 4개)로 같은 센서·같은 type 키의 SDB 리딩에 결합. 표에 없는 번역은 추정하지 않고 N/A. (RC3.4: type·eType 검사는 결합 조건에서 빼고 정확 이름·별칭 모두에 같은 순서로 적용 — `types-and-drive-bus.md`) |
 | CPU | `[#n]`이 같은 그룹(기본·Enhanced)을 합쳐 찾고 가장 작은 번호의 CPU만 사용. 다른 소켓 값은 섞거나 빌리지 않음. 이름은 기본 그룹 이름 |
 | 패키지 전력 | `CPU Package Power`/`Package Power`만. `CPU PPT`(별도 채널)로 대신하지 않음 |
-| NVMe | 기본 온도(`Drive Temperature`/`Temperature`, 한국어 `디스크 온도`)만. `2/3` 보조 온도는 최대 기본 온도에 넣지 않음 |
+| NVMe | 기본 온도(`Drive Temperature`/`Temperature`, 한국어 `디스크 온도`)만. `2/3` 보조 온도는 최대 기본 온도에 넣지 않음. (RC3.4: Windows 디스크와 대응해 버스가 NVMe인 그룹만 — `types-and-drive-bus.md`) |
 | 모호·불일치 | 같은 이름의 리딩이 다른 값이면 `AMBIGUOUS`, 단위가 다르면 `UNIT_MISMATCH` → N/A |
 | 진단 | `mapping.items`에 항목마다 `OK`(exact/alias)·`NO_CANDIDATE`·`NOT_IN_SDB`·`UNIT_MISMATCH`·`AMBIGUOUS`·`NO_VALUE`와 사유. Stage 2는 `HwInfoSensorMapping`으로 세 값의 상태를 따로 내고 probe.json `hwinfoMapping`·summary.md에 기록(REST 연결 상태와 별개). probe 표본에 패키지 전력·NVMe 초당 값 추가 |
 
@@ -91,4 +91,5 @@ REST는 전후 모두 Live, 요청 11/11 성공(연결 성공과 센서 매핑 �
 
 - 별칭은 이번 실측에서 확인한 4개뿐입니다. 다른 한국어 이름(예: CPU 사용량)이나 다른 언어는 실측 SDB/read로 확인한 뒤 추가해야 하며, 그 전에는 N/A와 사유가 표시됩니다.
 - 기본 CPU 그룹의 실제 리딩 목록은 증거에 없어 자리표시입니다.
-- 실제 HWiNFO와의 재대조(같은 30초 절차)와 WireView 실측은 사용자 PC에서 다시 해야 합니다.
+- 실제 HWiNFO와의 재대조(같은 30초 절차)는 실행 17(3847c29)에서 통과했습니다(Codex, 2026-12-07). WireView 실측은 사용자 PC에서 다시 해야 합니다.
+- 그 재대조에서 합성 입력으로 재현된 센서 타입 결함과 SATA의 NVMe 집계 혼입은 `types-and-drive-bus.md`에서 수정했습니다.

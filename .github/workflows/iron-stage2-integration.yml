@@ -29,6 +29,7 @@ env:
   AUDIT_BASE: "71f8af912f410802a1e8976d7abde7ec1a5e70c0" # the build the Windows audit examined (before the IRON-01..12 fixes)
   REAUDIT_BASE: "d5ff366f37dfc9866ed5a7dc7f408efe840a2a2a" # the build the independent re-audit examined (code of e761afe)
   RESIDUAL_BASE: "a103abb44ddddfbb11eb1383e578dd51281d46b7" # the build the independent check of the re-audit fixes examined
+  MAPPING_BASE: "3847c29bbda5e313f9002a262a51d78c8432671a" # the build the real 30 s HWiNFO re-check passed (run 17), before the sensor type and drive bus fixes
 
 jobs:
   linux:
@@ -254,7 +255,7 @@ jobs:
           dotnet publish tools/Iron.ProcessIdentity.Bench -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o "$k/bench"
           if ($LASTEXITCODE -ne 0) { throw 'bench publish failed' }
           Get-ChildItem "$k/hwinfo", "$k/bench" -Filter *.pdb | Remove-Item
-          Copy-Item stage2-verify/*.ps1, tools/ci/Check-Stage2Probe.ps1 "$k/scripts/"
+          Copy-Item stage2-verify/*.ps1, tools/ci/Check-Stage2Probe.ps1, tools/ci/Get-WindowsDiskList.ps1 "$k/scripts/"
           Copy-Item stage2-verify/README_실기검증.md "$k/"
           Get-ChildItem $k -Recurse -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName).Hash.ToLowerInvariant(), $_.FullName.Substring((Resolve-Path $k).Path.Length + 1) } | Set-Content "$k/SHA256SUMS.txt"
           "kit: $((Get-ChildItem $k -Recurse -File | Measure-Object Length -Sum).Sum / 1MB) MB"
@@ -318,6 +319,10 @@ jobs:
           # real HWiNFO 8.61-6135 Korean response (30 s comparison): Enhanced CPU group, Korean names, base NVMe temperature
           dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build -- --filter-class "*RealSensorMappingTests"
           if ($LASTEXITCODE -ne 0) { throw 'real sensor mapping tests failed' }
+          # run 17 (3847c29) reproductions: string eType / no type key / type key 4 with W accepted, exact names unchecked;
+          # NVMe 43 + SATA 65 gave 65 — every fixture through the production client = the JS reference, disk list cached
+          dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build -- --filter-class "*SensorTypeAndDriveBusTests"
+          if ($LASTEXITCODE -ne 0) { throw 'sensor type and drive bus tests failed' }
           dotnet test --project tests/Iron.App.Tests -c Release --no-build -- --filter-method "*Reaudit*" --filter-method "*Residual02*"
           if ($LASTEXITCODE -ne 0) { throw 'IRON-02/05 window tests failed' }
           dotnet test --project tests/Iron.ProcessIdentity.Tests -c Release --no-build -- --filter-method "*DisposeWhileAWorkerOutlasts*"
@@ -336,7 +341,7 @@ jobs:
           }
           '20/20 runs passed'
 
-      - name: Publish this branch and d5ff366 (before the re-audit fixes)
+      - name: Publish this branch, d5ff366 (before the re-audit fixes), a103abb and 3847c29 (before the type / drive bus fixes)
         id: publish
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -347,6 +352,9 @@ jobs:
           git fetch --no-tags --depth=1 origin $env:RESIDUAL_BASE
           git worktree add residual FETCH_HEAD
           ./residual/scripts/iron-publish.ps1 -OutputDir dist-residual | Out-Null
+          git fetch --no-tags --depth=1 origin $env:MAPPING_BASE
+          git worktree add mapping FETCH_HEAD
+          ./mapping/scripts/iron-publish.ps1 -OutputDir dist-mapping | Out-Null
           New-Item -ItemType Directory -Force -Path dist/reaudit | Out-Null
 
       - name: IRON-12 - the package does not depend on the checkout's build history (3 checkouts, one with spaces)
@@ -395,13 +403,17 @@ jobs:
           "## this branch (required: every check must pass)"
           ./tools/ci/Test-HwInfoCombinations.ps1 -Exe dist/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/combo-after
 
-      - name: Real HWiNFO 8.61-6135 Korean response - CPU Tctl, package power, NVMe through the real probe (a103abb before vs this branch)
+      - name: Real HWiNFO 8.61-6135 Korean response, sensor types, this runner's disks - through the real probe (a103abb, 3847c29 before vs this branch)
         if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         run: |
-          "## a103abb (before, report only)"
+          # expected values: JS reference model (eval_frame.js) + this runner's disk list from CIM; IRON reads its own (SetupAPI + IOCTL)
+          $fx = 'real_ko', 'real_ko_enhanced_first', 'runner_disks', 'type_etype_string', 'type_no_type_key', 'type_unexpected_key'
+          "## a103abb (before the Korean mapping, report only)"
           ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist-residual/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-before -ReportOnly
+          "## 3847c29 (before the sensor type and drive bus fixes, report only)"
+          ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist-mapping/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-before-3847c29 -Fixtures $fx -ReportOnly
           "## this branch (required)"
-          ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-after
+          ./tools/ci/Test-RealSensorMapping.ps1 -Exe dist/Iron.App-win-x64/Iron.App.exe -Out dist/reaudit/real-after -Fixtures $fx
 
       - name: IRON-05 - real data refuses the mock-only device states (--usb-released, --mock-state)
         if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
@@ -527,6 +539,7 @@ jobs:
                 Copy-Item -LiteralPath (Resolve-Path dist/Iron.App-win-x64/Iron.App.exe).Path -Destination "$kit\IRON\Iron.App.exe"
                 Get-ChildItem "$($b[1])/*.ps1" | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination "$kit\scripts\$($_.Name)" }
                 Copy-Item -LiteralPath (Resolve-Path "$($b[2])/Check-Stage2Probe.ps1").Path -Destination "$kit\scripts\Check-Stage2Probe.ps1"
+                if (Test-Path -LiteralPath "$($b[2])/Get-WindowsDiskList.ps1") { Copy-Item -LiteralPath (Resolve-Path "$($b[2])/Get-WindowsDiskList.ps1").Path -Destination "$kit\scripts\Get-WindowsDiskList.ps1" }
                 $log = Join-Path (Resolve-Path dist/reaudit).Path "kit-brackets-$($b[0])-$($sh[0])"
                 $r = [ordered]@{ Scripts = $b[0]; Shell = $sh[0] }
                 $probeOut = "$results\probe out"

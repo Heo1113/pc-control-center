@@ -1,0 +1,28 @@
+{
+ "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+ "error": null,
+ "disks": [
+  {
+   "number": 0,
+   "model": "SSD A 4TB",
+   "friendlyName": "SSD A 4TB",
+   "serial": "FAKE-SN-0",
+   "busType": 17,
+   "letters": [
+    "C",
+    "E",
+    "F"
+   ]
+  },
+  {
+   "number": 2,
+   "model": "SATA SSD C 1TB",
+   "friendlyName": "SATA SSD C 1TB",
+   "serial": "FAKE-SN-2",
+   "busType": 11,
+   "letters": [
+    "D"
+   ]
+  }
+ ]
+}

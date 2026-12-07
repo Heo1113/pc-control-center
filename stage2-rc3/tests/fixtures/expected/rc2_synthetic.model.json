@@ -69,6 +69,7 @@
   },
   "dimms": [],
   "nvme": [],
+  "drives": [],
   "wireview": {
    "present": true,
    "completeness": "INCOMPLETE",

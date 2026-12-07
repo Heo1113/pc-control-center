@@ -1,5 +1,5 @@
 {
- "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름은 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+ "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
  "Version": 1,
  "Timestamp RS ms": 1796470929195.7,
  "Timestamp ms": 1796470929368.735,
@@ -33,7 +33,7 @@
    }
   }
  },
- "S.M.A.R.T.: NVMe SSD A [C:]": {
+ "S.M.A.R.T.: SSD A 4TB [C:]": {
   "디스크 온도": {
    "1": {
     "Value": "43"
@@ -50,7 +50,7 @@
    }
   }
  },
- "S.M.A.R.T.: NVMe SSD B [D:]": {
+ "S.M.A.R.T.: SSD B 1TB [G:]": {
   "디스크 온도": {
    "1": {
     "Value": "38"

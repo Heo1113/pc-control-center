@@ -14,13 +14,23 @@ namespace Iron.Stage2.HwInfo;
 /// <param name="Generation">HWiNFO sensor generation (+1 on a confirmed restart, see <see cref="MeasurementClock"/>).</param>
 /// <param name="Mapping">How each of the three values was found in HWiNFO's response (or why it is N/A): a live REST connection
 /// and a mapped sensor are separate questions.</param>
+/// <param name="Drives">Each HWiNFO drive group and whether it was confirmed as an NVMe drive against the Windows disk list.</param>
 public sealed record HwInfoValues(DateTimeOffset At, double? CpuTctlC, double? CpuPackagePowerW, double? NvmeMaxTempC, Stage2WireView WireView,
-    double? MeasuredMs = null, long Sequence = 0, bool Synthetic = false, int Generation = 0, IReadOnlyList<HwInfoSensorMapping>? Mapping = null);
+    double? MeasuredMs = null, long Sequence = 0, bool Synthetic = false, int Generation = 0, IReadOnlyList<HwInfoSensorMapping>? Mapping = null,
+    IReadOnlyList<HwInfoDrive>? Drives = null);
+
+/// <summary>
+/// One HWiNFO drive group ("S.M.A.R.T.: …") matched to a Windows physical disk: <paramref name="Class"/> NVME (counted in the highest
+/// base NVMe temperature), NOT_NVME (another bus, e.g. SATA) or UNCONFIRMED (no unique disk, no list, or a bus such as USB/RAID that
+/// does not show the protocol behind it) — never guessed from the name.
+/// </summary>
+public sealed record HwInfoDrive(string Sensor, string Class, int? Disk, string? Bus, string? Basis, string? Reason);
 
 /// <summary>
 /// One IRON value from HWiNFO and the RC3 mapping result for it: <paramref name="State"/> OK (with the read key and whether
 /// it joined the SDB by exact name or by a verified localized alias) or why it is N/A (NO_CANDIDATE, NOT_IN_SDB,
-/// UNIT_MISMATCH, AMBIGUOUS, NO_VALUE). Values that do not map are never estimated.
+/// UNIT_MISMATCH, AMBIGUOUS, NO_VALUE, TYPE_MISSING, TYPE_INVALID, TYPE_MISMATCH; for the NVMe value also NOT_NVME and BUS_UNCONFIRMED
+/// when no drive group is a confirmed NVMe drive). Values that do not map are never estimated.
 /// </summary>
 public sealed record HwInfoSensorMapping(string Item, string State, string? Key, string? Join, string? Reason);
 
@@ -29,8 +39,9 @@ public sealed record HwInfoSensorMapping(string Item, string State, string? Key,
 /// <summary>The last accepted measurement as the clock knows it, also while its values are hidden (probe and soak diagnostics).</summary>
 public sealed record HwInfoClockInfo(double? MeasuredMs, int Generation, long Sequence, int PinRun);
 
+/// <param name="DiskListReads">How many times the Windows disk list was read for the drive mapping (cached; not once per read).</param>
 public sealed record HwInfoStats(long Requests, long Ok, long Failed, long SkippedLate, double LongestFailMs, long SdbLoads, long Invalid = 0, long Frozen = 0,
-    long Measurements = 0);
+    long Measurements = 0, int DiskListReads = 0);
 
 /// <summary>
 /// Read-only HWiNFO REST client for the IRON window (GET /api/sensors/sdb and /api/sensors/read on a loopback address).
@@ -82,11 +93,16 @@ public sealed class HwInfoRestSource : IDisposable
     private readonly MeasurementClock _clock = new();
     private readonly PinRun _pins = new();
     private readonly double _maxFrozenMs;
+    private readonly DiskInventoryCache _disks;
+    private readonly System.Text.RegularExpressions.Regex _driveGroup;
 
     /// <summary>Largest /api/sensors/read or /sdb body accepted (a real HWiNFO read is a few hundred KB at most).</summary>
     public const int MaxResponseBytes = 8 * 1024 * 1024;
 
-    public HwInfoRestSource(Uri baseUrl, TimeSpan interval, IronConfig? config = null, TimeProvider? time = null, HttpMessageHandler? handler = null)
+    /// <param name="disks">Reads the Windows physical disk list for the drive mapping (default: Windows storage queries, see
+    /// <see cref="Windows.DiskInventoryReader"/>; tests pass a fixed list). Cached by <see cref="DiskInventoryCache"/>.</param>
+    public HwInfoRestSource(Uri baseUrl, TimeSpan interval, IronConfig? config = null, TimeProvider? time = null, HttpMessageHandler? handler = null,
+        Func<DiskInventory>? disks = null)
     {
         ValidateBase(baseUrl);
         _base = baseUrl;
@@ -95,10 +111,29 @@ public sealed class HwInfoRestSource : IDisposable
         _time = time ?? TimeProvider.System;
         _startTs = _time.GetTimestamp();
         _maxFrozenMs = _config.Gates.GetProperty("freshness").GetProperty("maxFrozenMs").GetDouble();
+        _disks = new DiskInventoryCache(disks ?? DefaultDisks, _time);
+        _driveGroup = IronModel.Re(_config.Rules.GetProperty("groups").GetProperty("nvme").GetProperty("sensor").GetString()!);
         var (connect, request) = Timeouts(_interval);
         _requestLimit = request;
         _http = new HttpClient(handler ?? CreateHandler(connect)) { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = MaxResponseBytes };
         _snap = new Snapshot(null, new SourceStatus("HWiNFO REST", SourceState.Off, baseUrl.ToString()), 0, 0);
+    }
+
+    private static DiskInventory DefaultDisks() =>
+        OperatingSystem.IsWindows() ? Windows.DiskInventoryReader.Read() : new DiskInventory([], "Windows가 아니어서 디스크 목록을 읽지 않음");
+
+    /// <summary>The Windows disk list last read for the drive mapping (null before a response with a drive group). No serial numbers are shown from it.</summary>
+    public DiskInventory? DiskList => _disks.Last;
+
+    /// <summary>The drive groups of the last mapped response and how each was classified (NVMe or not, and why).</summary>
+    public IReadOnlyList<HwInfoDrive>? Drives => _snap.Values?.Drives;
+
+    /// <summary>The RC3 mapping with the Windows disk list for this read's drive groups (read from the cache).</summary>
+    private JsonObject MapWithDisks(JsonElement read, Dictionary<string, SdbMeta> sdb, string source)
+    {
+        var frame = IronModel.ParseRead(read);
+        var drives = _disks.For(frame.Rows.Select(r => r.Sensor).Where(x => _driveGroup.IsMatch(x)));
+        return IronModel.MapFrame(frame, sdb, source, _config, drives: drives);
     }
 
     /// <summary>The read-only loopback contract as a check on the address (IRON-03).</summary>
@@ -221,7 +256,7 @@ public sealed class HwInfoRestSource : IDisposable
     public HwInfoValues? Latest => Read().Values;
 
     public HwInfoStats Stats => new(Interlocked.Read(ref _requests), Interlocked.Read(ref _ok), Interlocked.Read(ref _failed), Interlocked.Read(ref _skipped),
-        _longestFail, Interlocked.Read(ref _sdbLoads), Interlocked.Read(ref _invalid), Interlocked.Read(ref _frozen), Interlocked.Read(ref _measurements));
+        _longestFail, Interlocked.Read(ref _sdbLoads), Interlocked.Read(ref _invalid), Interlocked.Read(ref _frozen), Interlocked.Read(ref _measurements), _disks.Loads);
 
     private long _measurements;
 
@@ -440,7 +475,7 @@ public sealed class HwInfoRestSource : IDisposable
     internal void Accept(JsonElement read, Dictionary<string, SdbMeta> sdb)
     {
         var synthetic = IsSynthetic(read);
-        var model = IronModel.MapFrame(IronModel.ParseRead(read), sdb, synthetic ? "SYNTHETIC" : "LIVE", _config);
+        var model = MapWithDisks(read, sdb, synthetic ? "SYNTHETIC" : "LIVE");
         var now = NowMs;
         var h = model["hwinfo"]!;
         var ts = h["timestampMs"] is JsonNode t ? t.GetValue<double>() : (double?)null;
@@ -505,7 +540,7 @@ public sealed class HwInfoRestSource : IDisposable
         || read.EnumerateObject().Any(p => p.Name.StartsWith("System: Synthetic", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>One /api/sensors/read through the RC3 mapping (units checked against the SDB) to the values IRON shows (no freshness).</summary>
-    internal HwInfoValues Map(JsonElement read, Dictionary<string, SdbMeta> sdb, DateTimeOffset at) => Extract(IronModel.MapFrame(IronModel.ParseRead(read), sdb, "LIVE", _config), at);
+    internal HwInfoValues Map(JsonElement read, Dictionary<string, SdbMeta> sdb, DateTimeOffset at) => Extract(MapWithDisks(read, sdb, "LIVE"), at);
 
     internal static HwInfoValues Extract(JsonObject model, DateTimeOffset at)
     {
@@ -536,7 +571,14 @@ public sealed class HwInfoRestSource : IDisposable
                 Completeness: completeness);
         }
 
-        return new HwInfoValues(at, D(cpu?["tctlC"]), D(cpu?["packagePowerW"]), nvme.Count > 0 ? nvme.Max() : null, wire, Mapping: MappingOf(model));
+        return new HwInfoValues(at, D(cpu?["tctlC"]), D(cpu?["packagePowerW"]), nvme.Count > 0 ? nvme.Max() : null, wire, Mapping: MappingOf(model), Drives: DrivesOf(model));
+    }
+
+    internal static IReadOnlyList<HwInfoDrive> DrivesOf(JsonObject model)
+    {
+        static string? S(JsonNode? n) => n?.GetValue<string>();
+        return model["drives"]?.AsArray().Where(d => d is not null).Select(d => new HwInfoDrive(S(d!["sensor"]) ?? "", S(d["class"]) ?? "?",
+            d["disk"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : null, S(d["bus"]), S(d["basis"]), S(d["reason"]))).ToList() ?? [];
     }
 
     /// <summary>The RC3 mapping result for CPU Tctl, CPU package power and the highest base NVMe temperature.</summary>
@@ -553,19 +595,28 @@ public sealed class HwInfoRestSource : IDisposable
         }
 
         var drives = items.Where(x => S(x["item"]) == "nvme.temp").ToList();
+        // drives that are not confirmed NVMe drives (another bus, or no unique disk / unknown bus) are listed but never counted
+        static bool Excluded(string? state) => state is "NOT_NVME" or "BUS_UNCONFIRMED";
         HwInfoSensorMapping nvme;
         if (drives.Count == 0)
         {
-            nvme = new HwInfoSensorMapping("NVMe 최대 기본 온도", "NO_CANDIDATE", null, null, "HWiNFO 응답에 S.M.A.R.T./NVMe 센서 그룹 없음");
+            nvme = new HwInfoSensorMapping("NVMe 최대 기본 온도", "NO_CANDIDATE", null, null, "HWiNFO 응답에 S.M.A.R.T. 드라이브 그룹 없음");
         }
         else
         {
-            var ok = drives.Where(d => S(d["state"]) == "OK").ToList();
+            var confirmed = drives.Where(d => !Excluded(S(d["state"]))).ToList();
+            var ok = confirmed.Where(d => S(d["state"]) == "OK").ToList();
             var notes = drives.Where(d => S(d["state"]) != "OK").Select(d => S(d["sensor"]) + ": " + S(d["state"]) + " — " + S(d["reason"])).ToList();
-            nvme = new HwInfoSensorMapping("NVMe 최대 기본 온도", ok.Count > 0 ? "OK" : S(drives[0]["state"]) ?? "?",
+            var state = ok.Count > 0 ? "OK"
+                : confirmed.Count > 0 ? S(confirmed[0]["state"]) ?? "?"
+                : drives.Any(d => S(d["state"]) == "BUS_UNCONFIRMED") ? "BUS_UNCONFIRMED" : "NOT_NVME";
+            var head = ok.Count > 0 ? $"기본 온도 {ok.Count}/{confirmed.Count}개 NVMe 드라이브"
+                : confirmed.Count > 0 ? "기본 온도를 읽은 NVMe 드라이브 없음"
+                : $"NVMe로 확인된 드라이브 없음(드라이브 그룹 {drives.Count}개)";
+            nvme = new HwInfoSensorMapping("NVMe 최대 기본 온도", state,
                 ok.Count > 0 ? string.Join(", ", ok.Select(d => S(d["key"]))) : null,
                 ok.Count > 0 ? string.Join(",", ok.Select(d => S(d["join"])).Distinct()) : null,
-                (ok.Count > 0 ? $"기본 온도 {ok.Count}/{drives.Count}개 드라이브" : "기본 온도를 읽은 드라이브 없음") + (notes.Count > 0 ? " · " + string.Join(" · ", notes) : ""));
+                head + (notes.Count > 0 ? " · " + string.Join(" · ", notes) : ""));
         }
 
         return [One("CPU Tctl", "cpu.tctl"), One("CPU 패키지 전력", "cpu.packagePower"), nvme];

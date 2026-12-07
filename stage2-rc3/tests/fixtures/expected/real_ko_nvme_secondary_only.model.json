@@ -46,14 +46,42 @@
   "dimms": [],
   "nvme": [
    {
-    "sensor": "S.M.A.R.T.: NVMe SSD A [C:]",
+    "sensor": "S.M.A.R.T.: SSD A 4TB [C:]",
+    "disk": 0,
     "temp": 43,
     "remainingLife": null
    },
    {
-    "sensor": "S.M.A.R.T.: NVMe SSD B [D:]",
+    "sensor": "S.M.A.R.T.: SSD B 1TB [G:]",
+    "disk": 1,
     "temp": null,
     "remainingLife": null
+   }
+  ],
+  "drives": [
+   {
+    "sensor": "S.M.A.R.T.: SSD A 4TB [C:]",
+    "class": "NVME",
+    "disk": 0,
+    "busType": 17,
+    "bus": "NVMe",
+    "basis": "드라이브 문자 C:·모델명",
+    "letters": [
+     "C"
+    ],
+    "reason": "Windows 디스크 0(드라이브 문자 C:·모델명) 버스 NVMe"
+   },
+   {
+    "sensor": "S.M.A.R.T.: SSD B 1TB [G:]",
+    "class": "NVME",
+    "disk": 1,
+    "busType": 17,
+    "bus": "NVMe",
+    "basis": "드라이브 문자 G:·모델명",
+    "letters": [
+     "G"
+    ],
+    "reason": "Windows 디스크 1(드라이브 문자 G:·모델명) 버스 NVMe"
    }
   ],
   "wireview": {
@@ -84,7 +112,7 @@
      "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced|CPU 패키지 전력 소비|5"
     ],
     "nvme.temp": [
-     "S.M.A.R.T.: NVMe SSD A [C:]|디스크 온도|1"
+     "S.M.A.R.T.: SSD A 4TB [C:]|디스크 온도|1"
     ]
    },
    "resolved": {
@@ -148,15 +176,15 @@
     },
     {
      "item": "nvme.temp",
-     "sensor": "S.M.A.R.T.: NVMe SSD A [C:]",
+     "sensor": "S.M.A.R.T.: SSD A 4TB [C:]",
      "state": "OK",
-     "key": "S.M.A.R.T.: NVMe SSD A [C:]|디스크 온도|1",
+     "key": "S.M.A.R.T.: SSD A 4TB [C:]|디스크 온도|1",
      "join": "alias",
-     "reason": "현지화 이름을 SDB 리딩 S.M.A.R.T.: NVMe SSD A [C:]|Drive Temperature|1에 결합"
+     "reason": "현지화 이름을 SDB 리딩 S.M.A.R.T.: SSD A 4TB [C:]|Drive Temperature|1에 결합; Windows 디스크 0(드라이브 문자 C:·모델명) 버스 NVMe"
     },
     {
      "item": "nvme.remainingLife",
-     "sensor": "S.M.A.R.T.: NVMe SSD A [C:]",
+     "sensor": "S.M.A.R.T.: SSD A 4TB [C:]",
      "state": "NO_CANDIDATE",
      "key": null,
      "join": null,
@@ -164,15 +192,15 @@
     },
     {
      "item": "nvme.temp",
-     "sensor": "S.M.A.R.T.: NVMe SSD B [D:]",
+     "sensor": "S.M.A.R.T.: SSD B 1TB [G:]",
      "state": "NO_CANDIDATE",
      "key": null,
      "join": null,
-     "reason": "이름이 맞는 리딩 없음"
+     "reason": "이름이 맞는 리딩 없음; Windows 디스크 1(드라이브 문자 G:·모델명) 버스 NVMe"
     },
     {
      "item": "nvme.remainingLife",
-     "sensor": "S.M.A.R.T.: NVMe SSD B [D:]",
+     "sensor": "S.M.A.R.T.: SSD B 1TB [G:]",
      "state": "NO_CANDIDATE",
      "key": null,
      "join": null,

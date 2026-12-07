@@ -120,16 +120,26 @@ internal static class Program
     private static JsonElement LoadJson(string path) => JsonDocument.Parse(File.ReadAllText(path)).RootElement.Clone();
 
     // ---------- selftest ----------
-    private static readonly (string Name, string Read, string Sdb, string Source)[] Frames =
+    private static readonly (string Name, string Read, string Sdb, string Source, string? Drives)[] SyntheticFrames =
     [
-        ("synthetic_full", "synthetic_full_read_v1.json", "synthetic_full_sdb_v1.json", "SYNTHETIC"),
-        ("synthetic_mismatch", "synthetic_mismatch_read_v1.json", "synthetic_mismatch_sdb_v1.json", "SYNTHETIC"),
-        ("rc2_synthetic", "synthetic_read_v1.json", "synthetic_sdb_v1.json", "SYNTHETIC"),
-        // 한국어 HWiNFO 실측에서 만든 비식별 픽스처와 변형(tools/make_real_fixtures.py, tools/run_model.js REAL과 같은 목록)
-        .. new[] { "real_ko", "real_ko_enhanced_first", "real_en", "real_ko_two_cpus", "real_ko_cpu0_missing", "real_ko_duplicate_tctl",
-            "real_ko_duplicate_same", "real_ko_unit_mismatch", "real_ko_nvme_secondary_only", "real_ko_unknown_alias" }
-            .Select(n => (n, n + "_read_v1.json", n + "_sdb_v1.json", "OFFLINE_JSON")),
+        ("synthetic_full", "synthetic_full_read_v1.json", "synthetic_full_sdb_v1.json", "SYNTHETIC", null),
+        ("synthetic_mismatch", "synthetic_mismatch_read_v1.json", "synthetic_mismatch_sdb_v1.json", "SYNTHETIC", null),
+        ("rc2_synthetic", "synthetic_read_v1.json", "synthetic_sdb_v1.json", "SYNTHETIC", null),
     ];
+
+    /// <summary>합성 픽스처 + 한국어 HWiNFO 실측에서 만든 비식별 픽스처와 변형(tools/make_real_fixtures.py의 real_manifest_v1.json, run_model.js와 같은 목록).</summary>
+    private static List<(string Name, string Read, string Sdb, string Source, string? Drives)> Frames(string fx)
+    {
+        var list = SyntheticFrames.ToList();
+        foreach (var f in LoadJson(Path.Combine(fx, "real_manifest_v1.json")).GetProperty("frames").EnumerateArray())
+        {
+            var d = f.GetProperty("drives");
+            list.Add((f.GetProperty("name").GetString()!, f.GetProperty("read").GetString()!, f.GetProperty("sdb").GetString()!, "OFFLINE_JSON",
+                d.ValueKind == JsonValueKind.String ? d.GetString() : null));
+        }
+
+        return list;
+    }
 
     private static readonly string[] Seqs = ["seq_latch_release", "seq_frozen", "seq_invalid", "seq_age"];
 
@@ -142,10 +152,33 @@ internal static class Program
         Directory.CreateDirectory(outDir);
         var results = new Dictionary<string, JsonObject>();
 
-        foreach (var (name, read, sdb, source) in Frames)
+        foreach (var (name, read, sdb, source, drivesFile) in Frames(fx))
         {
-            var model = IronModel.MapFrame(IronModel.ParseRead(LoadJson(Path.Combine(fx, read))), IronModel.ParseSdb(LoadJson(Path.Combine(fx, sdb))), source, cfg);
+            var drives = drivesFile is null ? null : DiskInventory.FromJson(LoadJson(Path.Combine(fx, drivesFile)));
+            var model = IronModel.MapFrame(IronModel.ParseRead(LoadJson(Path.Combine(fx, read))), IronModel.ParseSdb(LoadJson(Path.Combine(fx, sdb))), source, cfg, drives: drives);
             results[name + ".model.json"] = new JsonObject { ["fixture"] = name, ["model"] = model, ["g2"] = IronModel.EvaluateG2((JsonObject)model.DeepClone(), cfg) };
+        }
+
+        // 12-05 원응답 140개 재생(run_model.js replayResult와 같다)
+        {
+            var rp = LoadJson(Path.Combine(fx, "real_ko_replay_v1.json"));
+            var sdb = IronModel.ParseSdb(rp.GetProperty("sdb"));
+            var drives = DiskInventory.FromJson(rp.GetProperty("drives"));
+            var frames = new JsonArray();
+            foreach (var f in rp.GetProperty("frames").EnumerateArray())
+            {
+                var m = IronModel.MapFrame(IronModel.ParseRead(f.GetProperty("read")), sdb, "OFFLINE_JSON", cfg, drives: drives);
+                var temps = m["nvme"]!.AsArray().Select(x => x!["temp"]).Where(x => x is not null).Select(x => x!.GetValue<double>()).ToList();
+                JsonArray St(string k) => Js.Arr(m["mapping"]!["items"]!.AsArray().Where(i => i!["item"]!.GetValue<string>() == k).Select(i => i!["state"]!.DeepClone()));
+                frames.Add(new JsonObject
+                {
+                    ["ts"] = m["hwinfo"]!["timestampMs"]!.DeepClone(), ["tctlC"] = m["cpu"]!["tctlC"]?.DeepClone(), ["packagePowerW"] = m["cpu"]!["packagePowerW"]?.DeepClone(),
+                    ["nvmeMaxC"] = temps.Count > 0 ? temps.Max() : null, ["nvmeDrives"] = temps.Count,
+                    ["states"] = new JsonArray(St("cpu.tctl"), St("cpu.packagePower"), St("nvme.temp")),
+                });
+            }
+
+            results["real_ko_replay.replay.json"] = new JsonObject { ["fixture"] = "real_ko_replay", ["frames"] = frames };
         }
 
         foreach (var name in Seqs)

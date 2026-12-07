@@ -73,11 +73,17 @@
     "temp": 465
    }
   ],
-  "nvme": [
+  "nvme": [],
+  "drives": [
    {
     "sensor": "S.M.A.R.T.: Samsung SSD 990 PRO 2TB",
-    "temp": 48,
-    "remainingLife": 99
+    "class": "UNCONFIRMED",
+    "disk": null,
+    "busType": null,
+    "bus": null,
+    "basis": null,
+    "letters": [],
+    "reason": "Windows 장치 목록 없음 — 버스를 확인할 수 없어 NVMe로 세지 않음"
    }
   ],
   "wireview": {
@@ -215,12 +221,6 @@
     "dimm.temp": [
      "DDR5 DIMM [#0] (SPD)|SPD Hub Temperature|1"
     ],
-    "nvme.temp": [
-     "S.M.A.R.T.: Samsung SSD 990 PRO 2TB|Drive Temperature|1"
-    ],
-    "nvme.remainingLife": [
-     "S.M.A.R.T.: Samsung SSD 990 PRO 2TB|Drive Remaining Life|7"
-    ],
     "wireview.totalPower": [
      "Thermal Grizzly WireView Pro II|Total Power|5"
     ]
@@ -247,8 +247,6 @@
     "ram.availableMB": "System: Synthetic Test|Physical Memory Available|8",
     "ram.loadPct": "System: Synthetic Test|Physical Memory Load|7",
     "dimm.temp": "DDR5 DIMM [#0] (SPD)|SPD Hub Temperature|1",
-    "nvme.temp": "S.M.A.R.T.: Samsung SSD 990 PRO 2TB|Drive Temperature|1",
-    "nvme.remainingLife": "S.M.A.R.T.: Samsung SSD 990 PRO 2TB|Drive Remaining Life|7",
     "wireview.pin1": "Thermal Grizzly WireView Pro II|Pin 1 Current|4",
     "wireview.pin2": "Thermal Grizzly WireView Pro II|Pin 2 Current|4",
     "wireview.pin3": "Thermal Grizzly WireView Pro II|Pin 3 Current|4",
@@ -429,18 +427,10 @@
     {
      "item": "nvme.temp",
      "sensor": "S.M.A.R.T.: Samsung SSD 990 PRO 2TB",
-     "state": "OK",
-     "key": "S.M.A.R.T.: Samsung SSD 990 PRO 2TB|Drive Temperature|1",
-     "join": "exact",
-     "reason": null
-    },
-    {
-     "item": "nvme.remainingLife",
-     "sensor": "S.M.A.R.T.: Samsung SSD 990 PRO 2TB",
-     "state": "OK",
-     "key": "S.M.A.R.T.: Samsung SSD 990 PRO 2TB|Drive Remaining Life|7",
-     "join": "exact",
-     "reason": null
+     "state": "BUS_UNCONFIRMED",
+     "key": null,
+     "join": null,
+     "reason": "Windows 장치 목록 없음 — 버스를 확인할 수 없어 NVMe로 세지 않음"
     },
     {
      "item": "wireview.totalPower",
@@ -569,12 +559,8 @@
    "dimm.temp": [
     true
    ],
-   "nvme.temp": [
-    true
-   ],
-   "nvme.remainingLife": [
-    true
-   ]
+   "nvme.temp": [],
+   "nvme.remainingLife": []
   }
  }
 }

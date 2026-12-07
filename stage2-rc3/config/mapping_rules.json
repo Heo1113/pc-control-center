@@ -54,18 +54,51 @@
       "디스크 온도 3"
     ]
   },
+  "typeCheck": {
+    "_note": "센서별 허용 type 키(readings.*.types)를 정확 이름·별칭 결합 모두에 같이 적용합니다. 근거: 공식 HWiNFO_REST_API_SKILL.md(malikm/HWiNFO@97f5d5d)의 type 키 표(0 NONE, 1 TEMP, 2 VOLT, 3 FAN, 4 CURRENT, 5 POWER, 6 CLOCK, 7 USAGE, 8 OTHER — type은 항상 트리 단계이며 Value만 담음)와 SDB tReadingType.eType(같은 0..8 이름), 실측(12-05·12-07 6135 한국어: Tctl 1/eType 1/°C, CPU 패키지 전력 5/5/W, 디스크 온도 1/1/°C), 기존 픽스처(모두 같은 type). 판정: read type 키가 없으면 TYPE_MISSING, 허용 목록 밖이면 TYPE_MISMATCH, SDB eType이 있으나 0 이상 정수가 아니면(문자열·소수·null 등) TYPE_INVALID, 정수인데 type 키와 다르면 TYPE_MISMATCH, 단위가 규칙과 다르면 UNIT_MISMATCH — 모두 N/A. eType이 없으면(tReadingType 또는 eType 키 없음) 명세상 필수인 type 키로 판정하고 사유에 '호환'을 남깁니다: 명세는 eType의 생략 여부를 말하지 않고, type 키가 같은 분류를 이미 담기 때문입니다(실측 응답은 모두 eType을 냈으므로 실측 통과는 이 허용에 기대지 않음). typeUnits는 type 이름에 맞는 단위 표(명세는 type과 단위의 관계를 정하지 않으므로 IRON 규칙)이며, types가 있는 규칙의 단위가 이 표를 벗어나면 설정 검사(checkRules)가 실패합니다. types는 실측 근거가 있는 세 값에만 둡니다(그 밖의 규칙은 기존과 같음).",
+    "typeUnits": {
+      "1": [
+        "°C",
+        "°F"
+      ],
+      "2": [
+        "V"
+      ],
+      "3": [
+        "RPM"
+      ],
+      "4": [
+        "A"
+      ],
+      "5": [
+        "W"
+      ],
+      "6": [
+        "MHz"
+      ],
+      "7": [
+        "%"
+      ]
+    }
+  },
   "groups": {
     "cpu": {
       "sensor": "^CPU \\[#(\\d+)\\]",
       "readings": {
         "tctl": {
           "name": "^(CPU \\()?Tctl/Tdie\\)?$",
+          "types": [
+            "1"
+          ],
           "units": [
             "°C"
           ]
         },
         "packagePower": {
           "name": "^(CPU Package Power|Package Power)$",
+          "types": [
+            "5"
+          ],
           "units": [
             "W"
           ],
@@ -165,10 +198,13 @@
       }
     },
     "nvme": {
-      "sensor": "S\\.M\\.A\\.R\\.T\\.|NVMe",
+      "sensor": "^S\\.M\\.A\\.R\\.T\\.:",
       "readings": {
         "temp": {
           "name": "^Drive Temperature$|^Temperature$",
+          "types": [
+            "1"
+          ],
           "units": [
             "°C"
           ],
@@ -180,7 +216,8 @@
             "%"
           ]
         }
-      }
+      },
+      "_note": "드라이브 그룹(S.M.A.R.T.)은 이름만으로 NVMe로 세지 않습니다. Windows 물리 디스크 목록(번호·모델·일련번호·STORAGE_BUS_TYPE·드라이브 문자)과 그룹 이름의 일련번호(괄호, 정확히 같을 때)·드라이브 문자(모든 문자를 가진 디스크가 하나이고 모델명도 같을 때 — Windows 이름이 잘린 경우에만 12자 이상 앞부분 일치 인정)·모델명(같은 모델 디스크가 하나일 때) 순서로 맞추고, 그 디스크의 버스가 NVMe(17)일 때만 최대 기본 온도에 넣습니다. 모델명에 'NVMe'가 있는지는 보지 않습니다. 대응이 모호하거나 목록이 없거나 버스가 USB·RAID·SCSI·Unknown이면 NVMe로 세지 않고 사유를 남깁니다(BUS_UNCONFIRMED). SATA 등 확실히 다른 버스는 NOT_NVME."
     },
     "wireview": {
       "sensor": "WireView",

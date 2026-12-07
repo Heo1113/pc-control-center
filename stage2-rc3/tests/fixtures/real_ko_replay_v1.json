@@ -1,0 +1,10413 @@
+{
+ "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다. 12-05 원응답 140개(시각·값)를 재생.",
+ "sdb": {
+  "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+  "Version": 1,
+  "CPU [#0]: AMD Ryzen 7 9800X3D": {
+   "Core Clocks (avg)": {
+    "6": {
+     "hide": 0,
+     "monitoring": 1,
+     "logging": 1,
+     "Unit": "MHz",
+     "Tooltip": "Core Clocks (avg)",
+     "tSensorLocation": {},
+     "tReadingLocation": {},
+     "tReadingType": {
+      "eType": 6,
+      "eTypeUnion": 0
+     }
+    }
+   }
+  },
+  "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+   "CPU (Tctl/Tdie)": {
+    "1": {
+     "hide": 0,
+     "monitoring": 1,
+     "logging": 1,
+     "Unit": "°C",
+     "Tooltip": "CPU (Tctl/Tdie)",
+     "tSensorLocation": {},
+     "tReadingLocation": {},
+     "tReadingType": {
+      "eType": 1,
+      "eTypeUnion": 0
+     }
+    }
+   },
+   "CPU Package Power": {
+    "5": {
+     "hide": 0,
+     "monitoring": 1,
+     "logging": 1,
+     "Unit": "W",
+     "Tooltip": "CPU Package Power",
+     "tSensorLocation": {},
+     "tReadingLocation": {},
+     "tReadingType": {
+      "eType": 5,
+      "eTypeUnion": 0
+     }
+    }
+   },
+   "CPU PPT": {
+    "5": {
+     "hide": 0,
+     "monitoring": 1,
+     "logging": 1,
+     "Unit": "W",
+     "Tooltip": "CPU PPT",
+     "tSensorLocation": {},
+     "tReadingLocation": {},
+     "tReadingType": {
+      "eType": 5,
+      "eTypeUnion": 0
+     }
+    }
+   }
+  },
+  "S.M.A.R.T.: SSD A 4TB [C:]": {
+   "Drive Temperature": {
+    "1": {
+     "hide": 0,
+     "monitoring": 1,
+     "logging": 1,
+     "Unit": "°C",
+     "Tooltip": "Drive Temperature",
+     "tSensorLocation": {},
+     "tReadingLocation": {},
+     "tReadingType": {
+      "eType": 1,
+      "eTypeUnion": 0
+     }
+    }
+   },
+   "Drive Temperature 2": {
+    "1": {
+     "hide": 0,
+     "monitoring": 1,
+     "logging": 1,
+     "Unit": "°C",
+     "Tooltip": "Drive Temperature 2",
+     "tSensorLocation": {},
+     "tReadingLocation": {},
+     "tReadingType": {
+      "eType": 1,
+      "eTypeUnion": 0
+     }
+    }
+   },
+   "Drive Temperature 3": {
+    "1": {
+     "hide": 0,
+     "monitoring": 1,
+     "logging": 1,
+     "Unit": "°C",
+     "Tooltip": "Drive Temperature 3",
+     "tSensorLocation": {},
+     "tReadingLocation": {},
+     "tReadingType": {
+      "eType": 1,
+      "eTypeUnion": 0
+     }
+    }
+   }
+  },
+  "S.M.A.R.T.: SSD B 1TB [G:]": {
+   "Drive Temperature": {
+    "1": {
+     "hide": 0,
+     "monitoring": 1,
+     "logging": 1,
+     "Unit": "°C",
+     "Tooltip": "Drive Temperature",
+     "tSensorLocation": {},
+     "tReadingLocation": {},
+     "tReadingType": {
+      "eType": 1,
+      "eTypeUnion": 0
+     }
+    }
+   },
+   "Drive Temperature 2": {
+    "1": {
+     "hide": 0,
+     "monitoring": 1,
+     "logging": 1,
+     "Unit": "°C",
+     "Tooltip": "Drive Temperature 2",
+     "tSensorLocation": {},
+     "tReadingLocation": {},
+     "tReadingType": {
+      "eType": 1,
+      "eTypeUnion": 0
+     }
+    }
+   },
+   "Drive Temperature 3": {
+    "1": {
+     "hide": 0,
+     "monitoring": 1,
+     "logging": 1,
+     "Unit": "°C",
+     "Tooltip": "Drive Temperature 3",
+     "tSensorLocation": {},
+     "tReadingLocation": {},
+     "tReadingType": {
+      "eType": 1,
+      "eTypeUnion": 0
+     }
+    }
+   }
+  }
+ },
+ "drives": {
+  "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+  "error": null,
+  "disks": [
+   {
+    "number": 0,
+    "model": "SSD A 4TB",
+    "friendlyName": "SSD A 4TB",
+    "serial": "FAKE-SN-0",
+    "busType": 17,
+    "letters": [
+     "C"
+    ]
+   },
+   {
+    "number": 1,
+    "model": "SSD B 1TB",
+    "friendlyName": "SSD B 1TB",
+    "serial": "FAKE-SN-1",
+    "busType": 17,
+    "letters": [
+     "G"
+    ]
+   }
+  ]
+ },
+ "frames": [
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "29.998",
+    "3": "43",
+    "6": "38"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470929195.7,
+    "Timestamp ms": 1796470929368.735,
+    "Timestamp RE ms": 1796470929370.469,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.998"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.108"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "46"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "32.005",
+    "3": "43",
+    "6": "38"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470929461.013,
+    "Timestamp ms": 1796470929640.573,
+    "Timestamp RE ms": 1796470929642.474,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.005"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "32.295"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "46"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "37.363",
+    "3": "43",
+    "6": "38"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470929723.864,
+    "Timestamp ms": 1796470929918.905,
+    "Timestamp RE ms": 1796470929920.692,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "37.363"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "38.155"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "47"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "39.939",
+    "3": "43",
+    "6": "38"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470929966.945,
+    "Timestamp ms": 1796470930283.73,
+    "Timestamp RE ms": 1796470930285.542,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "39.939"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "39.912"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "48"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "40.279",
+    "3": "43",
+    "6": "38"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470930310.612,
+    "Timestamp ms": 1796470930664.878,
+    "Timestamp RE ms": 1796470930666.547,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "40.279"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "39.872"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "49"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "32.333",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470930684.412,
+    "Timestamp ms": 1796470930867.304,
+    "Timestamp RE ms": 1796470930869.022,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.333"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.872"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "49"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "33.754",
+    "3": "43",
+    "6": "38"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470930870.218,
+    "Timestamp ms": 1796470931221.365,
+    "Timestamp RE ms": 1796470931223.071,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "33.754"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "33.833"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "38"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "49"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "36.750",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470931238.308,
+    "Timestamp ms": 1796470931584.225,
+    "Timestamp RE ms": 1796470931585.899,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "36.750"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "37.851"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "49"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "31.576",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470931587.192,
+    "Timestamp ms": 1796470931778.932,
+    "Timestamp RE ms": 1796470931780.72,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.576"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.292"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "49"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "30.088",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470931793.637,
+    "Timestamp ms": 1796470932167.112,
+    "Timestamp RE ms": 1796470932168.85,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.088"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.160"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "50"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "40.586",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470932182.927,
+    "Timestamp ms": 1796470932526.832,
+    "Timestamp RE ms": 1796470932528.478,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "40.586"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "39.210"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "49"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "32.534",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470932544.349,
+    "Timestamp ms": 1796470932735.611,
+    "Timestamp RE ms": 1796470932737.318,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.534"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "32.735"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "50"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "32.889",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470932738.924,
+    "Timestamp ms": 1796470933084.439,
+    "Timestamp RE ms": 1796470933086.127,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.889"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "32.065"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "50"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "32.103",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470933087.469,
+    "Timestamp ms": 1796470933457.501,
+    "Timestamp RE ms": 1796470933459.128,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.103"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "32.532"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "50"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "30.633",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470933474.595,
+    "Timestamp ms": 1796470933644.814,
+    "Timestamp RE ms": 1796470933646.485,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.633"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.520"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "50"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "31.813",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470933669.667,
+    "Timestamp ms": 1796470933863.841,
+    "Timestamp RE ms": 1796470933865.556,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.813"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.609"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "50"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "29.643",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470933877.035,
+    "Timestamp ms": 1796470934243.498,
+    "Timestamp RE ms": 1796470934245.316,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.643"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.672"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "50"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "33.547",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470934262.27,
+    "Timestamp ms": 1796470934607.452,
+    "Timestamp RE ms": 1796470934609.071,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "33.547"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "34.379"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "32.207",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470934627.161,
+    "Timestamp ms": 1796470934810.389,
+    "Timestamp RE ms": 1796470934812.078,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.207"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.296"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "30.981",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470934840.463,
+    "Timestamp ms": 1796470935177.519,
+    "Timestamp RE ms": 1796470935179.15,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.981"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.778"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "29.006",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470935180.779,
+    "Timestamp ms": 1796470935549.119,
+    "Timestamp RE ms": 1796470935550.99,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.006"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.668"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "30.112",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470935574.935,
+    "Timestamp ms": 1796470935756.547,
+    "Timestamp RE ms": 1796470935758.195,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.112"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.224"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "30.538",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470935759.85,
+    "Timestamp ms": 1796470936109.818,
+    "Timestamp RE ms": 1796470936111.487,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.538"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.167"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "30.248",
+    "3": "43",
+    "6": "39"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470936127.331,
+    "Timestamp ms": 1796470936477.387,
+    "Timestamp RE ms": 1796470936479.046,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.248"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.333"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "39"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "32.519",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470936480.675,
+    "Timestamp ms": 1796470936649.376,
+    "Timestamp RE ms": 1796470936651.042,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.519"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "32.747"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "29.729",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470936670.391,
+    "Timestamp ms": 1796470936851.729,
+    "Timestamp RE ms": 1796470936853.399,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.729"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.675"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "29.938",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470936863.505,
+    "Timestamp ms": 1796470937214.937,
+    "Timestamp RE ms": 1796470937216.603,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.938"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.668"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "31.494",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470937218.214,
+    "Timestamp ms": 1796470937561.728,
+    "Timestamp RE ms": 1796470937563.43,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.494"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "32.033"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "30.491",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470937565.195,
+    "Timestamp ms": 1796470937742.625,
+    "Timestamp RE ms": 1796470937744.278,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.491"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.117"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "29.994",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470937746.322,
+    "Timestamp ms": 1796470938112.16,
+    "Timestamp RE ms": 1796470938113.91,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.994"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.785"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "29.416",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470938127.533,
+    "Timestamp ms": 1796470938477.255,
+    "Timestamp RE ms": 1796470938478.923,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.416"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.025"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "37.647",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470938495.652,
+    "Timestamp ms": 1796470938695.396,
+    "Timestamp RE ms": 1796470938697.092,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "37.647"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "37.189"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "30.419",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470938711.101,
+    "Timestamp ms": 1796470939085.783,
+    "Timestamp RE ms": 1796470939088.043,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.419"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.768"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "29.122",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470939110.613,
+    "Timestamp ms": 1796470939447.726,
+    "Timestamp RE ms": 1796470939449.418,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.122"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.277"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "29.435",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470939467.975,
+    "Timestamp ms": 1796470939650.181,
+    "Timestamp RE ms": 1796470939651.834,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.435"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.240"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "28.990",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470939669.317,
+    "Timestamp ms": 1796470939864.535,
+    "Timestamp RE ms": 1796470939866.221,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.990"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.025"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "29.896",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470939877.815,
+    "Timestamp ms": 1796470940242.281,
+    "Timestamp RE ms": 1796470940243.992,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.896"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.579"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "30.549",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470940259.69,
+    "Timestamp ms": 1796470940624.941,
+    "Timestamp RE ms": 1796470940626.636,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.549"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.283"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "30.250",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470940642.853,
+    "Timestamp ms": 1796470940829.359,
+    "Timestamp RE ms": 1796470940831.032,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.250"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.636"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "28.805",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470940832.257,
+    "Timestamp ms": 1796470941207.637,
+    "Timestamp RE ms": 1796470941209.277,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.805"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.941"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "28.300",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470941225.065,
+    "Timestamp ms": 1796470941587.586,
+    "Timestamp RE ms": 1796470941589.23,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.300"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.623"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "28.444",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470941608.231,
+    "Timestamp ms": 1796470941784.597,
+    "Timestamp RE ms": 1796470941786.241,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.444"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.461"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.399",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470941801.379,
+    "Timestamp ms": 1796470942150.823,
+    "Timestamp RE ms": 1796470942152.534,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.399"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.687"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "28.811",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470942175.302,
+    "Timestamp ms": 1796470942530.416,
+    "Timestamp RE ms": 1796470942532.236,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.811"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.171"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "30.584",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470942544.64,
+    "Timestamp ms": 1796470942724.45,
+    "Timestamp RE ms": 1796470942726.667,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.584"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.102"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "30.106",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470942738.268,
+    "Timestamp ms": 1796470943082.889,
+    "Timestamp RE ms": 1796470943084.572,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.106"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.170"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.573",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470943108.337,
+    "Timestamp ms": 1796470943438.785,
+    "Timestamp RE ms": 1796470943440.563,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.573"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.629"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.042",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470943448.735,
+    "Timestamp ms": 1796470943638.903,
+    "Timestamp RE ms": 1796470943640.588,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.042"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.899"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "28.739",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470943655.803,
+    "Timestamp ms": 1796470943843.16,
+    "Timestamp RE ms": 1796470943844.851,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.739"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.708"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.925",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470943857.26,
+    "Timestamp ms": 1796470944221.125,
+    "Timestamp RE ms": 1796470944223.012,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.925"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.566"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "28.708",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470944224.407,
+    "Timestamp ms": 1796470944577.458,
+    "Timestamp RE ms": 1796470944579.084,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.708"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.943"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "28.731",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470944600.338,
+    "Timestamp ms": 1796470944777.927,
+    "Timestamp RE ms": 1796470944779.662,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.731"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.448"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "30.686",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470944794.819,
+    "Timestamp ms": 1796470945160.279,
+    "Timestamp RE ms": 1796470945161.944,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.686"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.854"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "30.942",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470945178.393,
+    "Timestamp ms": 1796470945531.173,
+    "Timestamp RE ms": 1796470945532.897,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.942"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.629"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "31.167",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470945551.867,
+    "Timestamp ms": 1796470945744.086,
+    "Timestamp RE ms": 1796470945745.769,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.167"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.473"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "30.955",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470945761.726,
+    "Timestamp ms": 1796470946096.907,
+    "Timestamp RE ms": 1796470946098.609,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.955"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.679"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "29.978",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470946114.463,
+    "Timestamp ms": 1796470946460.385,
+    "Timestamp RE ms": 1796470946462.228,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.978"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.988"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "29.117",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470946475.562,
+    "Timestamp ms": 1796470946662.515,
+    "Timestamp RE ms": 1796470946664.175,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.117"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.167"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "29.013",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470946679.905,
+    "Timestamp ms": 1796470946864.818,
+    "Timestamp RE ms": 1796470946866.452,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.013"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.890"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "30.293",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470946868.001,
+    "Timestamp ms": 1796470947229.181,
+    "Timestamp RE ms": 1796470947230.878,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.293"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.496"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.529",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470947253.402,
+    "Timestamp ms": 1796470947598.584,
+    "Timestamp RE ms": 1796470947600.218,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.529"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.473"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "28.902",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470947614.56,
+    "Timestamp ms": 1796470947792.032,
+    "Timestamp RE ms": 1796470947793.712,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.902"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.687"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.595",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470947809.218,
+    "Timestamp ms": 1796470948168.416,
+    "Timestamp RE ms": 1796470948170.608,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.595"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.686"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "28.964",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470948184.353,
+    "Timestamp ms": 1796470948537.835,
+    "Timestamp RE ms": 1796470948539.528,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.964"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.998"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "50"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.753",
+    "3": "43",
+    "6": "40"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470948552.181,
+    "Timestamp ms": 1796470948752.292,
+    "Timestamp RE ms": 1796470948753.929,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.753"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.525"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "40"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "50"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "33.219",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470948767.426,
+    "Timestamp ms": 1796470949135.44,
+    "Timestamp RE ms": 1796470949137.26,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "33.219"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "33.761"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "29.862",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470949138.937,
+    "Timestamp ms": 1796470949500.076,
+    "Timestamp RE ms": 1796470949501.749,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.862"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.575"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "28.795",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470949518.011,
+    "Timestamp ms": 1796470949697.781,
+    "Timestamp RE ms": 1796470949699.518,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.795"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.869"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "28.638",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470949701.074,
+    "Timestamp ms": 1796470950066.032,
+    "Timestamp RE ms": 1796470950067.752,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.638"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.550"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "30.469",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470950087.211,
+    "Timestamp ms": 1796470950417.583,
+    "Timestamp RE ms": 1796470950419.249,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.469"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.109"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "29.607",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470950442.716,
+    "Timestamp ms": 1796470950632.315,
+    "Timestamp RE ms": 1796470950633.978,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.607"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.880"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.6",
+    "1": "28.252",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470950649.632,
+    "Timestamp ms": 1796470950843.483,
+    "Timestamp RE ms": 1796470950845.106,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.6"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.252"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.414"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.874",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470950857.913,
+    "Timestamp ms": 1796470951202.359,
+    "Timestamp RE ms": 1796470951204.023,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.874"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.252"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "28.961",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470951219.086,
+    "Timestamp ms": 1796470951560.548,
+    "Timestamp RE ms": 1796470951562.816,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.961"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.212"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.681",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470951573.835,
+    "Timestamp ms": 1796470951765.933,
+    "Timestamp RE ms": 1796470951767.568,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.681"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.498"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.432",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470951781.808,
+    "Timestamp ms": 1796470952117.865,
+    "Timestamp RE ms": 1796470952119.561,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.432"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.573"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.792",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470952135.892,
+    "Timestamp ms": 1796470952472.664,
+    "Timestamp RE ms": 1796470952474.332,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.792"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.836"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.652",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470952490.183,
+    "Timestamp ms": 1796470952668.537,
+    "Timestamp RE ms": 1796470952670.199,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.652"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.359"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "30.859",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470952671.755,
+    "Timestamp ms": 1796470952851.723,
+    "Timestamp RE ms": 1796470952853.38,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.859"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.053"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.645",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470952872.481,
+    "Timestamp ms": 1796470953210.974,
+    "Timestamp RE ms": 1796470953212.633,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.645"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.911"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.007",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470953233.129,
+    "Timestamp ms": 1796470953562.552,
+    "Timestamp RE ms": 1796470953564.254,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.007"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.239"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.369",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470953573.481,
+    "Timestamp ms": 1796470953760.284,
+    "Timestamp RE ms": 1796470953762.107,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.369"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.239"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "28.936",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470953776.057,
+    "Timestamp ms": 1796470954126.926,
+    "Timestamp RE ms": 1796470954128.613,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.936"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.151"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.186",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470954145.69,
+    "Timestamp ms": 1796470954487.876,
+    "Timestamp RE ms": 1796470954489.566,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.186"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.668"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "32.084",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470954511.2,
+    "Timestamp ms": 1796470954703.541,
+    "Timestamp RE ms": 1796470954705.258,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.084"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.799"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.774",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470954721.658,
+    "Timestamp ms": 1796470955058.463,
+    "Timestamp RE ms": 1796470955060.262,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.774"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.874"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "30.353",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470955061.857,
+    "Timestamp ms": 1796470955434.297,
+    "Timestamp RE ms": 1796470955436.085,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.353"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.415"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.633",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470955448.834,
+    "Timestamp ms": 1796470955628.877,
+    "Timestamp RE ms": 1796470955630.782,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.633"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.467"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "32.212",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470955643.119,
+    "Timestamp ms": 1796470955829.486,
+    "Timestamp RE ms": 1796470955831.38,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.212"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "33.002"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "41.895",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470955846.054,
+    "Timestamp ms": 1796470956204.498,
+    "Timestamp RE ms": 1796470956206.197,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "41.895"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "43.174"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "32.156",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470956207.778,
+    "Timestamp ms": 1796470956563.75,
+    "Timestamp RE ms": 1796470956565.356,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.156"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "32.126"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "32.103",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470956567.523,
+    "Timestamp ms": 1796470956758.331,
+    "Timestamp RE ms": 1796470956760.031,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.103"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "32.666"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.202",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470956776.683,
+    "Timestamp ms": 1796470957132.317,
+    "Timestamp RE ms": 1796470957133.995,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.202"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.235"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.758",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470957150.404,
+    "Timestamp ms": 1796470957497.931,
+    "Timestamp RE ms": 1796470957499.617,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.758"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.298"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "30.630",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470957501.322,
+    "Timestamp ms": 1796470957683.226,
+    "Timestamp RE ms": 1796470957685.082,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.630"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.887"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "31.572",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470957686.548,
+    "Timestamp ms": 1796470958052.003,
+    "Timestamp RE ms": 1796470958053.677,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.572"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.768"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "30.343",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470958055.078,
+    "Timestamp ms": 1796470958410.212,
+    "Timestamp RE ms": 1796470958411.961,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.343"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.546"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "29.651",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470958428.152,
+    "Timestamp ms": 1796470958610.367,
+    "Timestamp RE ms": 1796470958612.129,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.651"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.279"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.8",
+    "1": "32.411",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470958629.523,
+    "Timestamp ms": 1796470958814.98,
+    "Timestamp RE ms": 1796470958816.698,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.8"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.411"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "33.598"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "39.514",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470958830.958,
+    "Timestamp ms": 1796470959192.044,
+    "Timestamp RE ms": 1796470959193.766,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "39.514"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "40.198"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "30.351",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470959195.569,
+    "Timestamp ms": 1796470959559.464,
+    "Timestamp RE ms": 1796470959561.146,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.351"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.475"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "30.413",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470959574.071,
+    "Timestamp ms": 1796470959763.533,
+    "Timestamp RE ms": 1796470959765.146,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.413"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.353"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "30.176",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470959777.551,
+    "Timestamp ms": 1796470959957.021,
+    "Timestamp RE ms": 1796470959958.626,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.176"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.250"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "30.821",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470959978.76,
+    "Timestamp ms": 1796470960316.314,
+    "Timestamp RE ms": 1796470960318.082,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.821"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.858"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "34.731",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470960331.155,
+    "Timestamp ms": 1796470960528.666,
+    "Timestamp RE ms": 1796470960530.384,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "34.731"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "34.007"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "46.377",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470960548.586,
+    "Timestamp ms": 1796470960725.092,
+    "Timestamp RE ms": 1796470960726.735,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "46.377"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "46.434"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "30.729",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470960728.175,
+    "Timestamp ms": 1796470960922.052,
+    "Timestamp RE ms": 1796470960923.655,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.729"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.759"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "31.193",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470960924.906,
+    "Timestamp ms": 1796470961100.159,
+    "Timestamp RE ms": 1796470961101.805,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.193"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.236"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "31.411",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470961117.27,
+    "Timestamp ms": 1796470961295.666,
+    "Timestamp RE ms": 1796470961297.413,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.411"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "33.191"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "31.666",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470961317.485,
+    "Timestamp ms": 1796470961495.616,
+    "Timestamp RE ms": 1796470961497.293,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.666"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.016"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "28.998",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470961511.797,
+    "Timestamp ms": 1796470961703.835,
+    "Timestamp RE ms": 1796470961705.552,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.998"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.195"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "31.296",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470961720.105,
+    "Timestamp ms": 1796470961925.033,
+    "Timestamp RE ms": 1796470961926.663,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.296"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.802"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "33.331",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470961927.917,
+    "Timestamp ms": 1796470962112.562,
+    "Timestamp RE ms": 1796470962114.232,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "33.331"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "32.745"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "30.240",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470962136.872,
+    "Timestamp ms": 1796470962309.578,
+    "Timestamp RE ms": 1796470962311.404,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.240"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.832"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "53"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "29.544",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470962324.402,
+    "Timestamp ms": 1796470962509.693,
+    "Timestamp RE ms": 1796470962511.373,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.544"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "29.179"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "28.396",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470962525.702,
+    "Timestamp ms": 1796470962744.183,
+    "Timestamp RE ms": 1796470962745.818,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.396"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.449"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "28.043",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470962768.813,
+    "Timestamp ms": 1796470963364.25,
+    "Timestamp RE ms": 1796470963365.951,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "28.043"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "28.066"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "36.678",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470963380.004,
+    "Timestamp ms": 1796470964364.498,
+    "Timestamp RE ms": 1796470964366.156,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "36.678"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "38.504"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "49"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "38.475",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470964380.661,
+    "Timestamp ms": 1796470964607.306,
+    "Timestamp RE ms": 1796470964609.025,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "38.475"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "37.645"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "49"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "42.9",
+    "1": "36.297",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470964623.207,
+    "Timestamp ms": 1796470964824.331,
+    "Timestamp RE ms": 1796470964826.066,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "42.9"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "36.297"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "36.209"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "50"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "30.706",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470964845.648,
+    "Timestamp ms": 1796470965035.067,
+    "Timestamp RE ms": 1796470965037.384,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.706"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.526"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "41.245",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470965054.241,
+    "Timestamp ms": 1796470965245.093,
+    "Timestamp RE ms": 1796470965246.779,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "41.245"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "42.448"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "37.137",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470965248.473,
+    "Timestamp ms": 1796470965426.628,
+    "Timestamp RE ms": 1796470965428.282,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "37.137"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "36.497"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "32.984",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470965444.668,
+    "Timestamp ms": 1796470965621.513,
+    "Timestamp RE ms": 1796470965623.176,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "32.984"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "32.974"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "34.162",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470965644.956,
+    "Timestamp ms": 1796470965819.956,
+    "Timestamp RE ms": 1796470965821.618,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "34.162"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "33.645"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "33.523",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470965823.13,
+    "Timestamp ms": 1796470966002.242,
+    "Timestamp RE ms": 1796470966003.874,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "33.523"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "34.782"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "34.797",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470966019.152,
+    "Timestamp ms": 1796470966209.243,
+    "Timestamp RE ms": 1796470966210.907,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "34.797"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "33.979"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "31.963",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470966220.514,
+    "Timestamp ms": 1796470966441.369,
+    "Timestamp RE ms": 1796470966443.013,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.963"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.864"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "51"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "30.260",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470966456.716,
+    "Timestamp ms": 1796470966626.272,
+    "Timestamp RE ms": 1796470966628.381,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.260"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.811"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "31.593",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470966642.348,
+    "Timestamp ms": 1796470966814.225,
+    "Timestamp RE ms": 1796470966815.85,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.593"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.427"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "31.516",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470966831.735,
+    "Timestamp ms": 1796470967022.846,
+    "Timestamp RE ms": 1796470967024.457,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.516"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.577"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "31.483",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470967050.208,
+    "Timestamp ms": 1796470967239.696,
+    "Timestamp RE ms": 1796470967241.33,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.483"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.283"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "31.501",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470967262.312,
+    "Timestamp ms": 1796470967452.931,
+    "Timestamp RE ms": 1796470967454.551,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.501"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.729"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "30.357",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470967455.7,
+    "Timestamp ms": 1796470967640.477,
+    "Timestamp RE ms": 1796470967642.122,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.357"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.768"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "31.764",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470967658.092,
+    "Timestamp ms": 1796470967864.887,
+    "Timestamp RE ms": 1796470967866.571,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.764"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.244"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "29.457",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470967882.097,
+    "Timestamp ms": 1796470968072.435,
+    "Timestamp RE ms": 1796470968074.113,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.457"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.008"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "30.317",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470968088.79,
+    "Timestamp ms": 1796470968266.299,
+    "Timestamp RE ms": 1796470968267.964,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.317"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.437"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "31.205",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470968283.224,
+    "Timestamp ms": 1796470968475.591,
+    "Timestamp RE ms": 1796470968477.534,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "31.205"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "31.017"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "30.102",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470968491.643,
+    "Timestamp ms": 1796470968688.848,
+    "Timestamp RE ms": 1796470968690.509,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "30.102"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.236"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "52"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  },
+  {
+   "raw": {
+    "0": "43.0",
+    "1": "29.778",
+    "3": "43",
+    "6": "41"
+   },
+   "read": {
+    "_notice": "REAL-DERIVED FIXTURE — HWiNFO 8.61-6135 Beta 한국어 실측(2026-12-05·07)의 대상 리딩만 옮긴 비식별 픽스처. 드라이브 이름·일련번호는 바꿨고 기본 CPU 그룹의 리딩은 자리표시입니다.",
+    "Version": 1,
+    "Timestamp RS ms": 1796470968706.903,
+    "Timestamp ms": 1796470968888.982,
+    "Timestamp RE ms": 1796470968890.638,
+    "CPU [#0]: AMD Ryzen 7 9800X3D": {
+     "Core Clocks (avg)": {
+      "6": {
+       "Value": "4,712.5"
+      }
+     }
+    },
+    "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced": {
+     "CPU (Tctl/Tdie)": {
+      "1": {
+       "Value": "43.0"
+      }
+     },
+     "CPU 패키지 전력 소비": {
+      "5": {
+       "Value": "29.778"
+      }
+     },
+     "CPU PPT": {
+      "5": {
+       "Value": "30.036"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD A 4TB [C:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "43"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "51"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "43"
+      }
+     }
+    },
+    "S.M.A.R.T.: SSD B 1TB [G:]": {
+     "디스크 온도": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 2": {
+      "1": {
+       "Value": "41"
+      }
+     },
+     "디스크 온도 3": {
+      "1": {
+       "Value": "52"
+      }
+     }
+    }
+   }
+  }
+ ]
+}

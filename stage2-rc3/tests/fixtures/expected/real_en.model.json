@@ -46,14 +46,42 @@
   "dimms": [],
   "nvme": [
    {
-    "sensor": "S.M.A.R.T.: NVMe SSD A [C:]",
+    "sensor": "S.M.A.R.T.: SSD A 4TB [C:]",
+    "disk": 0,
     "temp": 43,
     "remainingLife": null
    },
    {
-    "sensor": "S.M.A.R.T.: NVMe SSD B [D:]",
+    "sensor": "S.M.A.R.T.: SSD B 1TB [G:]",
+    "disk": 1,
     "temp": 38,
     "remainingLife": null
+   }
+  ],
+  "drives": [
+   {
+    "sensor": "S.M.A.R.T.: SSD A 4TB [C:]",
+    "class": "NVME",
+    "disk": 0,
+    "busType": 17,
+    "bus": "NVMe",
+    "basis": "드라이브 문자 C:·모델명",
+    "letters": [
+     "C"
+    ],
+    "reason": "Windows 디스크 0(드라이브 문자 C:·모델명) 버스 NVMe"
+   },
+   {
+    "sensor": "S.M.A.R.T.: SSD B 1TB [G:]",
+    "class": "NVME",
+    "disk": 1,
+    "busType": 17,
+    "bus": "NVMe",
+    "basis": "드라이브 문자 G:·모델명",
+    "letters": [
+     "G"
+    ],
+    "reason": "Windows 디스크 1(드라이브 문자 G:·모델명) 버스 NVMe"
    }
   ],
   "wireview": {
@@ -84,8 +112,8 @@
      "CPU [#0]: AMD Ryzen 7 9800X3D: Enhanced|CPU Package Power|5"
     ],
     "nvme.temp": [
-     "S.M.A.R.T.: NVMe SSD A [C:]|Drive Temperature|1",
-     "S.M.A.R.T.: NVMe SSD B [D:]|Drive Temperature|1"
+     "S.M.A.R.T.: SSD A 4TB [C:]|Drive Temperature|1",
+     "S.M.A.R.T.: SSD B 1TB [G:]|Drive Temperature|1"
     ]
    },
    "resolved": {
@@ -95,7 +123,7 @@
     "ram.usedMB": null,
     "ram.availableMB": null,
     "ram.loadPct": null,
-    "nvme.temp": "S.M.A.R.T.: NVMe SSD B [D:]|Drive Temperature|1",
+    "nvme.temp": "S.M.A.R.T.: SSD B 1TB [G:]|Drive Temperature|1",
     "nvme.remainingLife": null
    },
    "items": [
@@ -149,15 +177,15 @@
     },
     {
      "item": "nvme.temp",
-     "sensor": "S.M.A.R.T.: NVMe SSD A [C:]",
+     "sensor": "S.M.A.R.T.: SSD A 4TB [C:]",
      "state": "OK",
-     "key": "S.M.A.R.T.: NVMe SSD A [C:]|Drive Temperature|1",
+     "key": "S.M.A.R.T.: SSD A 4TB [C:]|Drive Temperature|1",
      "join": "exact",
-     "reason": null
+     "reason": "Windows 디스크 0(드라이브 문자 C:·모델명) 버스 NVMe"
     },
     {
      "item": "nvme.remainingLife",
-     "sensor": "S.M.A.R.T.: NVMe SSD A [C:]",
+     "sensor": "S.M.A.R.T.: SSD A 4TB [C:]",
      "state": "NO_CANDIDATE",
      "key": null,
      "join": null,
@@ -165,15 +193,15 @@
     },
     {
      "item": "nvme.temp",
-     "sensor": "S.M.A.R.T.: NVMe SSD B [D:]",
+     "sensor": "S.M.A.R.T.: SSD B 1TB [G:]",
      "state": "OK",
-     "key": "S.M.A.R.T.: NVMe SSD B [D:]|Drive Temperature|1",
+     "key": "S.M.A.R.T.: SSD B 1TB [G:]|Drive Temperature|1",
      "join": "exact",
-     "reason": null
+     "reason": "Windows 디스크 1(드라이브 문자 G:·모델명) 버스 NVMe"
     },
     {
      "item": "nvme.remainingLife",
-     "sensor": "S.M.A.R.T.: NVMe SSD B [D:]",
+     "sensor": "S.M.A.R.T.: SSD B 1TB [G:]",
      "state": "NO_CANDIDATE",
      "key": null,
      "join": null,

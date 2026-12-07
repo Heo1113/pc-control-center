@@ -183,11 +183,93 @@ test('NVMe: 보조 온도(디스크 온도 2/3)는 기본 온도로 쓰지 않�
   const r = three('real_ko_nvme_secondary_only');
   assert.equal(r.nvme, 43);
   assert.deepEqual(r.m.nvme.map((d) => d.temp), [43, null]);
-  assert.equal(item(r.m, 'nvme.temp', 'S.M.A.R.T.: NVMe SSD B [D:]').state, 'NO_CANDIDATE');
+  assert.equal(item(r.m, 'nvme.temp', 'S.M.A.R.T.: SSD B 1TB [G:]').state, 'NO_CANDIDATE');
 });
 
 test('별칭 표에 없는 현지화 이름은 추정하지 않고 N/A, 사유에 결합하지 못한 리딩을 남김', () => {
   const r = three('real_ko_unknown_alias');
   assert.equal(r.pkg, null);
   assert.match(item(r.m, 'cpu.packagePower').reason, /SDB와 결합하지 못한 리딩 1개/);
+});
+
+// ---- 센서 타입 검증(12-07 alias-cases.json 재현): 정확 이름(Tctl·드라이브 A)과 별칭(패키지 전력)에 같은 검사 ----
+test('설정 검사: types가 있는 규칙(Tctl 1, 패키지 전력 5, NVMe 온도 1)의 단위는 type 이름과 맞음', () => {
+  assert.deepEqual(M.checkRules(rules), []);
+  assert.deepEqual([rules.groups.cpu.readings.tctl.types, rules.groups.cpu.readings.packagePower.types, rules.groups.nvme.readings.temp.types], [['1'], ['5'], ['1']]);
+  const bad = JSON.parse(JSON.stringify(rules));
+  bad.groups.cpu.readings.packagePower.units = ['V'];
+  assert.match(M.checkRules(bad)[0], /type 5\(POWER\)에 단위 V/);
+});
+
+test('eType 누락은 type 키로 판정(호환, 사유 남김), 형식 오류·불일치·type 키 없음·예상 밖 type은 N/A', () => {
+  const ok = three('type_etype_missing');
+  assert.deepEqual([ok.tctl, ok.pkg, ok.nvme], [42.9, 30, 43]);
+  assert.match(item(ok.m, 'cpu.packagePower').reason, /SDB eType 없음 — type 키 5\(POWER\)로 판정\(호환\)/);
+  const cases = { type_etype_mismatch: 'TYPE_MISMATCH', type_etype_string: 'TYPE_INVALID', type_etype_float_null: 'TYPE_INVALID', type_no_type_key: 'TYPE_MISSING',
+    type_unexpected_key: 'TYPE_MISMATCH', type_unexpected_key_etype: 'TYPE_MISMATCH' };
+  for (const [n, state] of Object.entries(cases)) {
+    const r = three(n);
+    assert.deepEqual([r.tctl, r.pkg, r.nvme], [null, null, 38], n); // 드라이브 A 제외, B(정상)만
+    assert.equal(item(r.m, 'cpu.tctl').state, state, n + ' Tctl(정확 이름)');
+    assert.equal(item(r.m, 'cpu.packagePower').state, state, n + ' 패키지 전력(별칭)');
+    assert.equal(item(r.m, 'nvme.temp', 'S.M.A.R.T.: SSD A 4TB [C:]').state, state, n + ' 드라이브 A');
+  }
+  // 문자열 eType은 누락이 아니라 형식 오류
+  assert.match(item(three('type_etype_string').m, 'cpu.packagePower').reason, /eType 형식 오류: .*eType="5"/);
+  // read·SDB type 키가 다르면 결합 자체가 안 됨
+  const d = three('type_key_differs');
+  assert.deepEqual([d.tctl, d.pkg], [null, null]);
+});
+
+// ---- 드라이브 버스: S.M.A.R.T. 그룹은 Windows 물리 디스크와 맞고 버스가 NVMe일 때만 ----
+test('NVMe 43 + SATA 65 → 43, SATA만 → N/A (수정 전 65·65)', () => {
+  const a = three('bus_nvme_sata');
+  assert.equal(a.nvme, 43);
+  assert.equal(item(a.m, 'nvme.temp', 'S.M.A.R.T.: SATA SSD C 1TB [E:]').state, 'NOT_NVME');
+  const b = three('bus_sata_only');
+  assert.equal(b.nvme, null);
+  assert.match(item(b.m, 'nvme.temp').reason, /버스 SATA/);
+});
+
+test('장치 대응이 모호하거나 버스를 확인할 수 없으면 NVMe로 세지 않고 사유를 남김', () => {
+  const unconfirmed = ['bus_no_inventory', 'bus_inventory_error', 'bus_same_model_no_letter', 'bus_letter_model_mismatch', 'bus_letters_span'];
+  for (const n of unconfirmed) {
+    const r = three(n);
+    assert.equal(r.nvme, null, n);
+    r.m.mapping.items.filter((i) => i.item === 'nvme.temp').forEach((i) => { assert.equal(i.state, 'BUS_UNCONFIRMED', n); assert.ok(i.reason, n); });
+  }
+  const u = three('bus_usb_raid_unknown');
+  assert.equal(u.nvme, 43); // USB 55, RAID 70, Unknown 72, SCSI 74 제외
+  assert.deepEqual(u.m.drives.map((d) => d.class), ['NVME', 'UNCONFIRMED', 'UNCONFIRMED', 'UNCONFIRMED', 'UNCONFIRMED']);
+});
+
+test('같은 모델 여러 대·드라이브 문자 없음·파티션 여러 개·일련번호·NVMe 세 대', () => {
+  assert.equal(three('bus_same_model_letters').nvme, 43); // 같은 모델의 USB 외장 60은 드라이브 문자로 구분
+  assert.equal(three('bus_same_model_serial').nvme, 43); // 괄호의 일련번호로 USB 디스크를 확인
+  const nl = three('bus_no_letter');
+  assert.equal(nl.nvme, 47); // 문자 없는 NVMe도 모델이 유일하면 확인
+  assert.equal(nl.m.drives[1].basis, '모델명');
+  assert.equal(three('bus_multi_partition').nvme, 43);
+  const t = three('bus_three_nvme');
+  assert.equal(t.nvme, 45); // 보조 온도 70은 넣지 않음
+  assert.equal(t.m.nvme.length, 3);
+});
+
+test('모델명에 NVMe가 없어도 버스가 NVMe면 셈, 이름에 NVMe가 있어도 버스가 아니면 세지 않음', () => {
+  const c = M.classifyDrive('S.M.A.R.T.: HX 1TB [G:]', { disks: [{ number: 1, model: 'HX 1TB', busType: 17, letters: ['G'] }] });
+  assert.equal(c.class, 'NVME');
+  const d = M.classifyDrive('S.M.A.R.T.: NVMe Brand 1TB [E:]', { disks: [{ number: 2, model: 'NVMe Brand 1TB', busType: 11, letters: ['E'] }] });
+  assert.equal(d.class, 'NOT_NVME');
+});
+
+test('12-05 실측 원응답 140개 재생: NVMe 두 대 모두 확인, 최대 기본 온도 43 유지, Tctl·패키지 전력은 원값', () => {
+  const rp = R.replayResult();
+  const raw = fx('real_ko_replay_v1.json').frames;
+  assert.equal(rp.frames.length, 140);
+  rp.frames.forEach((f, i) => {
+    assert.equal(f.nvmeMaxC, 43, 'frame ' + i);
+    assert.equal(f.nvmeDrives, 2, 'frame ' + i);
+    assert.equal(f.tctlC, Math.round(Number(raw[i].raw['0']) * 10) / 10);
+    assert.equal(f.packagePowerW, Math.round(Number(raw[i].raw['1']) * 10) / 10);
+  });
 });

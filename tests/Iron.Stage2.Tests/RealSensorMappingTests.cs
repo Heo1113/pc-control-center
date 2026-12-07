@@ -10,14 +10,28 @@ namespace Iron.Stage2.Tests;
 /// </summary>
 public class RealSensorMappingTests
 {
-    private static string Fx(string name, string kind) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "real", $"{name}_{kind}_v1.json"));
+    internal static string Fx(string name, string kind) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "real", $"{name}_{kind}_v1.json"));
 
-    private static async Task<(HwInfoValues? Values, SourceStatus Status, IReadOnlyList<HwInfoSensorMapping> Mapping)> Run(string fixture)
+    /// <summary>The fixture's Windows disk list (<c>&lt;name&gt;_drives_v1.json</c>), or an unreadable list when the fixture has none.</summary>
+    internal static Func<IronPoc.DiskInventory> Disks(string name)
+    {
+        var p = Path.Combine(AppContext.BaseDirectory, "fixtures", "real", $"{name}_drives_v1.json");
+        if (!File.Exists(p))
+        {
+            return () => new IronPoc.DiskInventory([], "장치 목록 없음(시험)");
+        }
+
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p));
+        var inv = IronPoc.DiskInventory.FromJson(doc.RootElement.Clone());
+        return () => inv;
+    }
+
+    internal static async Task<(HwInfoValues? Values, SourceStatus Status, IReadOnlyList<HwInfoSensorMapping> Mapping)> Run(string fixture)
     {
         using var hw = new ScriptedHwInfo { Sdb = Fx(fixture, "sdb") };
         var read = Fx(fixture, "read");
         hw.Next = () => ScriptedHwInfo.Json(read);
-        using var src = new HwInfoRestSource(new Uri("http://127.0.0.1:8764/"), TimeSpan.FromSeconds(1), time: new StepTime(), handler: hw);
+        using var src = new HwInfoRestSource(new Uri("http://127.0.0.1:8764/"), TimeSpan.FromSeconds(1), time: new StepTime(), handler: hw, disks: Disks(fixture));
         await src.PollOnceAsync(TestContext.Current.CancellationToken);
         var (values, status) = src.Read();
         return (values, status, src.Mapping!);

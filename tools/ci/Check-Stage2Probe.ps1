@@ -1,7 +1,11 @@
 ﻿<#
   Checks one probe.json of "Iron.App.exe --probe-real" (Stage 2 real readers) and prints what was read.
     - the secret planted in a test process's command line appears nowhere in the file (only the redacted form)
-    - CPU load and RAM are read; with the mock HWiNFO server: CPU Tctl 64.8 °C, NVMe 48 °C, WireView 6 pins (fixture values)
+    - CPU load and RAM are read; with the mock HWiNFO server: CPU Tctl 64.8 °C, WireView 6 pins (fixture values), and NVMe 48 °C
+      only when this PC really has that NVMe disk (the fixture's "Samsung SSD 990 PRO 2TB"): a drive group counts as NVMe only
+      once matched to one Windows disk whose bus is NVMe, so on any other PC NVMe stays empty (BUS_UNCONFIRMED)
+    - the Windows disk list IRON read (diskList: number, model, bus type, drive letters; no serial numbers) agrees with the
+      Windows Storage CIM provider on each disk's bus type and drive letters (skipped with a note where CIM cannot be read)
     - processes are identified (the test script is named, its command line redacted)
   Exit code 1 when a check fails.
 #>
@@ -40,12 +44,38 @@ if ($ExpectHwInfo) {
     # the mock serves the RC3 synthetic fixture: IRON must say so (IRON-01), never "Live" as if it were real sensors
     Check 'HWiNFO REST flowing and marked synthetic (mock server)' (@($j.sources | Where-Object { $_.Name -eq 'HWiNFO REST' -and $_.State -eq 'Synthetic' }).Count -eq 1) (($j.sources | Where-Object { $_.Name -eq 'HWiNFO REST' }).State)
     Check 'CPU Tctl from HWiNFO = 64.8 (fixture)' ($f.cpu.TctlC -eq 64.8) $f.cpu.TctlC
-    Check 'NVMe temperature = 48 (fixture)' ($f.ssd.TemperatureC -eq 48) $f.ssd.TemperatureC
+    # the fixture's drive group has no drive letter: it is that disk only when this PC has exactly one disk of that model, on the NVMe bus
+    $fxModel = 'Samsung SSD 990 PRO 2TB'
+    $same = @($j.diskList | Where-Object { $_.Model -eq $fxModel -or $_.FriendlyName -eq $fxModel })
+    $isNvme = $same.Count -eq 1 -and [int]$same[0].BusType -eq 17
+    if ($isNvme) { Check "NVMe temperature = 48 (fixture; this PC has the NVMe disk $fxModel)" ($f.ssd.TemperatureC -eq 48) $f.ssd.TemperatureC }
+    else { Check "NVMe temperature empty (fixture drive $fxModel is not an NVMe disk of this PC: never counted unconfirmed)" ($null -eq $f.ssd.TemperatureC) $f.ssd.TemperatureC }
     if ($j.PSObject.Properties['hwinfoMapping']) {
-        Check 'HWiNFO sensors mapped (Tctl, package power, NVMe: state OK)' (@($j.hwinfoMapping).Count -eq 3 -and @($j.hwinfoMapping | Where-Object State -ne 'OK').Count -eq 0) ((@($j.hwinfoMapping) | ForEach-Object { "$($_.Item)=$($_.State)" }) -join ', ')
+        $st = @{}; foreach ($m in @($j.hwinfoMapping)) { $st[$m.Item] = $m.State }
+        $nvmeWant = if ($isNvme) { 'OK' } elseif ($same.Count -eq 1) { 'NOT_NVME or BUS_UNCONFIRMED' } else { 'BUS_UNCONFIRMED' }
+        Check "HWiNFO sensors mapped (Tctl, package power: OK; NVMe: $nvmeWant)" (@($j.hwinfoMapping).Count -eq 3 -and $st['CPU Tctl'] -eq 'OK' -and $st['CPU 패키지 전력'] -eq 'OK' -and $nvmeWant -like "*$($st['NVMe 최대 기본 온도'])*") ((@($j.hwinfoMapping) | ForEach-Object { "$($_.Item)=$($_.State)" }) -join ', ')
     }
     Check 'WireView 6 pins (fixture)' ($f.wireView.Connected -and @($f.wireView.PinCurrentsA).Count -eq 6) (@($f.wireView.PinCurrentsA) -join ', ')
 }
+if ($null -ne $j.PSObject.Properties['diskList'] -and ($j.diskList -or $j.diskListError)) {
+    # read only when HWiNFO reports a drive group; once per drive set, not per HWiNFO read
+    "  Windows disks read by IRON ($($j.stats.HwInfo.DiskListReads) read(s)): $(if ($j.diskListError) { 'ERROR ' + $j.diskListError } else { (@($j.diskList) | ForEach-Object { "#$($_.Number) $($_.FriendlyName) · bus $($_.Bus) [$(@($_.Letters) -join ',')]" }) -join ' · ' })"
+    foreach ($d in @($j.hwinfoDrives)) { "  drive group: $($d.Sensor) = $($d.Class)$(if ($d.Reason) { ' — ' + $d.Reason })" }
+    Check 'Windows disk list read (no error)' (-not $j.diskListError -and @($j.diskList).Count -ge 1) $(if ($j.diskListError) { $j.diskListError } else { "$(@($j.diskList).Count) disk(s)" })
+    Check 'disk list read once per drive set, not per HWiNFO read' ([int]$j.stats.HwInfo.DiskListReads -le 2) $j.stats.HwInfo.DiskListReads
+    $cim = $null
+    try { $cim = & (Join-Path $PSScriptRoot 'Get-WindowsDiskList.ps1') | ConvertFrom-Json } catch { $cim = $null }
+    if ($null -ne $cim -and -not $cim.error -and -not $j.diskListError) {
+        $mine = @{}; foreach ($d in @($j.diskList)) { $mine[[int]$d.Number] = $d }
+        $diff = @(foreach ($c in @($cim.disks)) {
+            $m = $mine[[int]$c.number]
+            if ($null -eq $m) { "#$($c.number) missing" }
+            elseif ([int]$m.BusType -ne [int]$c.busType) { "#$($c.number) bus $($m.BusType) vs CIM $($c.busType)" }
+            elseif (((@($m.Letters) | Sort-Object) -join ',') -ne ((@($c.letters) | Sort-Object) -join ',')) { "#$($c.number) letters $(@($m.Letters) -join ',') vs CIM $(@($c.letters) -join ',')" }
+        })
+        Check "disk list = Windows Storage CIM (bus type, drive letters of $(@($cim.disks).Count) disk(s))" (@($j.diskList).Count -eq @($cim.disks).Count -and $diff.Count -eq 0) ($diff -join '; ')
+    } else { "  (disk list not compared with CIM: $(if ($null -eq $cim) { 'Get-WindowsDiskList.ps1 not next to this script' } elseif ($cim.error) { 'CIM: ' + $cim.error } else { 'IRON could not read it' }))" }
+} elseif ($ExpectHwInfo) { Check 'Windows disk list recorded in probe.json (diskList)' $false 'this build reads no disk list' }
 $ids = @($j.identities)
 Check 'processes identified' ($ids.Count -ge 30) $ids.Count
 $sleeper = @($ids | Where-Object { $_.executor -like '*sleeper.py*' })

@@ -1,5 +1,26 @@
 # CHANGELOG — IRON Stage 2 HWiNFO REST API 독립 조사 및 검증 패키지
 
+## [RC3.4] - 2026-12-07 — 센서 타입 검증, NVMe 드라이브 버스 판정
+
+실행 17(3847c29) 실기 재대조에서 합성 입력으로 재현된 결함을 고쳤습니다(JS·C# 동일). 자세한 내용은 `docs/audit/repro-real-hwinfo/types-and-drive-bus.md`에 있습니다.
+
+### 센서 타입
+- `cpu.tctl` [1], `cpu.packagePower` [5], `nvme.temp` [1]에 허용 type을 지정했습니다. 정확한 이름 매칭과 별칭 결합에 같은 검사를 적용합니다.
+- 상태 `TYPE_MISSING`: type 키가 없음.
+- 상태 `TYPE_MISMATCH`: type 키가 허용 목록 밖이거나, eType이 type 키와 다름.
+- 상태 `TYPE_INVALID`: eType이 있지만 정수가 아님(문자열·소수·null).
+- 위 세 상태는 모두 N/A입니다.
+- eType이 없으면 type 키로 판정하고, 사유에 "호환"을 남깁니다.
+- `typeCheck.typeUnits`(type별 허용 단위)를 추가하고, 설정 검사 `checkRules`를 추가했습니다.
+
+### NVMe 드라이브 버스
+- S.M.A.R.T. 그룹을 Windows 물리 디스크에 대응시킵니다(순서: 일련번호 → 드라이브 문자+모델명 → 모델명). 버스가 NVMe(17)인 그룹만 최대 기본 온도에 넣습니다.
+- 다른 버스는 `NOT_NVME`입니다.
+- 모호하거나, 버스를 확인할 수 없거나(USB·RAID·SCSI·Unknown), 디스크 목록이 없으면 `BUS_UNCONFIRMED`입니다. 둘 다 N/A이고 사유를 남깁니다.
+- 디스크 목록은 입력(`opts.drives`)으로 받습니다. RC3 브라우저와 오프라인 경로에는 목록이 없어서 NVMe가 N/A입니다.
+- 픽스처를 추가했습니다: `type_*` 8개, `bus_*` 14개, `<이름>_drives_v1.json`, 12-05 원응답 140개 재생(`real_ko_replay_v1.json`).
+- 도구를 추가했습니다: `tools/eval_frame.js`(한 응답과 디스크 목록 → 기대값), `tools/make_runner_fixture.py`(이 PC의 디스크로 만든 픽스처).
+
 ## [RC3.3] - 2026-12-05 — 한국어 HWiNFO 실측 센서 매핑
 
 - HWiNFO 8.61-6135 한국어 실측: CPU `: Enhanced` 그룹과 한국어 read 이름 때문에 Tctl·패키지 전력·NVMe가 비던 결함 수정(JS·C# 동일).
