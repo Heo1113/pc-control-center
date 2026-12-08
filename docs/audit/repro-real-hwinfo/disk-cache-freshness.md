@@ -78,6 +78,55 @@
 ## 한계
 
 - `WM_DEVICECHANGE`와 절전 복귀는 가상 경로(`InvalidateDiskList`)로만 시험했습니다. 실제 디스크 분리나 절전은 하지 않았습니다(금지 범위).
-- 무효화 메시지는 IRON 창의 메시지 훅으로 받습니다. 창 없이 도는 탐침(`--probe`)은 TTL과 그룹 변경으로만 갱신됩니다.
+- 무효화 메시지는 IRON 창의 메시지 훅으로 받습니다. 창 없이 도는 탐침(`--probe`)은 TTL과 그룹 변경(그룹 전부 소실 포함)으로만 갱신됩니다.
 - 장치 변경 알림 뒤 5초 안에는 NVMe가 잠깐 N/A입니다. 잘못된 값을 보이는 것보다 N/A가 낫다는 판단입니다.
 - 실제 조회 비용은 CI 러너에서 측정합니다. 사용자 PC의 비용은 키트의 탐침 `diskCache.LastLoadMs`/`MaxLoadMs`로 확인할 수 있습니다.
+
+## run 21(0a5f8a1) 잔여 결함 수정
+
+사용자 검증(run 21)에서 `independent-edge-cases.json`으로 재현된 세 결함과, 그와 직접 관련된 동시성만 고쳤습니다. TTL 60초, 최소 간격 5초, 실패 재시도 15초는 그대로입니다.
+
+| 결함 | 원인 (0a5f8a1) | 수정 |
+|---|---|---|
+| 그룹이 모두 사라졌다가 같은 이름으로 돌아오면 TTL까지 이전 목록 사용 | 그룹이 없으면 `For`가 잠금 전에 반환해 변화를 기억하지 않음 | 그룹이 없어지면 조회는 하지 않되 목록을 무효화(사유 "드라이브 그룹 없음", 세대 +1). 돌아오면 5초 간격 규칙으로 다시 읽음. Windows 이벤트가 없어도 동작 |
+| 조회 중 무효화돼도 그 결과가 한 프레임 `Live`로 게시 | 신호를 다음 폴에서야 처리 | **무효화 세대 번호**: 조회는 시작 시점 세대를 갖고, 끝났을 때 세대가 바뀌었으면 결과를 버림. 스냅샷 게시는 한 지점(`Publish`)으로 모으고, 프레임의 세대가 현재와 다르면 NVMe 분류만 빼고 게시. `InvalidateDiskList`는 같은 잠금 안에서 현재 스냅샷의 NVMe 분류도 즉시 뺌 |
+| 정체된 조회가 `Dispose`를 막음(3.3초 이상) | `Close()`가 조회 잠금을 기다림, 취소·3초 대기는 그 뒤 | 조회는 별도 작업에서 돌고 잠금은 기록할 때만 잡음. `Close()`는 표시만 하고 즉시 반환. 기다리던 폴은 취소로 풀림. 늦게 끝난 결과는 쓰지 않음 |
+
+추가 처리:
+- **CPU·WireView·측정 시계 유지:** 무효화로 빠지는 것은 NVMe 최대값, NVMe 매핑 항목(`BUS_UNCONFIRMED`, 사유 "디스크 목록 무효화"), 드라이브의 NVMe 분류뿐입니다.
+- **취소되지 않는 Windows 호출:** 호출자는 최대 10초(`ReadTimeout`)만 기다립니다. 그 뒤에는 오류 목록(NVMe 확정 안 함)을 쓰고, 조회가 끝날 때까지 새 조회를 시작하지 않습니다(중복·누적 없음). 늦게 끝난 결과는 버리고 15초 규칙으로 다시 읽습니다. 진행 중인 조회의 자원은 그 작업이 끝날 때 스스로 해제합니다.
+- **게시 차단:** `Dispose`가 시작된 뒤에는 어떤 스냅샷도 게시하지 않습니다.
+- **진단 추가:** `Generation`(무효화 세대), `Discarded`(버린 조회 수), `InFlightSeconds`(진행 중인 조회 시간), `Shutdown`("정상 종료" / "종료 제한 시간 초과 …", 진행 중 조회를 기다리지 않았는지).
+
+### 회귀 시험 (`DiskCacheConsistencyTests.cs`)
+
+사용자 파일 두 개(`fixtures/cache/run20-cache-cases.json`, `independent-edge-cases.json`, SHA-256은 증거 ZIP의 `SHA256SUMS.txt`와 같음)를 그대로 읽어 재생합니다.
+
+| 시험 | 내용 | 결과(수정 후) |
+|---|---|---|
+| `Run20ChangeCases_NeverAnOldBus` | run 20 변경 8개 | 반환 A 버스 17, 11, N/A, 17, N/A, 17, 17, 11. Windows와 다른 버스는 한 번도 없음. 180초는 그룹 공백 뒤라 다시 읽음(조회 4회째) |
+| `Run20FailureRecovery`, `RetryBoundary_14And15Seconds` | run 20 실패 3개, 14/15초 경계 | 0초 실패 → 59초 복구, 14초 오류 → 15초 복구 |
+| `AllGroupsGoneAndBack_Cache` / `_Source_NoWindowsEvent` | 결함 1 | 11초에 다시 읽어 SATA(11), 이벤트 없이 38 °C |
+| `InvalidatedDuringTheFirstRead_TheFrameShowsNoNvme_CpuStays` | 결함 2 (`inFlight` 시점 0·1·4·5초) | 0초 프레임 NVMe N/A·CPU 유지·`Live`, 1~4초 N/A, 5초 38 °C |
+| `InvalidationAtEachPoint_NoOldNvmeAfterIt` ×5 | 조회 직전·도중·Windows 응답 직후·게시 직전·게시 후 | 무효화 뒤 43 °C 없음, CPU 값과 측정 순번 유지 |
+| `ManyInvalidationsDuringOneRead_…` | 조회 중 무효화 50회 | 버린 조회 1, 새 조회 1 |
+| `DisposeWhileTheReadHangs_…` | 결함 3, 반복 Dispose, 종료 뒤 결과 반환·재시작·무효화 | Dispose < 1초, 폴 `Stopped`, 늦은 결과 미게시, 조회 횟수 그대로 |
+| `ReadOutlastsTheTimeLimit_…` | 제한 시간 초과 | 두 번째 조회 없음, 늦은 결과 미사용, 15초 뒤 새 목록 |
+| `ShutdownPastTheTimeLimitIsRecordedApart` | 진단 구분 | "정상 종료" / "종료 제한 시간 초과" |
+| `TwelveHours_StormsAndGroupGaps` | 12시간, 10분마다 이벤트 20개, 30분마다 그룹 공백 | 조회 720~816회, 쓴 목록 나이 < 60초 |
+
+### 수정 전후 재현 (Linux, 같은 시험 167개)
+
+수정 전 재현은 0a5f8a1의 `DiskInventoryCache.cs`·`HwInfoRestSource.cs`에, 컴파일을 위한 빈 멤버(`RecordShutdown`, 상태 필드)와 "게시 직전" 시점을 만들기 위한 시험용 지점(`BeforePublish`)만 붙여 돌렸습니다.
+
+- 수정 전: **14개 실패**, 수정 후: **167개 모두 통과**(5회 반복 동일).
+- 결함 재현: 그룹 소실·복귀(11초에 17 반환, 소스에서 43), 조회 도중·응답 직후·게시 직전·게시 후·첫 조회 중 무효화(43 °C 게시), 무효화 50회 동안 버린 조회 0, Dispose가 정체된 조회를 30초 기다림, 제한 시간 없이 10초 기다림, 닫기가 진행 중 조회를 기다림, run 20 변경 사례의 조회 횟수(180초 그룹 복귀 때 다시 읽지 않음).
+- `ShutdownPastTheTimeLimitIsRecordedApart`는 수정 전에 종료 진단이 없어서 실패합니다(기능 부재).
+- `OutageDoesNotPileUpRequests`(기존 시험)도 수정 전 전체 실행에서 실패했지만 단독 실행에서는 통과했습니다. 수정 전 코드가 시험 스레드를 30초씩 붙잡은 데서 생긴 부수 실패로 보입니다.
+
+### 한계
+
+- 장치 변경·절전 복귀·Windows 조회 정체는 가상 경로와 주입한 조회 함수로만 시험했습니다. 실제 디스크 분리와 절전 전환은 하지 않았습니다.
+- 정체된 Windows 호출 자체는 취소할 수 없습니다. 그 호출이 끝나지 않으면 작업 스레드 하나가 프로세스 종료까지 남습니다(새 조회는 시작하지 않음).
+- 탐침의 `probe.json`은 수집 중에 쓰므로 `Shutdown` 진단은 들어가지 않습니다. 창 앱과 시험에서 확인할 수 있습니다.
+

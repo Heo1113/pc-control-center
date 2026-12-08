@@ -14,11 +14,11 @@ namespace Iron.Stage2.Tests;
 /// </summary>
 public class DiskInventoryCacheTests
 {
-    private static readonly Uri Url = new("http://127.0.0.1:8764/");
-    private const string GroupC = "S.M.A.R.T.: SSD A 4TB [C:]";
+    internal static readonly Uri Url = new("http://127.0.0.1:8764/");
+    internal const string GroupC = "S.M.A.R.T.: SSD A 4TB [C:]";
 
     /// <summary>A Windows disk list the test can change (bus type of a disk, a disk removed, reads that fail).</summary>
-    private sealed class Windows
+    internal sealed class Windows
     {
         private readonly DiskInventory _base = RealSensorMappingTests.Disks("real_ko")();
         public int? BusOfC { get; set; } = 17;
@@ -26,29 +26,49 @@ public class DiskInventoryCacheTests
         public int FailNext { get; set; }
         public int Loads;
 
+        /// <summary>When set, a read blocks here (Windows not answering) until the test sets it.</summary>
+        public ManualResetEventSlim? Hold { get; set; }
+        public ManualResetEventSlim Entered { get; } = new();
+
+        /// <summary>Runs at the end of a read, after Windows answered and before the cache takes the result.</summary>
+        public Action? AfterAnswer { get; set; }
+
         public DiskInventory Read()
         {
             Interlocked.Increment(ref Loads);
-            if (FailNext > 0)
+            var fail = FailNext > 0;
+            if (fail)
             {
                 FailNext--;
-                throw new IOException("disk list read failed (test)");
             }
 
+            // what Windows says is taken when the read starts; a change while it is held is not in this answer
             var disks = _base.Disks
                 .Where(d => !(CRemoved && d.Number == 0))
                 .Select(d => d.Number == 0 ? d with { BusType = BusOfC } : d)
                 .ToList();
-            return new DiskInventory(disks);
+            Entered.Set();
+            Hold?.Wait(TimeSpan.FromSeconds(30));
+            if (fail)
+            {
+                throw new IOException("disk list read failed (test)");
+            }
+
+            var inv = new DiskInventory(disks);
+            AfterAnswer?.Invoke();
+            return inv;
         }
     }
 
     /// <summary>The HWiNFO side: the fixture read with C:'s group present or not, the measurement time moving forward.</summary>
-    private sealed class Hw : IDisposable
+    internal sealed class Hw : IDisposable
     {
         private readonly string _read = RealSensorMappingTests.Fx("real_ko", "read");
         private double _ts = 10_000;
         public bool CGroup { get; set; } = true;
+
+        /// <summary>No S.M.A.R.T. group at all (every drive group gone from HWiNFO for a moment).</summary>
+        public bool NoGroups { get; set; }
         public ScriptedHwInfo Handler { get; } = new() { Sdb = RealSensorMappingTests.Fx("real_ko", "sdb") };
 
         public Hw() => Handler.Next = () =>
@@ -57,6 +77,14 @@ public class DiskInventoryCacheTests
             if (!CGroup)
             {
                 n.Remove(GroupC);
+            }
+
+            if (NoGroups)
+            {
+                foreach (var k in n.Select(p => p.Key).Where(k => k.StartsWith("S.M.A.R.T.", StringComparison.Ordinal)).ToList())
+                {
+                    n.Remove(k);
+                }
             }
 
             var b = n["Timestamp ms"]!.GetValue<double>();
@@ -72,7 +100,7 @@ public class DiskInventoryCacheTests
         public void Dispose() => Handler.Dispose();
     }
 
-    private sealed class Rig : IDisposable
+    internal sealed class Rig : IDisposable
     {
         public StepTime Time { get; } = new();
         public Windows Win { get; } = new();
@@ -432,7 +460,7 @@ public class DiskInventoryCacheTests
     }
 
     [Fact]
-    public async Task Close_StopsReads_AndARunningReadEnds()
+    public async Task Close_NeverWaitsForARunningRead_AndItsResultIsNotUsed()
     {
         var time = new StepTime();
         var loads = 0;
@@ -448,15 +476,17 @@ public class DiskInventoryCacheTests
         string[] g = [GroupC];
         var first = Task.Run(() => cache.For(g), TestContext.Current.CancellationToken);
         Assert.True(inRead.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
-        var close = Task.Run(cache.Close, TestContext.Current.CancellationToken); // waits for the running read, not for a new one
-        cache.Invalidate("장치 변경");      // never blocks (the UI thread calls it)
+        var sw = Stopwatch.StartNew();
+        Assert.True(cache.Close()); // a read was running
+        cache.Invalidate("장치 변경");
+        Assert.True(sw.ElapsedMilliseconds < 500, $"{sw.ElapsedMilliseconds} ms");
         release.Set();
-        await first;
-        await close;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first); // the waiting caller gets no list
         time.Advance(120);
-        var after = cache.For(g);
+        Assert.Throws<OperationCanceledException>(() => cache.For(g));
         Assert.Equal(1, loads);
-        Assert.Contains("끝나는 중", after!.Error, StringComparison.Ordinal);
+        Assert.Equal(1, cache.Status.Discarded);
+        Assert.Null(cache.Last); // the late result never became the list in use
     }
 
     [Fact]

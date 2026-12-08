@@ -1,0 +1,101 @@
+{
+  "changeCases": [
+    {
+      "step": "startup",
+      "seconds": 0,
+      "loads": 1,
+      "cachedA": 17,
+      "actualA": 17,
+      "groupCount": 1,
+      "aClass": "NVME",
+      "bClass": "UNCONFIRMED"
+    },
+    {
+      "step": "unchanged group with replaced bus",
+      "seconds": 120,
+      "loads": 1,
+      "cachedA": 17,
+      "actualA": 11,
+      "groupCount": 1,
+      "aClass": "NVME",
+      "bClass": "UNCONFIRMED"
+    },
+    {
+      "step": "changed group after minute",
+      "seconds": 121,
+      "loads": 2,
+      "cachedA": 11,
+      "actualA": 11,
+      "groupCount": 2,
+      "aClass": "NOT_NVME",
+      "bClass": "NVME"
+    },
+    {
+      "step": "group removed inside cooldown",
+      "seconds": 130,
+      "loads": 2,
+      "cachedA": 11,
+      "actualA": 17,
+      "groupCount": 1,
+      "aClass": "NOT_NVME",
+      "bClass": "NVME"
+    },
+    {
+      "step": "no groups inside cooldown",
+      "seconds": 140,
+      "loads": 2,
+      "cachedA": null,
+      "actualA": 17,
+      "groupCount": 0,
+      "aClass": "UNCONFIRMED",
+      "bClass": "UNCONFIRMED"
+    },
+    {
+      "step": "group removed just before refresh",
+      "seconds": 180,
+      "loads": 2,
+      "cachedA": 11,
+      "actualA": 17,
+      "groupCount": 1,
+      "aClass": "NOT_NVME",
+      "bClass": "NVME"
+    },
+    {
+      "step": "group removed after refresh",
+      "seconds": 181,
+      "loads": 3,
+      "cachedA": 17,
+      "actualA": 17,
+      "groupCount": 1,
+      "aClass": "NVME",
+      "bClass": "UNCONFIRMED"
+    },
+    {
+      "step": "unchanged group after 30 minutes",
+      "seconds": 1981,
+      "loads": 3,
+      "cachedA": 17,
+      "actualA": 11,
+      "groupCount": 1,
+      "aClass": "NVME",
+      "bClass": "UNCONFIRMED"
+    }
+  ],
+  "failureRecovery": [
+    {
+      "seconds": 0,
+      "loads": 1,
+      "error": "read error"
+    },
+    {
+      "seconds": 59,
+      "loads": 1,
+      "error": "read error"
+    },
+    {
+      "seconds": 60,
+      "loads": 2,
+      "error": null
+    }
+  ]
+}

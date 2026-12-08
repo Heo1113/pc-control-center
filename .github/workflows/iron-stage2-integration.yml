@@ -327,6 +327,10 @@ jobs:
           # change / resume, failure and retry, 12 h on the virtual clock, races; plus the cost of one real Windows read here
           dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build -- --filter-class "*DiskInventoryCacheTests"
           if ($LASTEXITCODE -ne 0) { throw 'disk list cache tests failed' }
+          # run 21 (0a5f8a1) residuals: all groups gone and back, invalidated during a read (and up to the published frame),
+          # shutdown while a read hangs; the run 20 cases and the user's independent-edge-cases replayed from their files
+          dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build -- --filter-class "*DiskCacheConsistencyTests"
+          if ($LASTEXITCODE -ne 0) { throw 'disk list cache consistency tests failed' }
           $cost = 'tests/Iron.Stage2.Tests/bin/Release/net10.0/disk-read-cost.json'
           if (-not (Test-Path $cost)) { throw 'the real disk list read cost was not measured' }
           "## one Windows disk list read on this runner (SetupAPI + IOCTL, no admin)"

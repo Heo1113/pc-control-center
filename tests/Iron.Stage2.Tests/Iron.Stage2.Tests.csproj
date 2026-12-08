@@ -22,5 +22,7 @@
     <None Include="..\..\stage2-rc3\tests\fixtures\*_v1.json" LinkBase="fixtures\real" CopyToOutputDirectory="PreserveNewest" />
     <!-- what the JS reference implementation gives for each of them (tools/run_model.js): the production client must give the same -->
     <None Include="..\..\stage2-rc3\tests\fixtures\expected\*.model.json" LinkBase="fixtures\expected" CopyToOutputDirectory="PreserveNewest" />
+    <!-- disk list cache conditions from the user's run 20 / run 21 verification (run20-cache-cases, independent-edge-cases) -->
+    <None Include="fixtures\cache\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

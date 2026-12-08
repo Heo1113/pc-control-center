@@ -67,7 +67,7 @@ if ($null -ne $j.PSObject.Properties['diskList'] -and ($j.diskList -or $j.diskLi
     Check "disk list read at most once a minute (≤ $maxReads in $($j.seconds) s), not per HWiNFO read" ([int]$j.stats.HwInfo.DiskListReads -le $maxReads) $j.stats.HwInfo.DiskListReads
     if ($null -ne $j.PSObject.Properties['diskCache'] -and $j.diskCache) {
         $c = $j.diskCache
-        "  disk list cache: age $($c.AgeSeconds) s · last $($c.LastResult) · reads $($c.Loads) (last: $($c.LastReason)) · invalidated $($c.Invalidations)$(if ($c.Pending) { ' · pending ' + $c.Pending }) · read $($c.LastLoadMs) ms (max $($c.MaxLoadMs) ms)"
+        "  disk list cache: age $($c.AgeSeconds) s · last $($c.LastResult) · reads $($c.Loads) (last: $($c.LastReason)) · invalidated $($c.Invalidations) (generation $($c.Generation), results thrown away $($c.Discarded))$(if ($c.Pending) { ' · pending ' + $c.Pending }) · read $($c.LastLoadMs) ms (max $($c.MaxLoadMs) ms)"
         Check 'disk list in use is younger than 60 s' ($null -ne $c.AgeSeconds -and [double]$c.AgeSeconds -lt 60) $c.AgeSeconds
     }
     $cim = $null

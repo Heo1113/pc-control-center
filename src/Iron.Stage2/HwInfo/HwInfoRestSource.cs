@@ -94,6 +94,7 @@ public sealed class HwInfoRestSource : IDisposable
     private readonly PinRun _pins = new();
     private readonly double _maxFrozenMs;
     private readonly DiskInventoryCache _disks;
+    private readonly CancellationToken _stopToken; // kept: the source may be disposed while a poll waits for the disk list
     private readonly System.Text.RegularExpressions.Regex _driveGroup;
 
     /// <summary>Largest /api/sensors/read or /sdb body accepted (a real HWiNFO read is a few hundred KB at most).</summary>
@@ -112,6 +113,7 @@ public sealed class HwInfoRestSource : IDisposable
         _startTs = _time.GetTimestamp();
         _maxFrozenMs = _config.Gates.GetProperty("freshness").GetProperty("maxFrozenMs").GetDouble();
         _disks = new DiskInventoryCache(disks ?? DefaultDisks, _time);
+        _stopToken = _stop.Token;
         _driveGroup = IronModel.Re(_config.Rules.GetProperty("groups").GetProperty("nvme").GetProperty("sensor").GetString()!);
         var (connect, request) = Timeouts(_interval);
         _requestLimit = request;
@@ -128,18 +130,76 @@ public sealed class HwInfoRestSource : IDisposable
     /// <summary>Age, last result, reads and invalidations of the disk list cache (diagnostics).</summary>
     public DiskCacheStatus DiskCache => _disks.Status;
 
-    /// <summary>Windows said devices changed or the PC resumed: the disk list is read again before a drive counts as NVMe.</summary>
-    public void InvalidateDiskList(string reason) => _disks.Invalidate(reason);
+    /// <summary>
+    /// Windows said devices changed or the PC resumed: the disk list is read again before a drive counts as NVMe. From the moment
+    /// this returns, no frame (the current one included) shows a drive classified with the old list; CPU, WireView and the
+    /// measurement clock are left as they are. Never waits for a disk read.
+    /// </summary>
+    public void InvalidateDiskList(string reason)
+    {
+        lock (_publish)
+        {
+            _disks.Invalidate(reason);
+            var s = _snap;
+            if (s.Values is { } v && ShowsNvme(v))
+            {
+                _snap = s with { Values = WithoutNvme(v, reason) };
+            }
+        }
+    }
+
+    private readonly object _publish = new();
+
+    /// <summary>Tests only: runs after a response was mapped and just before its snapshot is published.</summary>
+    internal Action? BeforePublish { get; set; }
+
+    /// <summary>
+    /// The only way a snapshot is published (IRON-08: never after Dispose began). A snapshot whose drive classes came from a disk
+    /// list that has been invalidated since (<see cref="DiskInventoryCache.Generation"/>) is published without them.
+    /// </summary>
+    private void Publish(Snapshot next)
+    {
+        lock (_publish)
+        {
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
+
+            if (next.Values is { } v && next.DiskGeneration != _disks.Generation && ShowsNvme(v))
+            {
+                next = next with { Values = WithoutNvme(v, _disks.Status.Pending ?? "디스크 목록 무효화") };
+            }
+
+            _snap = next;
+        }
+    }
+
+    private static bool ShowsNvme(HwInfoValues v) => v.NvmeMaxTempC is not null || v.Drives?.Any(d => d.Class == "NVME") == true;
+
+    /// <summary>The same values without the NVMe classification (the disk list behind it is out of date).</summary>
+    internal static HwInfoValues WithoutNvme(HwInfoValues v, string reason)
+    {
+        var why = $"디스크 목록 무효화({reason}) — 다시 읽을 때까지 NVMe로 세지 않음";
+        return v with
+        {
+            NvmeMaxTempC = null,
+            Mapping = v.Mapping?.Select(m => m.Item == NvmeItem ? new HwInfoSensorMapping(m.Item, "BUS_UNCONFIRMED", null, null, why) : m).ToList(),
+            Drives = v.Drives?.Select(d => d.Class == "NVME" ? new HwInfoDrive(d.Sensor, "UNCONFIRMED", null, null, null, why) : d).ToList(),
+        };
+    }
+
+    private const string NvmeItem = "NVMe 최대 기본 온도";
 
     /// <summary>The drive groups of the last mapped response and how each was classified (NVMe or not, and why).</summary>
     public IReadOnlyList<HwInfoDrive>? Drives => _snap.Values?.Drives;
 
     /// <summary>The RC3 mapping with the Windows disk list for this read's drive groups (read from the cache).</summary>
-    private JsonObject MapWithDisks(JsonElement read, Dictionary<string, SdbMeta> sdb, string source)
+    private (JsonObject Model, long DiskGeneration) MapWithDisks(JsonElement read, Dictionary<string, SdbMeta> sdb, string source)
     {
         var frame = IronModel.ParseRead(read);
-        var drives = _disks.For(frame.Rows.Select(r => r.Sensor).Where(x => _driveGroup.IsMatch(x)));
-        return IronModel.MapFrame(frame, sdb, source, _config, drives: drives);
+        var drives = _disks.For(frame.Rows.Select(r => r.Sensor).Where(x => _driveGroup.IsMatch(x)), out var generation, _stopToken);
+        return (IronModel.MapFrame(frame, sdb, source, _config, drives: drives), generation);
     }
 
     /// <summary>The read-only loopback contract as a check on the address (IRON-03).</summary>
@@ -212,7 +272,7 @@ public sealed class HwInfoRestSource : IDisposable
     /// What one response (or failure) left behind, published as a whole: the values (null before the first measurement), the
     /// state, and when (this source's monotonic clock) the last response arrived and the measurement time last advanced.
     /// </summary>
-    private sealed record Snapshot(HwInfoValues? Values, SourceStatus Status, double ReceivedMs, double AdvancedMs);
+    private sealed record Snapshot(HwInfoValues? Values, SourceStatus Status, double ReceivedMs, double AdvancedMs, long DiskGeneration = 0);
 
     /// <summary>
     /// Values and state from the same snapshot at the same moment. Values are withheld — and a live state turns stale — when
@@ -285,7 +345,7 @@ public sealed class HwInfoRestSource : IDisposable
         var clock = Stopwatch.StartNew();
         var due = TimeSpan.Zero;
         var consecutiveFailures = 0;
-        _snap = _snap with { Status = _snap.Status with { State = SourceState.Connecting } };
+        Publish(_snap with { Status = _snap.Status with { State = SourceState.Connecting } });
         while (!ct.IsCancellationRequested)
         {
             // never catch up: a period that has already passed is skipped (counted), the next one is waited for
@@ -380,7 +440,7 @@ public sealed class HwInfoRestSource : IDisposable
             _failuresInRow = 0;
             return PollOutcome.Ok;
         }
-        catch (Exception ex) when (ct.IsCancellationRequested && ex is OperationCanceledException or ObjectDisposedException or HttpRequestException)
+        catch (Exception ex) when ((ct.IsCancellationRequested || Volatile.Read(ref _disposed) != 0) && ex is OperationCanceledException or ObjectDisposedException or HttpRequestException)
         {
             return PollOutcome.Stopped;
         }
@@ -401,7 +461,7 @@ public sealed class HwInfoRestSource : IDisposable
             var s = _snap;
             var state = ex is InvalidDataException ? SourceState.Unavailable : s.Values is null ? SourceState.Offline : SourceState.Stale;
             // the values stay in the snapshot with their own times: Read() keeps hiding them by those times, never by this failure alone
-            _snap = s with { Values = lost, Status = new SourceStatus("HWiNFO REST", state, Short(reason, 200)) };
+            Publish(s with { Values = lost, Status = new SourceStatus("HWiNFO REST", state, Short(reason, 200)) });
             return PollOutcome.Failed;
         }
     }
@@ -481,7 +541,7 @@ public sealed class HwInfoRestSource : IDisposable
     internal void Accept(JsonElement read, Dictionary<string, SdbMeta> sdb)
     {
         var synthetic = IsSynthetic(read);
-        var model = MapWithDisks(read, sdb, synthetic ? "SYNTHETIC" : "LIVE");
+        var (model, diskGeneration) = MapWithDisks(read, sdb, synthetic ? "SYNTHETIC" : "LIVE");
         var now = NowMs;
         var h = model["hwinfo"]!;
         var ts = h["timestampMs"] is JsonNode t ? t.GetValue<double>() : (double?)null;
@@ -497,7 +557,7 @@ public sealed class HwInfoRestSource : IDisposable
             var detail = verdict == ClockVerdict.Invalid
                 ? "타임스탬프 순서 오류로 응답을 버렸습니다 (RS ≤ TS ≤ RE 위반)."
                 : $"측정 시각이 이전 값보다 앞선 응답을 버렸습니다 (HWiNFO 재시작 여부 확인 중: 연속 {MeasurementClock.RestartConfirmations}회 필요).";
-            _snap = s with { Values = kept, Status = new SourceStatus("HWiNFO REST", s.Values is null ? SourceState.Connecting : SourceState.Stale, detail) };
+            Publish(s with { Values = kept, Status = new SourceStatus("HWiNFO REST", s.Values is null ? SourceState.Connecting : SourceState.Stale, detail) });
             return;
         }
 
@@ -537,7 +597,8 @@ public sealed class HwInfoRestSource : IDisposable
                 (verdict == ClockVerdict.Restarted ? "HWiNFO 재시작 확인 (새 측정 세대) — " : "") + (synthetic ? "합성 시험 데이터 (실측 아님) — " + _base : _base.ToString()));
         }
 
-        _snap = new Snapshot(values, status, now, _clock.AdvancedAt); // one write: values, state and number belong together
+        BeforePublish?.Invoke();
+        Publish(new Snapshot(values, status, now, _clock.AdvancedAt, diskGeneration)); // one write: values, state and number belong together
     }
 
     /// <summary>RC3 synthetic fixtures say so in "_notice" or carry a "System: Synthetic Test" sensor; real HWiNFO has neither.</summary>
@@ -546,7 +607,7 @@ public sealed class HwInfoRestSource : IDisposable
         || read.EnumerateObject().Any(p => p.Name.StartsWith("System: Synthetic", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>One /api/sensors/read through the RC3 mapping (units checked against the SDB) to the values IRON shows (no freshness).</summary>
-    internal HwInfoValues Map(JsonElement read, Dictionary<string, SdbMeta> sdb, DateTimeOffset at) => Extract(MapWithDisks(read, sdb, "LIVE"), at);
+    internal HwInfoValues Map(JsonElement read, Dictionary<string, SdbMeta> sdb, DateTimeOffset at) => Extract(MapWithDisks(read, sdb, "LIVE").Model, at);
 
     internal static HwInfoValues Extract(JsonObject model, DateTimeOffset at)
     {
@@ -644,7 +705,9 @@ public sealed class HwInfoRestSource : IDisposable
             _disposed = 1; // from here Start does nothing
         }
 
-        _disks.Close(); // no disk list read starts after this
+        // never waits for a disk read: a poll waiting for one is released by the cancellation below, and a Windows call that does
+        // not return is left to finish on its own task (its result is not used)
+        var reading = _disks.Close();
         _stop.Cancel();
         var ended = true;
         try
@@ -654,6 +717,8 @@ public sealed class HwInfoRestSource : IDisposable
         catch (AggregateException)
         {
         }
+
+        _disks.RecordShutdown(ended, reading);
 
         _http.Dispose(); // cancels a request still in flight
         if (ended)

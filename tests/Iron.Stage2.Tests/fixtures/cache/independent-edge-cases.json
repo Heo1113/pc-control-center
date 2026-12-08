@@ -1,0 +1,470 @@
+{
+  "oldReplay": [
+    {
+      "step": "startup",
+      "seconds": 0,
+      "actualA": 17,
+      "groupCount": 1,
+      "loads": 1,
+      "previousCachedA": 17,
+      "cachedA": 17,
+      "aClass": "NVME",
+      "bClass": "UNCONFIRMED",
+      "error": null,
+      "status": {
+        "AgeSeconds": 0,
+        "LastResult": "OK 1개",
+        "Loads": 1,
+        "LastReason": "첫 조회",
+        "Invalidations": 0,
+        "Pending": null,
+        "LastLoadMs": 0.02,
+        "MaxLoadMs": 0.02
+      }
+    },
+    {
+      "step": "unchanged group with replaced bus",
+      "seconds": 120,
+      "actualA": 11,
+      "groupCount": 1,
+      "loads": 2,
+      "previousCachedA": 17,
+      "cachedA": 11,
+      "aClass": "NOT_NVME",
+      "bClass": "NVME",
+      "error": null,
+      "status": {
+        "AgeSeconds": 0,
+        "LastResult": "OK 2개",
+        "Loads": 2,
+        "LastReason": "TTL",
+        "Invalidations": 0,
+        "Pending": null,
+        "LastLoadMs": 0,
+        "MaxLoadMs": 0.02
+      }
+    },
+    {
+      "step": "changed group after minute",
+      "seconds": 121,
+      "actualA": 11,
+      "groupCount": 2,
+      "loads": 2,
+      "previousCachedA": 11,
+      "cachedA": null,
+      "aClass": "UNCONFIRMED",
+      "bClass": "UNCONFIRMED",
+      "error": "디스크 목록 갱신 대기(드라이브 그룹 변경, 4초 뒤 다시 읽음) — 이전 목록은 쓰지 않음",
+      "status": {
+        "AgeSeconds": 1,
+        "LastResult": "OK 2개",
+        "Loads": 2,
+        "LastReason": "TTL",
+        "Invalidations": 1,
+        "Pending": "드라이브 그룹 변경",
+        "LastLoadMs": 0,
+        "MaxLoadMs": 0.02
+      }
+    },
+    {
+      "step": "group removed inside cooldown",
+      "seconds": 130,
+      "actualA": 17,
+      "groupCount": 1,
+      "loads": 3,
+      "previousCachedA": 11,
+      "cachedA": 17,
+      "aClass": "NVME",
+      "bClass": "UNCONFIRMED",
+      "error": null,
+      "status": {
+        "AgeSeconds": 0,
+        "LastResult": "OK 1개",
+        "Loads": 3,
+        "LastReason": "드라이브 그룹 변경",
+        "Invalidations": 1,
+        "Pending": null,
+        "LastLoadMs": 0,
+        "MaxLoadMs": 0.02
+      }
+    },
+    {
+      "step": "no groups inside cooldown",
+      "seconds": 140,
+      "actualA": 17,
+      "groupCount": 0,
+      "loads": 3,
+      "previousCachedA": null,
+      "cachedA": null,
+      "aClass": "UNCONFIRMED",
+      "bClass": "UNCONFIRMED",
+      "error": null,
+      "status": {
+        "AgeSeconds": 10,
+        "LastResult": "OK 1개",
+        "Loads": 3,
+        "LastReason": "드라이브 그룹 변경",
+        "Invalidations": 1,
+        "Pending": null,
+        "LastLoadMs": 0,
+        "MaxLoadMs": 0.02
+      }
+    },
+    {
+      "step": "group removed just before refresh",
+      "seconds": 180,
+      "actualA": 17,
+      "groupCount": 1,
+      "loads": 3,
+      "previousCachedA": 11,
+      "cachedA": 17,
+      "aClass": "NVME",
+      "bClass": "UNCONFIRMED",
+      "error": null,
+      "status": {
+        "AgeSeconds": 50,
+        "LastResult": "OK 1개",
+        "Loads": 3,
+        "LastReason": "드라이브 그룹 변경",
+        "Invalidations": 1,
+        "Pending": null,
+        "LastLoadMs": 0,
+        "MaxLoadMs": 0.02
+      }
+    },
+    {
+      "step": "group removed after refresh",
+      "seconds": 181,
+      "actualA": 17,
+      "groupCount": 1,
+      "loads": 3,
+      "previousCachedA": 17,
+      "cachedA": 17,
+      "aClass": "NVME",
+      "bClass": "UNCONFIRMED",
+      "error": null,
+      "status": {
+        "AgeSeconds": 51,
+        "LastResult": "OK 1개",
+        "Loads": 3,
+        "LastReason": "드라이브 그룹 변경",
+        "Invalidations": 1,
+        "Pending": null,
+        "LastLoadMs": 0,
+        "MaxLoadMs": 0.02
+      }
+    },
+    {
+      "step": "unchanged group after 30 minutes",
+      "seconds": 1981,
+      "actualA": 11,
+      "groupCount": 1,
+      "loads": 4,
+      "previousCachedA": 17,
+      "cachedA": 11,
+      "aClass": "NOT_NVME",
+      "bClass": "UNCONFIRMED",
+      "error": null,
+      "status": {
+        "AgeSeconds": 0,
+        "LastResult": "OK 1개",
+        "Loads": 4,
+        "LastReason": "TTL",
+        "Invalidations": 1,
+        "Pending": null,
+        "LastLoadMs": 0,
+        "MaxLoadMs": 0.02
+      }
+    }
+  ],
+  "failureReplay": [
+    {
+      "seconds": 0,
+      "loads": 1,
+      "error": "read error",
+      "status": {
+        "AgeSeconds": 0,
+        "LastResult": "오류: read error",
+        "Loads": 1,
+        "LastReason": "첫 조회",
+        "Invalidations": 0,
+        "Pending": null,
+        "LastLoadMs": 0.08,
+        "MaxLoadMs": 0.08
+      }
+    },
+    {
+      "seconds": 59,
+      "loads": 2,
+      "error": null,
+      "status": {
+        "AgeSeconds": 0,
+        "LastResult": "OK 1개",
+        "Loads": 2,
+        "LastReason": "실패 재시도",
+        "Invalidations": 0,
+        "Pending": null,
+        "LastLoadMs": 0,
+        "MaxLoadMs": 0.08
+      }
+    },
+    {
+      "seconds": 60,
+      "loads": 2,
+      "error": null,
+      "status": {
+        "AgeSeconds": 1,
+        "LastResult": "OK 1개",
+        "Loads": 2,
+        "LastReason": "실패 재시도",
+        "Invalidations": 0,
+        "Pending": null,
+        "LastLoadMs": 0,
+        "MaxLoadMs": 0.08
+      }
+    }
+  ],
+  "retryBoundary": [
+    {
+      "sec": 0,
+      "loads": 1,
+      "error": "read error"
+    },
+    {
+      "sec": 14,
+      "loads": 1,
+      "error": "read error"
+    },
+    {
+      "sec": 15,
+      "loads": 2,
+      "error": null
+    }
+  ],
+  "disappearance": [
+    {
+      "sec": 0,
+      "groups": 1,
+      "loads": 1,
+      "actual": 17,
+      "returned": 17,
+      "status": {
+        "AgeSeconds": 0,
+        "LastResult": "OK 1개",
+        "Loads": 1,
+        "LastReason": "첫 조회",
+        "Invalidations": 0,
+        "Pending": null,
+        "LastLoadMs": 0.01,
+        "MaxLoadMs": 0.01
+      }
+    },
+    {
+      "sec": 10,
+      "groups": 0,
+      "loads": 1,
+      "actual": 11,
+      "returned": null,
+      "status": {
+        "AgeSeconds": 10,
+        "LastResult": "OK 1개",
+        "Loads": 1,
+        "LastReason": "첫 조회",
+        "Invalidations": 0,
+        "Pending": null,
+        "LastLoadMs": 0.01,
+        "MaxLoadMs": 0.01
+      }
+    },
+    {
+      "sec": 11,
+      "groups": 1,
+      "loads": 1,
+      "actual": 11,
+      "returned": 17,
+      "status": {
+        "AgeSeconds": 11,
+        "LastResult": "OK 1개",
+        "Loads": 1,
+        "LastReason": "첫 조회",
+        "Invalidations": 0,
+        "Pending": null,
+        "LastLoadMs": 0.01,
+        "MaxLoadMs": 0.01
+      }
+    },
+    {
+      "sec": 59,
+      "groups": 1,
+      "loads": 1,
+      "actual": 11,
+      "returned": 17,
+      "status": {
+        "AgeSeconds": 59,
+        "LastResult": "OK 1개",
+        "Loads": 1,
+        "LastReason": "첫 조회",
+        "Invalidations": 0,
+        "Pending": null,
+        "LastLoadMs": 0.01,
+        "MaxLoadMs": 0.01
+      }
+    },
+    {
+      "sec": 60,
+      "groups": 1,
+      "loads": 2,
+      "actual": 11,
+      "returned": 11,
+      "status": {
+        "AgeSeconds": 0,
+        "LastResult": "OK 1개",
+        "Loads": 2,
+        "LastReason": "TTL",
+        "Invalidations": 0,
+        "Pending": null,
+        "LastLoadMs": 0,
+        "MaxLoadMs": 0.01
+      }
+    }
+  ],
+  "virtualRuns": [
+    {
+      "storms": false,
+      "ticks": 43200,
+      "loads": 720,
+      "maxAge": 59,
+      "invalidations": 0,
+      "wallMs": 44.9864
+    },
+    {
+      "storms": true,
+      "ticks": 43200,
+      "loads": 720,
+      "maxAge": 59,
+      "invalidations": 1440,
+      "wallMs": 26.4208
+    }
+  ],
+  "inFlight": {
+    "signalMs": 0.0737,
+    "publish": [
+      {
+        "sec": 0,
+        "when": "first read completes after invalidation",
+        "frame": {
+          "nvme": 43,
+          "status": "Live",
+          "loads": 1,
+          "pending": "장치 변경",
+          "reason": "첫 조회",
+          "drives": [
+            {
+              "Disk": 0,
+              "Class": "NVME"
+            },
+            {
+              "Disk": 1,
+              "Class": "NVME"
+            }
+          ],
+          "sequence": 1
+        }
+      },
+      {
+        "sec": 1,
+        "when": "next poll",
+        "frame": {
+          "nvme": null,
+          "status": "Live",
+          "loads": 1,
+          "pending": "장치 변경",
+          "reason": "첫 조회",
+          "drives": [
+            {
+              "Disk": null,
+              "Class": "UNCONFIRMED"
+            },
+            {
+              "Disk": null,
+              "Class": "UNCONFIRMED"
+            }
+          ],
+          "sequence": 2
+        }
+      },
+      {
+        "sec": 4,
+        "when": "next poll",
+        "frame": {
+          "nvme": null,
+          "status": "Live",
+          "loads": 1,
+          "pending": "장치 변경",
+          "reason": "첫 조회",
+          "drives": [
+            {
+              "Disk": null,
+              "Class": "UNCONFIRMED"
+            },
+            {
+              "Disk": null,
+              "Class": "UNCONFIRMED"
+            }
+          ],
+          "sequence": 3
+        }
+      },
+      {
+        "sec": 5,
+        "when": "next poll",
+        "frame": {
+          "nvme": 38,
+          "status": "Live",
+          "loads": 2,
+          "pending": null,
+          "reason": "장치 변경",
+          "drives": [
+            {
+              "Disk": 0,
+              "Class": "NOT_NVME"
+            },
+            {
+              "Disk": 1,
+              "Class": "NVME"
+            }
+          ],
+          "sequence": 4
+        }
+      }
+    ]
+  },
+  "shutdown": {
+    "held": {
+      "elapsedMs": 3309.9928,
+      "disposeReturned": false,
+      "cancellationReached": false,
+      "loads": 1
+    },
+    "completedMs": 3471.6467,
+    "publishedAtClose": {
+      "nvme": 43,
+      "status": "Live",
+      "loads": 1,
+      "pending": "장치 변경",
+      "reason": "첫 조회",
+      "drives": [
+        {
+          "Disk": 0,
+          "Class": "NVME"
+        },
+        {
+          "Disk": 1,
+          "Class": "NVME"
+        }
+      ],
+      "sequence": 1
+    },
+    "loadsAfterRestartAttempt": 1
+  }
+}
