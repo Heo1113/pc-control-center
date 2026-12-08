@@ -323,6 +323,15 @@ jobs:
           # NVMe 43 + SATA 65 gave 65 — every fixture through the production client = the JS reference, disk list cached
           dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build -- --filter-class "*SensorTypeAndDriveBusTests"
           if ($LASTEXITCODE -ne 0) { throw 'sensor type and drive bus tests failed' }
+          # disk list cache freshness (e078c35 kept a list for ever on the same drive groups): TTL 60 s, group change / device
+          # change / resume, failure and retry, 12 h on the virtual clock, races; plus the cost of one real Windows read here
+          dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build -- --filter-class "*DiskInventoryCacheTests"
+          if ($LASTEXITCODE -ne 0) { throw 'disk list cache tests failed' }
+          $cost = 'tests/Iron.Stage2.Tests/bin/Release/net10.0/disk-read-cost.json'
+          if (-not (Test-Path $cost)) { throw 'the real disk list read cost was not measured' }
+          "## one Windows disk list read on this runner (SetupAPI + IOCTL, no admin)"
+          Get-Content $cost
+          Copy-Item $cost dist/reaudit/disk-read-cost.json
           dotnet test --project tests/Iron.App.Tests -c Release --no-build -- --filter-method "*Reaudit*" --filter-method "*Residual02*"
           if ($LASTEXITCODE -ne 0) { throw 'IRON-02/05 window tests failed' }
           dotnet test --project tests/Iron.ProcessIdentity.Tests -c Release --no-build -- --filter-method "*DisposeWhileAWorkerOutlasts*"

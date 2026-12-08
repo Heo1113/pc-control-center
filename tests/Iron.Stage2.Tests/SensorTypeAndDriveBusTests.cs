@@ -170,29 +170,32 @@ public class SensorTypeAndDriveBusTests
         Assert.Equal(1, src.Stats.DiskListReads);
         Assert.Equal(43.0, src.Read().Values!.NvmeMaxTempC);
 
-        // another drive group appears: the list is read again, but not sooner than a minute after the last read
+        // another drive group appears 10 s after the first read: read again at once (≥ 5 s since the last read)
         read = RealSensorMappingTests.Fx("bus_three_nvme", "read");
-        for (var i = 0; i < 40; i++)
-        {
-            await src.PollOnceAsync(TestContext.Current.CancellationToken);
-            time.Advance(1);
-        }
-
-        Assert.Equal(1, loads); // 50 s since the first read
-        time.Advance(15);
         await src.PollOnceAsync(TestContext.Current.CancellationToken);
         Assert.Equal(2, loads);
-        for (var i = 0; i < 100; i++)
+        for (var i = 0; i < 59; i++)
         {
             time.Advance(1);
             await src.PollOnceAsync(TestContext.Current.CancellationToken);
         }
 
-        Assert.Equal(2, loads); // same groups again: no further read
+        Assert.Equal(2, loads); // same groups, 59 s old
+        time.Advance(1);
+        await src.PollOnceAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(3, loads); // 60 s: read again even though the groups did not change (TTL)
+        for (var i = 0; i < 120; i++)
+        {
+            time.Advance(1);
+            await src.PollOnceAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(5, loads); // once a minute, not once a second
+        Assert.Equal(5, src.Stats.DiskListReads);
     }
 
     [Fact]
-    public async Task AFailedDiskListIsRetriedAtMostOnceAMinuteAndNothingIsCountedMeanwhile()
+    public async Task AFailedDiskListIsRetriedEvery15SecondsAndNothingIsCountedMeanwhile()
     {
         var loads = 0;
         var time = new StepTime();
@@ -201,13 +204,13 @@ public class SensorTypeAndDriveBusTests
         hw.Next = Advancing(() => read);
         using var src = new HwInfoRestSource(Url, TimeSpan.FromSeconds(1), time: time, handler: hw,
             disks: () => { loads++; throw new UnauthorizedAccessException("denied (test)"); });
-        for (var i = 0; i < 30; i++)
+        for (var i = 0; i < 15; i++)
         {
             await src.PollOnceAsync(TestContext.Current.CancellationToken);
             time.Advance(1);
         }
 
-        Assert.Equal(1, loads);
+        Assert.Equal(1, loads); // 14 s after the failure: not yet retried
         var (values, status) = src.Read();
         Assert.Equal(SourceState.Live, status.State);
         Assert.Null(values!.NvmeMaxTempC);
@@ -215,9 +218,8 @@ public class SensorTypeAndDriveBusTests
         var nvme = Item(src.Mapping!, "NVMe 최대 기본 온도");
         Assert.Equal("BUS_UNCONFIRMED", nvme.State);
         Assert.Contains("denied (test)", nvme.Reason, StringComparison.Ordinal);
-        time.Advance(31);
         await src.PollOnceAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(2, loads);
+        Assert.Equal(2, loads); // 15 s
     }
 
     [Fact]

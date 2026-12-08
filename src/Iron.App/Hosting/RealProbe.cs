@@ -94,6 +94,7 @@ internal static partial class RealProbe
             hwinfoDrives = collector.HwInfoDrives,
             diskList = collector.DiskList,
             diskListError = collector.DiskListError,
+            diskCache = collector.DiskCache,
             stats = collector.Stats,
             iron = new
             {

@@ -78,3 +78,9 @@ CPU Enhanced 그룹 누락과 SDB(영어)·read(한국어) 이름 차이로 Tctl
 2. **NVMe 집계:** S.M.A.R.T. 그룹을 모두 NVMe로 셌습니다. NVMe 43과 SATA 65가 함께 있으면 65가 되었습니다.
 
 CI 실행 20(e078c35): 7개 작업이 모두 성공했습니다. 실제 Iron.App.exe의 `runner_disks` 결과는 3847c29가 NVMe 65 °C(시험용 VHDX를 NVMe로 셈), 이 브랜치가 43 °C였고, 확인 항목은 69 통과 / 0 실패입니다. 키트 id 16022741141, Iron.App.exe SHA-256 d4f9c6f9d54a22ce41d27e907dd76ad75611275e237ba8cb012f37f6ead4fa6d.
+
+## 실행 20(e078c35) 이후 — 디스크 목록 캐시 신선도
+
+- 같은 그룹에서도 60초 TTL로 다시 읽고, 그룹 변경·장치 변경·절전 복귀 뒤에는 이전 목록을 쓰지 않도록 고쳤습니다.
+- 불완전하거나 실패한 목록에서는 NVMe를 확정하지 않습니다.
+- 수정 전 151개 중 19개 실패, 수정 후 모두 통과. 규칙·시험·한계는 `repro-real-hwinfo/disk-cache-freshness.md`에 있습니다.

@@ -46,6 +46,9 @@ public partial class MainWindow : Window
     /// <summary>Raised when the window is hidden to the tray (the app may show a hint once).</summary>
     public event EventHandler? HiddenToTray;
 
+    /// <summary>Windows said devices changed or the PC resumed from sleep (the reason, in Korean): the disk list is out of date.</summary>
+    public event Action<string>? DevicesOrPowerChanged;
+
     public nint Handle => new WindowInteropHelper(this).Handle;
 
     public WindowLayout Layout => _layout;
@@ -187,6 +190,12 @@ public partial class MainWindow : Window
             case Native.WM_SETTINGCHANGE when wParam == Native.SPI_SETWORKAREA:
                 // Another monitor, DPI or taskbar: place the window again once Windows and WPF are done.
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, ApplyLayout);
+                break;
+            case Native.WM_DEVICECHANGE:
+                DevicesOrPowerChanged?.Invoke("장치 변경");
+                break;
+            case Native.WM_POWERBROADCAST when wParam == Native.PBT_APMRESUMEAUTOMATIC || wParam == Native.PBT_APMRESUMESUSPEND:
+                DevicesOrPowerChanged?.Invoke("절전 복귀");
                 break;
         }
 

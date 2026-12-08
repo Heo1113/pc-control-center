@@ -171,6 +171,12 @@ public sealed class Stage2Collector : IDisposable
     /// <summary>Why the Windows disk list could not be read (null when it was read or not needed yet).</summary>
     public string? DiskListError => _hwinfo?.DiskList?.Error;
 
+    /// <summary>Age, last result, reads and invalidations of the disk list cache.</summary>
+    public HwInfo.DiskCacheStatus? DiskCache => _hwinfo?.DiskCache;
+
+    /// <summary>Windows device change or resume from sleep (the window's message hook): the disk list is read again.</summary>
+    public void InvalidateDiskList(string reason) => _hwinfo?.InvalidateDiskList(reason);
+
     /// <summary>The newest values of every source as one frame (cheap; called by the UI timer).</summary>
     public Stage2Frame Latest(DateTimeOffset now)
     {

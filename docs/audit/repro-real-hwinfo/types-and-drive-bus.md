@@ -93,13 +93,12 @@ HWiNFO 그룹을 Windows 디스크에 아래 순서로 대응시킵니다.
   - 모델은 디스크 목록을 입력으로만 받습니다: JS `opts.drives`, C# `DiskInventory`.
   - Windows 조회는 Stage 2의 `Windows/DiskInventoryReader`만 합니다. P/Invoke로 구현했고 새 NuGet 패키지는 없습니다.
   - RC3 브라우저와 오프라인 JSON 경로에는 디스크 목록이 없습니다. 그래서 그 경로의 NVMe 값은 N/A(`BUS_UNCONFIRMED`)입니다.
-- **캐시 (`DiskInventoryCache`):**
-  - 처음 한 번 읽습니다.
-  - 다시 읽는 경우는 두 가지뿐입니다: HWiNFO 드라이브 그룹 구성이 바뀌었을 때(장치 연결·제거), 직전 읽기가 실패했을 때.
-  - 다시 읽더라도 최소 60초 간격을 둡니다.
-  - 드라이브 그룹이 없으면 읽지 않습니다.
-  - 읽은 횟수는 `stats.HwInfo.DiskListReads`에 남습니다.
-  - 시험 결과: 1초 간격 50회 읽는 동안 디스크 목록을 1번 읽었습니다. 그룹이 바뀐 뒤에도 60초 전에는 다시 읽지 않았고, 60초 뒤 1번 읽었습니다. 실패한 경우에는 60초 뒤 다시 시도했습니다.
+- **캐시 (`DiskInventoryCache`, RC3.5에서 고침):**
+  - 자세한 규칙과 수정 전후 재현은 `disk-cache-freshness.md`에 있습니다.
+  - 같은 드라이브 그룹이어도 60초(TTL)가 지나면 다시 읽습니다.
+  - 그룹이 바뀌거나 Windows가 장치 변경·절전 복귀를 알리면 다시 읽습니다(직전 읽기와 최소 5초 간격). 기다리는 동안에는 이전 목록을 쓰지 않습니다.
+  - 실패했거나 일부 디스크를 질의하지 못한 목록이면 어떤 드라이브도 NVMe로 세지 않고 15초 뒤 다시 읽습니다.
+  - 드라이브 그룹이 없으면 읽지 않습니다. 읽은 횟수는 `stats.HwInfo.DiskListReads`, 나이·결과·사유는 탐침의 `diskCache`에 남습니다.
 
 ## alias-cases.json 재현 사례 → 회귀 픽스처
 
@@ -163,7 +162,7 @@ type 픽스처에서 NVMe가 38인 이유: 드라이브 A의 기본 온도에도
     - type 픽스처 세 개를 실제 탐침에서도 확인합니다.
   - 러너 VM마다 디스크 구성이 다릅니다(실행 18: 한 작업은 NVMe 둘, 다른 작업은 SAS 둘). 그래서 64 MB VHDX를 드라이브 문자와 함께 붙여, NVMe가 아닌 것이 확실한 디스크(버스 15 File Backed Virtual, 65 °C)를 항상 하나 둡니다(`tools/ci/Mount-TestDisk.ps1`, GitHub Actions에서만 실행).
   - 3847c29와 a103abb는 같은 시험에 보고용으로만 돌립니다.
-- **`Check-Stage2Probe.ps1`:** 관리자와 일반 사용자의 탐침에서 디스크 목록을 읽었는지, 읽은 횟수가 2회 이하인지, CIM과 같은지 확인합니다. 모의 HWiNFO 픽스처의 드라이브("Samsung SSD 990 PRO 2TB", 문자 없음)는 이 PC에 그 NVMe 디스크가 하나 있을 때만 48입니다. 없으면 N/A입니다.
+- **`Check-Stage2Probe.ps1`:** 관리자와 일반 사용자의 탐침에서 디스크 목록을 읽었는지, 읽은 횟수가 2 + (탐침 초 ÷ 60) 이하인지, 쓰는 목록이 60초 미만인지(RC3.5), CIM과 같은지 확인합니다. 모의 HWiNFO 픽스처의 드라이브("Samsung SSD 990 PRO 2TB", 문자 없음)는 이 PC에 그 NVMe 디스크가 하나 있을 때만 48입니다. 없으면 N/A입니다.
 
 ## CI 실행 20 (e078c35, 47732128470)
 

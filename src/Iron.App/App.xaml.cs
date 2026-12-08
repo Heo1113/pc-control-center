@@ -147,6 +147,7 @@ public partial class App : Application
 
         _window = new MainWindow(vm, options.Layout);
         MainWindow = _window;
+        _window.DevicesOrPowerChanged += reason => _collector?.InvalidateDiskList(reason); // only marks the list; never reads it here
         _popup = new TrayPopup(vm, ShowMain);
         _tray = new TrayIcon(vm, ShowMain, () => _popup.Toggle(), () => ExitApp(0));
 

@@ -15,7 +15,8 @@ namespace Iron.Stage2.Windows;
 /// only the standard storage queries (device number, device descriptor, volume extents); nothing is read from or written to a
 /// medium. It takes milliseconds and is cached by <see cref="HwInfo.DiskInventoryCache"/>, never repeated per HWiNFO read.
 /// </para>
-/// Never throws: a failure comes back as <see cref="DiskInventory.Error"/> (the mapping then counts no drive as NVMe).
+/// Never throws: a failure, or a disk that could not be asked its number or bus, comes back as <see cref="DiskInventory.Error"/>
+/// (the mapping then counts no drive as NVMe).
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static partial class DiskInventoryReader
@@ -36,21 +37,32 @@ internal static partial class DiskInventoryReader
         {
             var letters = LettersByDisk();
             var disks = new List<DiskInfo>();
-            foreach (var (path, friendly) in DiskInterfaces())
+            var interfaces = DiskInterfaces();
+            var missed = 0;
+            foreach (var (path, friendly) in interfaces)
             {
                 using var h = CreateFileW(path, 0, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
                 if (h.IsInvalid)
                 {
+                    missed++;
                     continue;
                 }
 
                 var number = DeviceNumber(h);
                 var (product, serial, bus) = Descriptor(h);
-                disks.Add(new DiskInfo(number, product, friendly, serial, bus,
-                    number is int n && letters.TryGetValue(n, out var l) ? l : []));
+                if (number is null || bus is null)
+                {
+                    missed++;
+                    continue;
+                }
+
+                disks.Add(new DiskInfo(number, product, friendly, serial, bus, letters.TryGetValue(number.Value, out var l) ? l : []));
             }
 
-            return new DiskInventory(disks.OrderBy(d => d.Number ?? int.MaxValue).ToList());
+            // an incomplete list could make the one disk left of a model look unique: then no drive counts as NVMe
+            return missed > 0
+                ? new DiskInventory([], $"디스크 목록 불완전: 디스크 장치 {interfaces.Count}개 중 {missed}개를 질의하지 못함")
+                : new DiskInventory(disks.OrderBy(d => d.Number ?? int.MaxValue).ToList());
         }
         catch (Exception e)
         {

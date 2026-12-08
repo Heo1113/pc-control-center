@@ -62,7 +62,14 @@ if ($null -ne $j.PSObject.Properties['diskList'] -and ($j.diskList -or $j.diskLi
     "  Windows disks read by IRON ($($j.stats.HwInfo.DiskListReads) read(s)): $(if ($j.diskListError) { 'ERROR ' + $j.diskListError } else { (@($j.diskList) | ForEach-Object { "#$($_.Number) $($_.FriendlyName) · bus $($_.Bus) [$(@($_.Letters) -join ',')]" }) -join ' · ' })"
     foreach ($d in @($j.hwinfoDrives)) { "  drive group: $($d.Sensor) = $($d.Class)$(if ($d.Reason) { ' — ' + $d.Reason })" }
     Check 'Windows disk list read (no error)' (-not $j.diskListError -and @($j.diskList).Count -ge 1) $(if ($j.diskListError) { $j.diskListError } else { "$(@($j.diskList).Count) disk(s)" })
-    Check 'disk list read once per drive set, not per HWiNFO read' ([int]$j.stats.HwInfo.DiskListReads -le 2) $j.stats.HwInfo.DiskListReads
+    # at most once a minute on the same drive groups (TTL 60 s), plus one read per drive set change: never once per HWiNFO read
+    $maxReads = 2 + [math]::Floor([double]$j.seconds / 60)
+    Check "disk list read at most once a minute (≤ $maxReads in $($j.seconds) s), not per HWiNFO read" ([int]$j.stats.HwInfo.DiskListReads -le $maxReads) $j.stats.HwInfo.DiskListReads
+    if ($null -ne $j.PSObject.Properties['diskCache'] -and $j.diskCache) {
+        $c = $j.diskCache
+        "  disk list cache: age $($c.AgeSeconds) s · last $($c.LastResult) · reads $($c.Loads) (last: $($c.LastReason)) · invalidated $($c.Invalidations)$(if ($c.Pending) { ' · pending ' + $c.Pending }) · read $($c.LastLoadMs) ms (max $($c.MaxLoadMs) ms)"
+        Check 'disk list in use is younger than 60 s' ($null -ne $c.AgeSeconds -and [double]$c.AgeSeconds -lt 60) $c.AgeSeconds
+    }
     $cim = $null
     try { $cim = & (Join-Path $PSScriptRoot 'Get-WindowsDiskList.ps1') | ConvertFrom-Json } catch { $cim = $null }
     if ($null -ne $cim -and -not $cim.error -and -not $j.diskListError) {

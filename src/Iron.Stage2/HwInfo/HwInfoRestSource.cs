@@ -125,6 +125,12 @@ public sealed class HwInfoRestSource : IDisposable
     /// <summary>The Windows disk list last read for the drive mapping (null before a response with a drive group). No serial numbers are shown from it.</summary>
     public DiskInventory? DiskList => _disks.Last;
 
+    /// <summary>Age, last result, reads and invalidations of the disk list cache (diagnostics).</summary>
+    public DiskCacheStatus DiskCache => _disks.Status;
+
+    /// <summary>Windows said devices changed or the PC resumed: the disk list is read again before a drive counts as NVMe.</summary>
+    public void InvalidateDiskList(string reason) => _disks.Invalidate(reason);
+
     /// <summary>The drive groups of the last mapped response and how each was classified (NVMe or not, and why).</summary>
     public IReadOnlyList<HwInfoDrive>? Drives => _snap.Values?.Drives;
 
@@ -638,6 +644,7 @@ public sealed class HwInfoRestSource : IDisposable
             _disposed = 1; // from here Start does nothing
         }
 
+        _disks.Close(); // no disk list read starts after this
         _stop.Cancel();
         var ended = true;
         try

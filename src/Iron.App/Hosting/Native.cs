@@ -11,6 +11,10 @@ internal static partial class Native
     public const int WM_SETTINGCHANGE = 0x001A;
     public const int WM_DPICHANGED = 0x02E0;
     public const int SPI_SETWORKAREA = 0x002F;
+    public const int WM_DEVICECHANGE = 0x0219;
+    public const int WM_POWERBROADCAST = 0x0218;
+    public const int PBT_APMRESUMESUSPEND = 0x0007;
+    public const int PBT_APMRESUMEAUTOMATIC = 0x0012;
     public const int HTCAPTION = 2;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
     private const uint SWP_NOZORDER = 0x0004;

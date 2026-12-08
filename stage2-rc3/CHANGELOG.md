@@ -1,5 +1,14 @@
 # CHANGELOG — IRON Stage 2 HWiNFO REST API 독립 조사 및 검증 패키지
 
+## [RC3.5] - 2026-12-08 — Windows 디스크 목록 캐시 신선도
+
+실행 20(e078c35) 이후 남은 `DiskInventoryCache` 신선도 결함만 고쳤습니다(Stage 2 C#). JS·C# 모델과 픽스처는 바뀌지 않았습니다. 자세한 내용은 `docs/audit/repro-real-hwinfo/disk-cache-freshness.md`에 있습니다.
+
+- 같은 드라이브 그룹이어도 60초(TTL)마다 다시 읽습니다.
+- 그룹 변경, Windows 장치 변경, 절전 복귀 뒤에는 이전 목록을 쓰지 않습니다. 직전 읽기와 5초 이상 떨어져 있으면 바로 읽고, 아니면 읽을 때까지 NVMe를 N/A로 둡니다.
+- 실패하거나 일부 디스크를 질의하지 못한 목록은 NVMe를 하나도 확정하지 않고, 15초 뒤 다시 읽습니다.
+- 읽기는 한 번에 하나이고 종료 뒤에는 읽지 않습니다. 탐침 `diskCache`에 나이·결과·횟수·사유를 남깁니다.
+
 ## [RC3.4] - 2026-12-07 — 센서 타입 검증, NVMe 드라이브 버스 판정
 
 실행 17(3847c29) 실기 재대조에서 합성 입력으로 재현된 결함을 고쳤습니다(JS·C# 동일). 자세한 내용은 `docs/audit/repro-real-hwinfo/types-and-drive-bus.md`에 있습니다.
