@@ -17,8 +17,10 @@ public static class Composer
 
     public static Stage2Frame Compose(DateTimeOffset now, HardwareSnapshot? hardware, bool gpuReaderAvailable, GpuMemorySnapshot? gpuMemory,
         HwInfoValues? hwinfo, double? diskReadBytesPerSec, Func<int, ProcessIdentityInfo?> identityOf, IReadOnlyList<SourceStatus> sources,
-        string? processesUnavailable = null, Stage2Devices? devices = null, string? cpuName = null)
+        string? processesUnavailable = null, Stage2Devices? devices = null, string? cpuName = null, NvmeTemperatureReading? storageTemperature = null,
+        bool? hardwareFresh = null)
     {
+        var (ssdC, ssdSource, ssdDetail) = SsdTemperature(storageTemperature, hwinfo);
         var phase = hardware is null ? Stage2Phase.Initializing : gpuReaderAvailable && hardware.Gpus.Count > 0 ? Stage2Phase.Ready : Stage2Phase.NoDevice;
         var gpus = hardware?.Gpus.OrderBy(g => g.Index).Select(g => new Stage2Gpu(
             g.Index,
@@ -40,14 +42,54 @@ public static class Composer
             Devices = devices,
             RamUsedGb = system?.MemoryUsedBytes is long ru ? Math.Round(ru / Gb, 1) : null,
             RamTotalGb = system?.MemoryTotalBytes is long rt ? Math.Round(rt / Gb, 0) : null,
-            SsdTemperatureC = hwinfo?.NvmeMaxTempC,
+            SsdTemperatureC = ssdC,
+            SsdTemperatureSource = ssdSource,
+            SsdTemperatureDetail = ssdDetail,
+            NvmeDisks = storageTemperature?.Disks ?? [],
             SsdReadMBps = diskReadBytesPerSec is double b ? Math.Round(b / (1024 * 1024), 1) : null,
             WireView = hwinfo is { WireView.Connected: true } h ? h.WireView with { Sequence = h.Sequence } : Stage2WireView.None,
             Processes = gpuMemory is null ? [] : Processes(gpuMemory, identityOf),
             ProcessesUnavailable = gpuMemory is null || gpuMemory.Processes.Count == 0 ? processesUnavailable : null,
             Sources = sources,
+            // per-source indicators (P1): the GPU cards depend on NVML, CPU/RAM on the hardware loop, the process list on WDDM only
+            HardwareFresh = hardwareFresh ?? hardware is not null,
+            GpuSensorAvailable = phase == Stage2Phase.Ready,
+            ProcessCountersFresh = gpuMemory is not null,
         };
     }
+
+    /// <summary>
+    /// The NVMe temperature shown: Windows' storage driver when at least one NVMe disk gave a plausible value (the highest of
+    /// them; disks without a value are named in the detail), otherwise HWiNFO's highest confirmed NVMe drive, otherwise N/A with
+    /// both reasons. The two sources are never mixed in one value.
+    /// </summary>
+    internal static (double? C, Stage2TemperatureSource Source, string? Detail) SsdTemperature(NvmeTemperatureReading? native, HwInfoValues? hwinfo)
+    {
+        if (native?.MaxC is double c)
+        {
+            var n = native.Disks.Count;
+            var missing = native.Disks.Where(d => d.TemperatureC is null).Select(d => $"디스크 {d.DiskNumber?.ToString() ?? "?"}: {d.Reason}").ToList();
+            var detail = $"Windows 저장장치 드라이버 · NVMe {native.ValidCount}/{n}개 중 최고" + (missing.Count > 0 ? " · 값 없음 — " + string.Join("; ", missing) : "")
+                         + (native.Note is { Length: > 0 } note ? " · " + note : "");
+            return (c, Stage2TemperatureSource.WindowsStorageDriver, detail);
+        }
+
+        var why = NativeReason(native);
+        if (hwinfo?.NvmeMaxTempC is double h)
+        {
+            return (h, Stage2TemperatureSource.HwInfo, "HWiNFO S.M.A.R.T. (확인된 NVMe 드라이브 중 최고)" + (why is null ? "" : " · Windows 질의: " + why));
+        }
+
+        return (null, Stage2TemperatureSource.None, (why is null ? "" : "Windows 질의: " + why + " · ") + (hwinfo is null ? "HWiNFO 값 없음" : "HWiNFO: NVMe 온도 매핑 없음"));
+    }
+
+    private static string? NativeReason(NvmeTemperatureReading? native) => native switch
+    {
+        null => "사용 안 함 또는 값 없음",
+        { Error: { Length: > 0 } e } => e,
+        { Disks.Count: 0 } => "NVMe 디스크 없음" + (native.Note is { Length: > 0 } note ? " · " + note : ""),
+        _ => "온도를 준 NVMe 디스크 없음 — " + string.Join("; ", native.Disks.Select(d => $"디스크 {d.DiskNumber?.ToString() ?? "?"}: {d.Reason}")),
+    };
 
     /// <summary>
     /// The model of a Windows processor name for the CPU tile ("AMD Ryzen 7 9800X3D 8-Core Processor" → "9800X3D",

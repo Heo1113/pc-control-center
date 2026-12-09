@@ -71,12 +71,13 @@ public sealed class HwInfoRestSource : IDisposable
 {
     private static readonly string[] AllowedPaths = ["/api/sensors/sdb", "/api/sensors/read"];
     private readonly Uri _base;
-    private readonly TimeSpan _interval;
+    private long _intervalTicks; // the poll period now (SetInterval may change it while the loop runs)
+    private long _wakeGeneration;
+    private CancellationTokenSource _wake = new();
     private readonly IronConfig _config;
     private readonly TimeProvider _time;
     private readonly HttpClient _http;
     private readonly CancellationTokenSource _stop = new();
-    private readonly TimeSpan _requestLimit;
     private Task? _loop;
     private readonly object _lifecycle = new();
     private Dictionary<string, SdbMeta>? _sdb;
@@ -107,7 +108,7 @@ public sealed class HwInfoRestSource : IDisposable
     {
         ValidateBase(baseUrl);
         _base = baseUrl;
-        _interval = interval < TimeSpan.FromMilliseconds(500) ? TimeSpan.FromMilliseconds(500) : interval;
+        _intervalTicks = Clamp(interval).Ticks;
         _config = config ?? EmbeddedConfig();
         _time = time ?? TimeProvider.System;
         _startTs = _time.GetTimestamp();
@@ -115,11 +116,48 @@ public sealed class HwInfoRestSource : IDisposable
         _disks = new DiskInventoryCache(disks ?? DefaultDisks, _time);
         _stopToken = _stop.Token;
         _driveGroup = IronModel.Re(_config.Rules.GetProperty("groups").GetProperty("nvme").GetProperty("sensor").GetString()!);
-        var (connect, request) = Timeouts(_interval);
-        _requestLimit = request;
+        var (connect, _) = Timeouts(Interval);
         _http = new HttpClient(handler ?? CreateHandler(connect)) { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = MaxResponseBytes };
         _snap = new Snapshot(null, new SourceStatus("HWiNFO REST", SourceState.Off, baseUrl.ToString()), 0, 0);
     }
+
+    private static TimeSpan Clamp(TimeSpan interval) => interval < TimeSpan.FromMilliseconds(500) ? TimeSpan.FromMilliseconds(500) : interval;
+
+    /// <summary>The poll period now (at least 0.5 s).</summary>
+    public TimeSpan Interval => TimeSpan.FromTicks(Interlocked.Read(ref _intervalTicks));
+
+    /// <summary>
+    /// Changes the poll period while the loop runs (thread-safe): for example 5 s while the window is hidden, 1–2 s while it is
+    /// shown. A shorter period polls at once (the newest values are wanted now); a longer one takes effect after the current
+    /// wait. Values received under a longer period are judged by that period until the next response (they are not shown as
+    /// stale only because the period got shorter), so the freshness bound after a change is that of the longer period.
+    /// </summary>
+    public void SetInterval(TimeSpan interval)
+    {
+        var next = Clamp(interval);
+        var before = TimeSpan.FromTicks(Interlocked.Exchange(ref _intervalTicks, next.Ticks));
+        if (next < before)
+        {
+            PollNow();
+        }
+    }
+
+    /// <summary>Ends the current wait so the next poll happens now (never more than one request at a time).</summary>
+    public void PollNow()
+    {
+        Interlocked.Increment(ref _wakeGeneration);
+        var old = Interlocked.Exchange(ref _wake, new CancellationTokenSource());
+        // asynchronously: the poll loop's continuation must never run on the caller's thread (the window's thread)
+        _ = old.CancelAsync();
+    }
+
+    /// <summary>
+    /// How long HWiNFO's measurement time may stand still before its values are hidden, for a poll period: gates.json
+    /// maxFrozenMs (6 s) at the foreground periods (1–2 s), and 2 × period + 2 s at longer periods — an advance is only seen at
+    /// the next poll (up to one period late) and a response may take up to its request limit, so a 5 s background poll would
+    /// otherwise hide live values between polls. 5 s → 12 s.
+    /// </summary>
+    internal static double FrozenLimitMs(double maxFrozenMs, double intervalMs) => Math.Max(maxFrozenMs, (2 * intervalMs) + 2000);
 
     private static DiskInventory DefaultDisks() =>
         OperatingSystem.IsWindows() ? Windows.DiskInventoryReader.Read() : new DiskInventory([], "Windows가 아니어서 디스크 목록을 읽지 않음");
@@ -272,11 +310,14 @@ public sealed class HwInfoRestSource : IDisposable
     /// What one response (or failure) left behind, published as a whole: the values (null before the first measurement), the
     /// state, and when (this source's monotonic clock) the last response arrived and the measurement time last advanced.
     /// </summary>
-    private sealed record Snapshot(HwInfoValues? Values, SourceStatus Status, double ReceivedMs, double AdvancedMs, long DiskGeneration = 0);
+    /// <param name="IntervalMs">The poll period when <paramref name="ReceivedMs"/> was received (a response is judged by the longer of it and the current period).</param>
+    private sealed record Snapshot(HwInfoValues? Values, SourceStatus Status, double ReceivedMs, double AdvancedMs, long DiskGeneration = 0, double IntervalMs = 0);
 
     /// <summary>
     /// Values and state from the same snapshot at the same moment. Values are withheld — and a live state turns stale — when
-    /// no response came for three intervals or HWiNFO's measurement time has not advanced for longer than maxFrozenMs.
+    /// no response came for three intervals or HWiNFO's measurement time has not advanced for longer than maxFrozenMs (scaled
+    /// for long poll periods, <see cref="FrozenLimitMs"/>). The interval is the longer of the current poll period and the one the
+    /// response was received under.
     /// </summary>
     public (HwInfoValues? Values, SourceStatus Status) Read()
     {
@@ -289,7 +330,9 @@ public sealed class HwInfoRestSource : IDisposable
         var now = NowMs;
         var frozen = now - s.AdvancedMs;
         var silent = now - s.ReceivedMs;
-        var showable = silent <= (_interval * 3).TotalMilliseconds && frozen <= _maxFrozenMs;
+        var intervalMs = Math.Max(Interval.TotalMilliseconds, s.IntervalMs);
+        var frozenLimit = FrozenLimitMs(_maxFrozenMs, intervalMs);
+        var showable = silent <= intervalMs * 3 && frozen <= frozenLimit;
         var live = s.Status.State is SourceState.Live or SourceState.Synthetic;
         if (showable)
         {
@@ -303,7 +346,7 @@ public sealed class HwInfoRestSource : IDisposable
         }
 
         // hidden by its own times: the reason is the frozen or missing measurement, the last response only adds to it
-        var why = frozen > _maxFrozenMs
+        var why = frozen > frozenLimit
             ? $"HWiNFO 측정 시각이 {Math.Floor(frozen / 1000):0}초째 그대로입니다 — 값을 표시하지 않음"
             : $"{Math.Floor(silent / 1000):0}초째 새 측정 없음 — 값을 표시하지 않음";
         var status = s.Status.State == SourceState.Unavailable
@@ -345,23 +388,40 @@ public sealed class HwInfoRestSource : IDisposable
         var clock = Stopwatch.StartNew();
         var due = TimeSpan.Zero;
         var consecutiveFailures = 0;
+        var wakeSeen = Interlocked.Read(ref _wakeGeneration);
         Publish(_snap with { Status = _snap.Status with { State = SourceState.Connecting } });
         while (!ct.IsCancellationRequested)
         {
+            var interval = Interval;
             // never catch up: a period that has already passed is skipped (counted), the next one is waited for
             var now = clock.Elapsed;
-            if (now - due >= _interval)
+            if (now - due >= interval)
             {
-                var missed = (long)((now - due) / _interval);
+                var missed = (long)((now - due) / interval);
                 Interlocked.Add(ref _skipped, missed);
-                due += _interval * missed;
+                due += interval * missed;
             }
 
-            if (due > now)
+            // the wake token is taken before the generation is compared: a PollNow in between either changed the generation
+            // already (no wait) or cancels this very token (the wait ends)
+            var wake = Volatile.Read(ref _wake).Token;
+            var gen = Interlocked.Read(ref _wakeGeneration);
+            if (gen != wakeSeen)
             {
+                wakeSeen = gen;
+                due = now; // asked to poll now (shorter period, window shown)
+            }
+            else if (due > now)
+            {
+                using var both = CancellationTokenSource.CreateLinkedTokenSource(ct, wake);
                 try
                 {
-                    await Task.Delay(due - now, _time, ct).ConfigureAwait(false);
+                    await Task.Delay(due - now, _time, both.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    wakeSeen = Interlocked.Read(ref _wakeGeneration);
+                    due = clock.Elapsed; // woken: poll now, the next period counts from here
                 }
                 catch (OperationCanceledException)
                 {
@@ -379,7 +439,7 @@ public sealed class HwInfoRestSource : IDisposable
             if (outcome == PollOutcome.Ok)
             {
                 consecutiveFailures = 0;
-                due += _interval;
+                due += Interval;
                 continue;
             }
 
@@ -391,9 +451,10 @@ public sealed class HwInfoRestSource : IDisposable
 
             consecutiveFailures++;
             // the periods the failing request held are skipped (counted), never sent later
-            Interlocked.Add(ref _skipped, (long)(TimeSpan.FromMilliseconds(took) / _interval));
+            var period = Interval;
+            Interlocked.Add(ref _skipped, (long)(TimeSpan.FromMilliseconds(took) / period));
             // back off while it is down: 1, 2, 4, (max 5) intervals — one request at a time, nothing queued
-            var backoff = TimeSpan.FromMilliseconds(Math.Min(_interval.TotalMilliseconds * Math.Pow(2, Math.Min(consecutiveFailures - 1, 3)), 5000));
+            var backoff = TimeSpan.FromMilliseconds(Math.Min(period.TotalMilliseconds * Math.Pow(2, Math.Min(consecutiveFailures - 1, 3)), Math.Max(5000, period.TotalMilliseconds)));
             due = clock.Elapsed + backoff;
         }
     }
@@ -429,7 +490,7 @@ public sealed class HwInfoRestSource : IDisposable
             }
 
             Interlocked.Increment(ref _requests);
-            using var doc = await GetJsonAsync("/api/sensors/read", _requestLimit, ct).ConfigureAwait(false);
+            using var doc = await GetJsonAsync("/api/sensors/read", Timeouts(Interval).Request, ct).ConfigureAwait(false);
             Interlocked.Increment(ref _ok);
             if (ct.IsCancellationRequested)
             {
@@ -571,6 +632,7 @@ public sealed class HwInfoRestSource : IDisposable
         }
 
         var frozenMs = now - _clock.AdvancedAt;
+        var intervalMs = Interval.TotalMilliseconds;
         if (frozenMs > _maxFrozenMs)
         {
             _pins.Break(); // a frozen stretch: the next new measurement cannot be shown to follow the last one
@@ -585,7 +647,7 @@ public sealed class HwInfoRestSource : IDisposable
             Generation = _clock.Generation,
         };
         SourceStatus status;
-        if (frozenMs > _maxFrozenMs)
+        if (frozenMs > FrozenLimitMs(_maxFrozenMs, intervalMs))
         {
             Interlocked.Increment(ref _frozen);
             status = new SourceStatus("HWiNFO REST", SourceState.Stale,
@@ -598,7 +660,7 @@ public sealed class HwInfoRestSource : IDisposable
         }
 
         BeforePublish?.Invoke();
-        Publish(new Snapshot(values, status, now, _clock.AdvancedAt, diskGeneration)); // one write: values, state and number belong together
+        Publish(new Snapshot(values, status, now, _clock.AdvancedAt, diskGeneration, intervalMs)); // one write: values, state and number belong together
     }
 
     /// <summary>RC3 synthetic fixtures say so in "_notice" or carry a "System: Synthetic Test" sensor; real HWiNFO has neither.</summary>

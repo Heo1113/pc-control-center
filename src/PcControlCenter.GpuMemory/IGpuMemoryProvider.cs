@@ -29,6 +29,16 @@ public interface IGpuMemoryProvider : IDisposable
 public sealed record GpuMemoryReadRequest(IReadOnlySet<int> WatchedPorts, bool IncludeDetails = false)
 {
     public static GpuMemoryReadRequest None { get; } = new(new HashSet<int>());
+
+    /// <summary>
+    /// Engine activity only (the "GPU Engine" utilization counters per process and adapter), without what
+    /// <see cref="IncludeDetails"/> adds besides it: no process scans (no process opened for reading, no module or model file
+    /// lookups) and no TCP listener lookups for local AI servers. <see cref="IncludeDetails"/> still reads engines too.
+    /// </summary>
+    public bool IncludeEngines { get; init; }
+
+    /// <summary>Whether this request reads the engine counters (<see cref="IncludeDetails"/> or <see cref="IncludeEngines"/>).</summary>
+    public bool ReadsEngines => IncludeDetails || IncludeEngines;
 }
 
 /// <summary>Where per-process GPU memory is not available (not Windows, or switched off in the settings).</summary>

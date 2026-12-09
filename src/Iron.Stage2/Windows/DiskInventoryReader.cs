@@ -70,6 +70,71 @@ internal static partial class DiskInventoryReader
         }
     }
 
+    /// <summary>
+    /// Every NVMe disk's composite temperature from Windows' storage driver (IOCTL_STORAGE_QUERY_PROPERTY with
+    /// StorageDeviceTemperatureProperty, see <see cref="StorageTemperature"/>). Same handles as <see cref="Read"/>: each disk is
+    /// opened with no access rights and only queried (no administrator rights, nothing read from or written to a medium, no
+    /// SMART pass-through). Disks whose bus is not NVMe (17) are not asked. Never throws.
+    /// [A] Whether the driver answers this query on a handle without access rights is not verified on the user's PC.
+    /// </summary>
+    public static NvmeTemperatureReading ReadNvmeTemperatures()
+    {
+        try
+        {
+            var disks = new List<NvmeDiskTemperature>();
+            var interfaces = DiskInterfaces();
+            var missed = 0;
+            foreach (var (path, friendly) in interfaces)
+            {
+                using var h = CreateFileW(path, 0, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+                if (h.IsInvalid)
+                {
+                    missed++;
+                    continue;
+                }
+
+                var (product, _, bus) = Descriptor(h); // the serial number is not kept
+                if (bus is null)
+                {
+                    missed++;
+                    continue;
+                }
+
+                if (bus != StorageTemperature.BusTypeNvme)
+                {
+                    continue;
+                }
+
+                var (c, reason, count) = Temperature(h);
+                disks.Add(new NvmeDiskTemperature(DeviceNumber(h), product ?? friendly, c, reason, count));
+            }
+
+            // a disk that could not be asked its bus may be an NVMe drive: the highest value may then be missing one drive
+            var note = missed > 0 ? $"디스크 장치 {interfaces.Count}개 중 {missed}개는 질의하지 못함(NVMe 여부 모름)" : null;
+            return new NvmeTemperatureReading(disks.OrderBy(d => d.DiskNumber ?? int.MaxValue).ToList(), Note: note);
+        }
+        catch (Exception e)
+        {
+            return new NvmeTemperatureReading([], e.GetType().Name + ": " + e.Message);
+        }
+    }
+
+    private static unsafe (double? C, string? Reason, int Count) Temperature(SafeFileHandle h)
+    {
+        var query = stackalloc uint[3]; // STORAGE_PROPERTY_QUERY: StorageDeviceTemperatureProperty, PropertyStandardQuery
+        query[0] = StorageTemperature.StorageDeviceTemperatureProperty;
+        query[1] = 0;
+        query[2] = 0;
+        const int size = 512; // header 24 + up to 30 sensor entries (NVMe has at most 9: composite + 8)
+        var buf = stackalloc byte[size];
+        if (!DeviceIoControl(h, IoctlStorageQueryProperty, query, 12, buf, size, out var got, IntPtr.Zero))
+        {
+            return (null, StorageTemperature.Win32Reason(Marshal.GetLastWin32Error()), 0);
+        }
+
+        return StorageTemperature.Parse(new ReadOnlySpan<byte>(buf, (int)Math.Min(got, (uint)size)));
+    }
+
     /// <summary>Drive letters (fixed and removable volumes) by the disk numbers their extents are on (a spanned volume lists every disk).</summary>
     private static unsafe Dictionary<int, List<string>> LettersByDisk()
     {

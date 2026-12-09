@@ -46,7 +46,7 @@ public sealed record Stage2Cpu(double? LoadPercent, double? TctlC, double? Packa
 
 /// <summary>
 /// Which USB devices Windows lists (Plug and Play, read only; nothing is opened). Null = not known (not scanned yet, not
-/// Windows). Presence is not ownership: IRON never opens the WireView COM port and does not send to the FLUX PRO in Stage 2.
+/// Windows, external-device detection switched off (<see cref="Stage2Options.DetectExternalDevices"/>), or the last scan is too old). Presence is not ownership: IRON never opens the WireView COM port and does not send to the FLUX PRO in Stage 2.
 /// </summary>
 public sealed record Stage2Devices(bool? FluxUsbPresent, bool? WireViewUsbPresent);
 
@@ -80,6 +80,42 @@ public sealed record Stage2Process(int Pid, string ImageName, string Adapter, do
     string Engine, string CommandLine, bool IsSoftwareAdapter, ProcessIdentityInfo? Identity, IReadOnlyList<AdapterShare>? OtherAdapters = null,
     long AdapterLuid = 0, long StartTicks = 0);
 
+/// <summary>Where <see cref="Stage2Frame.SsdTemperatureC"/> came from.</summary>
+public enum Stage2TemperatureSource
+{
+    /// <summary>No source gave a value (the temperature is N/A; <see cref="Stage2Frame.SsdTemperatureDetail"/> says why).</summary>
+    None,
+
+    /// <summary>Windows' storage driver (IOCTL_STORAGE_QUERY_PROPERTY, StorageDeviceTemperatureProperty) — "Windows 저장장치 드라이버".</summary>
+    WindowsStorageDriver,
+
+    /// <summary>HWiNFO's S.M.A.R.T. drive groups matched to Windows NVMe disks (RC3 mapping) — "HWiNFO".</summary>
+    HwInfo,
+}
+
+/// <summary>
+/// One NVMe disk's temperature as Windows' storage driver reports it (no administrator rights: the disk is opened with no access
+/// rights and only queried). <paramref name="TemperatureC"/> is the composite temperature (sensor index 0 of
+/// STORAGE_TEMPERATURE_DATA_DESCRIPTOR), null with <paramref name="Reason"/> when it was not reported, not plausible or not read.
+/// </summary>
+/// <param name="DiskNumber">Windows' physical disk number (PhysicalDriveN); null when Windows did not give it.</param>
+/// <param name="Model">The disk's product id or Plug and Play name (never the serial number).</param>
+/// <param name="SensorCount">How many temperature entries the driver returned (0 when none were read).</param>
+public sealed record NvmeDiskTemperature(int? DiskNumber, string? Model, double? TemperatureC, string? Reason, int SensorCount = 0);
+
+/// <summary>One read of every NVMe disk's temperature through Windows' storage driver.</summary>
+/// <param name="Disks">NVMe disks only (STORAGE_BUS_TYPE 17); empty when there are none or the read failed.</param>
+/// <param name="Error">Why nothing could be read (the read failed or did not finish in time); null when it ran.</param>
+/// <param name="Note">Something that limits the result although it ran (for example a disk that could not be opened, whose bus is therefore unknown).</param>
+public sealed record NvmeTemperatureReading(IReadOnlyList<NvmeDiskTemperature> Disks, string? Error = null, string? Note = null)
+{
+    /// <summary>Disks with a plausible temperature.</summary>
+    public int ValidCount => Disks.Count(d => d.TemperatureC is not null);
+
+    /// <summary>The highest plausible NVMe temperature; null when no disk gave one.</summary>
+    public double? MaxC => ValidCount > 0 ? Disks.Where(d => d.TemperatureC is not null).Max(d => d.TemperatureC!.Value) : null;
+}
+
 public sealed record Stage2Frame
 {
     public required DateTimeOffset Timestamp { get; init; }
@@ -88,7 +124,18 @@ public sealed record Stage2Frame
     public Stage2Cpu Cpu { get; init; } = new(null, null, null, null);
     public double? RamUsedGb { get; init; }
     public double? RamTotalGb { get; init; }
+    /// <summary>Highest NVMe temperature: from Windows' storage driver when at least one NVMe disk gave a value, otherwise from HWiNFO.</summary>
     public double? SsdTemperatureC { get; init; }
+
+    /// <summary>Which source <see cref="SsdTemperatureC"/> came from (<see cref="Stage2TemperatureSource.None"/> when it is null).</summary>
+    public Stage2TemperatureSource SsdTemperatureSource { get; init; }
+
+    /// <summary>For the tile tooltip: how many NVMe disks gave a value, or why the temperature is N/A.</summary>
+    public string? SsdTemperatureDetail { get; init; }
+
+    /// <summary>Each NVMe disk as Windows' storage driver reported it (empty when that reader is off, not Windows or its value is too old).</summary>
+    public IReadOnlyList<NvmeDiskTemperature> NvmeDisks { get; init; } = [];
+
     public double? SsdReadMBps { get; init; }
     public Stage2WireView WireView { get; init; } = Stage2WireView.None;
     public IReadOnlyList<Stage2Process> Processes { get; init; } = [];
@@ -99,4 +146,17 @@ public sealed record Stage2Frame
     public IReadOnlyList<SourceStatus> Sources { get; init; } = [];
 
     public Stage2Devices? Devices { get; init; }
+
+    /// <summary>
+    /// The hardware loop (NVML, Windows CPU·RAM, disk read rate) has a current reading. False before its first pass and when its
+    /// last pass is too old (then <see cref="Phase"/> is NoDevice/Initializing although NVML may exist): judge CPU and RAM by this,
+    /// not by <see cref="Phase"/>.
+    /// </summary>
+    public bool HardwareFresh { get; init; }
+
+    /// <summary>NVML reports at least one GPU in a current reading (the GPU cards have values). Only the GPU cards depend on it.</summary>
+    public bool GpuSensorAvailable { get; init; }
+
+    /// <summary>The WDDM per-process counters have a current reading (the process list is independent of NVML and of <see cref="Phase"/>).</summary>
+    public bool ProcessCountersFresh { get; init; }
 }

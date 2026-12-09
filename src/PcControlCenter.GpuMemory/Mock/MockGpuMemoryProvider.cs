@@ -85,7 +85,7 @@ public sealed class MockGpuMemoryProvider(TimeProvider? time = null) : IGpuMemor
         // Engine activity and details only when asked (the Windows provider reads them only while the page is visible).
         var details = new Dictionary<int, ProcessDetail>();
         EngineUsage? nvidiaEngines = null, integratedEngines = null;
-        if (request.IncludeDetails)
+        if (request.ReadsEngines)
         {
             var compute = Math.Round(42 + 8 * Math.Sin(t / 7.0), 1);
             var engines = new Dictionary<int, EngineUsage>
@@ -104,6 +104,10 @@ public sealed class MockGpuMemoryProvider(TimeProvider? time = null) : IGpuMemor
             nvidiaEngines = new EngineUsage(processes.Where(p => p.Luid == NvidiaLuid).Sum(p => p.Engines?.ThreeD ?? 0), compute, 3.5,
                 processes.Where(p => p.Luid == NvidiaLuid).Sum(p => p.Engines?.Video ?? 0), 0);
             integratedEngines = new EngineUsage(1, 0, 0, 0, 0);
+        }
+
+        if (request.IncludeDetails)
+        {
             details[EnginePid] = new ProcessDetail
             {
                 Runtimes = ["ggml", "CUDA"],
@@ -175,7 +179,7 @@ public sealed class MockGpuMemoryProvider(TimeProvider? time = null) : IGpuMemor
                 ? [new TcpListenerEntry(MockRuntimeHttp.OllamaPort, OllamaServerPid, IsIpv6: false, IsLoopbackOnly: true),
                    new TcpListenerEntry(50123, OllamaRunnerPid, IsIpv6: false, IsLoopbackOnly: true)]
                 : [],
-            EnginesRead = request.IncludeDetails,
+            EnginesRead = request.ReadsEngines,
             Details = details,
             CollectionTime = TimeSpan.FromMilliseconds(1),
         };

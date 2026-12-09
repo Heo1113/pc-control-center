@@ -84,10 +84,11 @@ public sealed class WindowsGpuMemoryProvider : IGpuMemoryProvider
                 $"형식을 알 수 없는 카운터 인스턴스 {unrecognized}개를 제외했습니다 (Windows 버전에 따라 이름 형식이 다를 수 있음)."));
         }
 
-        // Engine activity and process details cost more than the memory counters: only while the page is visible.
+        // Engine activity and process details cost more than the memory counters: only while the page is visible. Engines alone
+        // (IncludeEngines) read the same counters without the process scans and listener lookups of IncludeDetails below.
         IReadOnlyDictionary<long, EngineUsage> adapterEngines = new Dictionary<long, EngineUsage>();
         var enginesRead = false;
-        if (request.IncludeDetails && _counters.EnginesAvailable)
+        if (request.ReadsEngines && _counters.EnginesAvailable)
         {
             var (items, _) = _counters.CollectEngines(issues);
             if (items is not null)

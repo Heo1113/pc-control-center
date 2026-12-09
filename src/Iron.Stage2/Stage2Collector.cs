@@ -21,17 +21,67 @@ public sealed record Stage2Options
     /// <summary>HWiNFO REST (loopback only); null = not used (CPU temperature, NVMe temperature and WireView stay N/A).</summary>
     public Uri? HwInfoUrl { get; init; } = new("http://127.0.0.1:8764/");
 
+    /// <summary>
+    /// HWiNFO poll period while external devices are detected (<see cref="DetectExternalDevices"/>): 1 s so the WireView pin run
+    /// sees every HWiNFO measurement. Without external devices the period is at least <see cref="HwInfoIntervalWithoutExternalDevices"/>.
+    /// </summary>
     public TimeSpan HwInfoInterval { get; init; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>Engine use per process (3D/Compute/Video) — read by the WDDM provider together with its process details.</summary>
+    /// <summary>HWiNFO poll period when external devices are not detected (CPU and NVMe temperature only; HWiNFO updates about every 2 s).</summary>
+    public TimeSpan HwInfoIntervalWithoutExternalDevices { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Engine use per process (3D/Compute/Video) from the WDDM engine counters. Only the engine counters are read
+    /// (<see cref="GpuMemoryReadRequest.IncludeEngines"/>): no process scans, model file reads or listener lookups.
+    /// </summary>
     public bool GpuEngineDetails { get; init; } = true;
+
+    /// <summary>
+    /// Whether the USB Plug and Play list is scanned for the FLUX PRO and the WireView (read only, nothing opened). Off by
+    /// default: no scan runs and <see cref="Stage2Frame.Devices"/> is null ("not known", never "absent"). Can be changed while
+    /// running with <see cref="Stage2Collector.SetDetectExternalDevices"/>.
+    /// </summary>
+    public bool DetectExternalDevices { get; init; }
+
+    /// <summary>Hardware loop period while in the background (window hidden; the tray still shows GPU temperature and status).</summary>
+    public TimeSpan BackgroundHardwareInterval { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Process loop period (WDDM memory, identity) while in the background; engine counters are paused there.</summary>
+    public TimeSpan BackgroundProcessInterval { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>HWiNFO poll period while in the background.</summary>
+    public TimeSpan BackgroundHwInfoInterval { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// NVMe temperature from Windows' storage driver (IOCTL_STORAGE_QUERY_PROPERTY, StorageDeviceTemperatureProperty, disks
+    /// opened with no access rights). When it gives a value it is used instead of HWiNFO's; otherwise HWiNFO's stays the source.
+    /// </summary>
+    public bool NativeNvmeTemperature { get; init; } = true;
+
+    /// <summary>NVMe temperature read period (NVMe temperature changes slowly).</summary>
+    public TimeSpan NvmeTemperatureInterval { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>NVMe temperature read period while in the background (the tray does not show it).</summary>
+    public TimeSpan BackgroundNvmeTemperatureInterval { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long one NVMe temperature read may take before it is given up (a call Windows does not return from).</summary>
+    public TimeSpan NvmeTemperatureTimeout { get; init; } = TimeSpan.FromSeconds(10);
 }
+
+/// <summary>The periods the loops run at now (depend on <see cref="Stage2Collector.IsBackground"/> and external-device detection).</summary>
+/// <param name="Engines">Whether the WDDM engine counters are read now (paused in the background).</param>
+public sealed record Stage2Intervals(TimeSpan Hardware, TimeSpan Process, TimeSpan HwInfo, TimeSpan NvmeTemperature, bool Engines, bool Background,
+    bool DetectExternalDevices);
 
 public sealed record Stage2Stats(long HardwareReads, long HardwareSkipped, double HardwareLastMs, long ProcessReads, long ProcessSkipped, double ProcessLastMs,
     HwInfoStats? HwInfo, ResolverStats? Identity, long HardwareErrors = 0, long ProcessErrors = 0);
 
-/// <summary>A reading and when it was taken (monotonic <see cref="TimeProvider.GetTimestamp"/>), so its age can be judged.</summary>
-internal sealed record Timed<T>(T Value, long At);
+/// <summary>
+/// A reading and when it was taken (monotonic <see cref="TimeProvider.GetTimestamp"/>), so its age can be judged, and the loop
+/// period it was taken under (zero = not recorded): a reading is judged by the longer of that period and the current one, so a
+/// reading taken under the background period is not called stale because the period just got shorter.
+/// </summary>
+internal sealed record Timed<T>(T Value, long At, TimeSpan Interval = default);
 
 /// <summary>One pass of the hardware loop: NVML GPUs, CPU load and RAM, the disk read rate, and whether NVML answered.</summary>
 internal sealed record HardwareReading(HardwareSnapshot Snapshot, double? DiskReadBytesPerSec, bool GpuAvailable)
@@ -51,6 +101,21 @@ internal static class Freshness
 
     public static TimeSpan MaxAge(TimeSpan interval) => interval * 3 > MinAge ? interval * 3 : MinAge;
 
+    /// <summary>The age limit of a reading taken under <paramref name="readingInterval"/> while the loop now runs at <paramref name="current"/>.</summary>
+    public static TimeSpan MaxAge(TimeSpan current, TimeSpan readingInterval) => MaxAge(current > readingInterval ? current : readingInterval);
+
+    /// <summary>A status aged like a reading: a live (or partial/connecting) state turns stale once its last update is too old.</summary>
+    public static SourceStatus Aged(TimeProvider time, SourceStatus s, long? at, TimeSpan maxAge)
+    {
+        if (at is not long t)
+        {
+            return s;
+        }
+
+        var age = time.GetElapsedTime(t);
+        return age > maxAge && s.State is SourceState.Live or SourceState.Connecting or SourceState.Partial ? Stale(s, age) : s;
+    }
+
     public static SourceStatus Stale(SourceStatus s, TimeSpan age) =>
         s with { State = SourceState.Stale, Detail = $"마지막 값 {Math.Floor(age.TotalSeconds):0}초 전 — 표시하지 않음" };
 }
@@ -59,6 +124,20 @@ internal static class Freshness
 /// Owns the real readers on their own background threads and composes the newest values on demand (the UI timer calls
 /// <see cref="Latest"/>, which never waits for a sensor). Each loop keeps its period and skips a period it missed instead
 /// of catching up. Readers that cannot run on this PC report why and leave their values N/A.
+/// <para>
+/// Periods and how old a value may be before it is hidden (defaults; foreground / background, see <see cref="SetBackground"/>):
+/// <code>
+/// loop                         foreground                       background
+/// hardware (NVML, CPU, RAM)    1 s  → hidden after 3 s          2 s  → 6 s
+/// processes (WDDM, identity)   2 s  → 6 s, engines read         10 s → 30 s, engines paused (N/A)
+/// HWiNFO REST                  1 s with external devices        5 s  → no response 15 s / frozen 12 s
+///                              (3 s / frozen 6 s), else 2 s (6 s / 6 s)
+/// NVMe temperature (Windows)   10 s → 30 s                      30 s → 90 s
+/// USB presence (if detecting)  10 s → 36 s                      10–20 s → 60 s
+/// </code>
+/// A value is judged by the longer of the period it was read under and the current one: after a switch to the foreground the
+/// background bound applies until the immediate read replaces the value (milliseconds when the reader answers).
+/// </para>
 /// </summary>
 public sealed class Stage2Collector : IDisposable
 {
@@ -70,7 +149,10 @@ public sealed class Stage2Collector : IDisposable
     private volatile Timed<HardwareReading>? _hardware;
     private volatile Timed<GpuMemorySnapshot>? _gpuMemory;
     private volatile bool _nvmlEverLive;
-    private volatile Stage2Devices? _devices;
+    private volatile Timed<Stage2Devices>? _devices;
+    private volatile Timed<NvmeTemperatureReading>? _nvmeTemp;
+    private long _identityAt; // when the identity status was last set by the process loop (0 = never)
+    private long _identityIntervalTicks; // the process loop period it was set under
     private string? _cpuName;
     private long _nextDeviceScan;
     private volatile SourceStatus _nvml = new("NVML (GPU)", SourceState.Connecting);
@@ -78,6 +160,17 @@ public sealed class Stage2Collector : IDisposable
     private volatile SourceStatus _wddm = new("WDDM 프로세스 GPU 메모리", SourceState.Connecting);
     private volatile SourceStatus _disk = new("디스크 읽기(PDH)", SourceState.Connecting);
     private volatile SourceStatus _identity = new("프로세스 식별", SourceState.Connecting);
+    private volatile SourceStatus _storage = new(StorageTemperature.SourceName, SourceState.Connecting);
+    private volatile bool _background;
+    private volatile bool _detectExternal;
+    private readonly object _mode = new();
+    private readonly AutoResetEvent _wakeHardware = new(false);
+    private readonly AutoResetEvent _wakeProcess = new(false);
+    private readonly AutoResetEvent _wakeStorage = new(false);
+    private long _storageSkipped;
+
+    /// <summary>How often the USB Plug and Play list is scanned while external devices are detected.</summary>
+    internal static readonly TimeSpan DeviceScanPeriod = TimeSpan.FromSeconds(10);
     private long _hwReads;
     private long _hwSkipped;
     private double _hwLastMs;
@@ -91,6 +184,15 @@ public sealed class Stage2Collector : IDisposable
     {
         _options = options ?? new Stage2Options();
         _time = time ?? TimeProvider.System;
+        _detectExternal = _options.DetectExternalDevices;
+        if (!_options.NativeNvmeTemperature)
+        {
+            _storage = new SourceStatus(StorageTemperature.SourceName, SourceState.Off, "사용 안 함");
+        }
+        else if (!OperatingSystem.IsWindows())
+        {
+            _storage = new SourceStatus(StorageTemperature.SourceName, SourceState.Unavailable, "Windows 전용");
+        }
         Resolver = IdentityResolverFactory.TryCreateNative();
         if (Resolver is null)
         {
@@ -101,7 +203,7 @@ public sealed class Stage2Collector : IDisposable
         {
             try
             {
-                _hwinfo = new HwInfoRestSource(url, _options.HwInfoInterval, time: _time);
+                _hwinfo = new HwInfoRestSource(url, HwInfoIntervalFor(_options, false, _detectExternal), time: _time);
             }
             catch (Exception ex) when (ex is ArgumentException or IOException or System.Text.Json.JsonException)
             {
@@ -136,6 +238,110 @@ public sealed class Stage2Collector : IDisposable
             _hwinfo?.Start();
             StartLoop("IRON hardware", ThreadPriority.Normal, HardwareLoop, token);
             StartLoop("IRON processes", ThreadPriority.BelowNormal, ProcessLoop, token);
+            if (_options.NativeNvmeTemperature && OperatingSystem.IsWindows())
+            {
+                StartLoop("IRON storage", ThreadPriority.BelowNormal, StorageLoop, token);
+            }
+        }
+    }
+
+    /// <summary>Whether the collector runs at its background periods (<see cref="SetBackground"/>).</summary>
+    public bool IsBackground => _background;
+
+    /// <summary>Whether the USB Plug and Play list is scanned for external devices now (<see cref="SetDetectExternalDevices"/>).</summary>
+    public bool DetectExternalDevices => _detectExternal;
+
+    /// <summary>
+    /// Background (window hidden or minimized, only the tray visible) or foreground. Thread-safe; may be called before
+    /// <see cref="Start"/> and as often as wanted (a call that changes nothing does nothing).
+    /// <list type="bullet">
+    /// <item>Background: the hardware loop runs at <see cref="Stage2Options.BackgroundHardwareInterval"/> (2 s; the tray shows GPU
+    /// temperature and status), the process loop (WDDM memory and identity) at <see cref="Stage2Options.BackgroundProcessInterval"/>
+    /// (10 s) with the engine counters paused (engine load is N/A, not 0), HWiNFO at <see cref="Stage2Options.BackgroundHwInfoInterval"/>
+    /// (5 s), the NVMe temperature at <see cref="Stage2Options.BackgroundNvmeTemperatureInterval"/> (30 s).</item>
+    /// <item>Foreground: every loop reads at once (not after a background period) and then runs at its foreground period.</item>
+    /// </list>
+    /// Freshness follows the period: a value is hidden once it is older than three periods (at least 3 s) of the longer of the
+    /// period it was read under and the current one — so nothing is called stale because of the slower background period, and
+    /// right after the switch to foreground the old background values stay until the immediate read replaces them.
+    /// </summary>
+    public void SetBackground(bool background)
+    {
+        lock (_mode)
+        {
+            if (_background == background)
+            {
+                return;
+            }
+
+            _background = background;
+            _hwinfo?.SetInterval(HwInfoIntervalFor(_options, background, _detectExternal)); // polls at once when it gets shorter
+            if (!background)
+            {
+                WakeAll();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Switches the USB Plug and Play scan for the FLUX PRO and WireView on or off while running (thread-safe). Off: no scan runs
+    /// and <see cref="Stage2Frame.Devices"/> is null at once (not known, never "absent"); HWiNFO polls at
+    /// <see cref="Stage2Options.HwInfoIntervalWithoutExternalDevices"/>. On: the next process pass scans at once.
+    /// </summary>
+    public void SetDetectExternalDevices(bool detect)
+    {
+        lock (_mode)
+        {
+            if (_detectExternal == detect)
+            {
+                return;
+            }
+
+            _detectExternal = detect;
+            _devices = null;
+            _hwinfo?.SetInterval(HwInfoIntervalFor(_options, _background, detect));
+            if (detect)
+            {
+                Interlocked.Exchange(ref _nextDeviceScan, 0);
+                SignalSafe(_wakeProcess);
+            }
+        }
+    }
+
+    /// <summary>The periods the loops run at now.</summary>
+    public Stage2Intervals Intervals => new(HardwareInterval, ProcessInterval, HwInfoIntervalFor(_options, _background, _detectExternal), StorageInterval,
+        _options.GpuEngineDetails && !_background, _background, _detectExternal);
+
+    private TimeSpan HardwareInterval => _background ? Max(_options.HardwareInterval, _options.BackgroundHardwareInterval) : _options.HardwareInterval;
+
+    private TimeSpan ProcessInterval => _background ? Max(_options.ProcessInterval, _options.BackgroundProcessInterval) : _options.ProcessInterval;
+
+    private TimeSpan StorageInterval => _background ? Max(_options.NvmeTemperatureInterval, _options.BackgroundNvmeTemperatureInterval) : _options.NvmeTemperatureInterval;
+
+    /// <summary>HWiNFO poll period: 1 s with external devices, at least 2 s without, at least 5 s in the background.</summary>
+    internal static TimeSpan HwInfoIntervalFor(Stage2Options o, bool background, bool detectExternal)
+    {
+        var foreground = detectExternal ? o.HwInfoInterval : Max(o.HwInfoInterval, o.HwInfoIntervalWithoutExternalDevices);
+        return background ? Max(foreground, o.BackgroundHwInfoInterval) : foreground;
+    }
+
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+
+    private void WakeAll()
+    {
+        SignalSafe(_wakeHardware);
+        SignalSafe(_wakeProcess);
+        SignalSafe(_wakeStorage);
+    }
+
+    private static void SignalSafe(EventWaitHandle e)
+    {
+        try
+        {
+            e.Set();
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 
@@ -184,35 +390,71 @@ public sealed class Stage2Collector : IDisposable
         var (hw, hwStatus) = _hwinfo?.Read() ?? (null, HwInfoOff);
         var f = Snapshot(hwStatus);
         return Composer.Compose(now, f.Hardware?.Snapshot, f.Hardware?.GpuAvailable ?? false, f.GpuMemory, hw, f.Hardware?.DiskReadBytesPerSec,
-            pid => Resolver is not null && Resolver.TryGetByPid(pid, out var info) ? info : null, f.Sources, f.ProcessesUnavailable, _devices, _cpuName);
+            pid => Resolver is not null && Resolver.TryGetByPid(pid, out var info) ? info : null, f.Sources, f.ProcessesUnavailable, FreshDevices(), _cpuName,
+            f.NvmeTemperature, f.Hardware is not null && !f.HardwareStale);
     }
 
-    private FreshValues Snapshot(SourceStatus? hwStatus = null) => Fresh(_time, _hardware, _options.HardwareInterval, _gpuMemory, _options.ProcessInterval,
-        [_nvml, _system, _wddm, _disk, _identity, hwStatus ?? _hwinfo?.Read().Status ?? HwInfoOff]);
+    /// <summary>The USB presence only while detection is on and its last scan is current (S5); otherwise null (not known).</summary>
+    private Stage2Devices? FreshDevices()
+    {
+        var d = _devices;
+        return _detectExternal && d is not null && _time.GetElapsedTime(d.At) <= Freshness.MaxAge(DeviceScanPeriod + Max(ProcessInterval, d.Interval)) ? d.Value : null;
+    }
+
+    private FreshValues Snapshot(SourceStatus? hwStatus = null)
+    {
+        var process = ProcessInterval;
+        // identity (S6): set by the process loop; aged with that loop's period like the WDDM reading
+        var at = Interlocked.Read(ref _identityAt);
+        var identity = Freshness.Aged(_time, _identity, at == 0 ? null : at, Freshness.MaxAge(process, TimeSpan.FromTicks(Interlocked.Read(ref _identityIntervalTicks))));
+        var f = Fresh(_time, _hardware, HardwareInterval, _gpuMemory, process,
+            [_nvml, _system, _wddm, _disk, identity, hwStatus ?? _hwinfo?.Read().Status ?? HwInfoOff]);
+        var (nvme, storage) = FreshNvme(_time, _nvmeTemp, StorageInterval, _storage);
+        return f with { Sources = [.. f.Sources, storage], NvmeTemperature = nvme };
+    }
+
+    /// <summary>The NVMe temperature reading while it is young enough (three periods); the source turns stale otherwise.</summary>
+    internal static (NvmeTemperatureReading? Reading, SourceStatus Status) FreshNvme(TimeProvider time, Timed<NvmeTemperatureReading>? reading, TimeSpan interval,
+        SourceStatus status)
+    {
+        if (reading is null)
+        {
+            return (null, status);
+        }
+
+        var age = time.GetElapsedTime(reading.At);
+        return age <= Freshness.MaxAge(interval, reading.Interval) ? (reading.Value, status) : (null, StaleIfLive(status, age));
+    }
 
     /// <param name="Hardware">Null until the first pass; an empty reading when the last one is too old.</param>
     /// <param name="GpuMemory">Null until the first read, after a failed read and when the last one is too old.</param>
     /// <param name="ProcessesUnavailable">Why there is no process list to show (shown instead of "no process uses the GPU").</param>
-    internal sealed record FreshValues(HardwareReading? Hardware, GpuMemorySnapshot? GpuMemory, IReadOnlyList<SourceStatus> Sources, string? ProcessesUnavailable);
+    /// <param name="HardwareStale">The hardware reading is too old (<paramref name="Hardware"/> is then an empty reading).</param>
+    /// <param name="NvmeTemperature">Windows' NVMe temperatures while current (null when off, not read yet or too old).</param>
+    internal sealed record FreshValues(HardwareReading? Hardware, GpuMemorySnapshot? GpuMemory, IReadOnlyList<SourceStatus> Sources, string? ProcessesUnavailable,
+        bool HardwareStale = false, NvmeTemperatureReading? NvmeTemperature = null);
 
     /// <summary>
     /// Keeps only readings young enough to be current (pure; tested with a hand-set clock). Sources order: NVML, Windows
-    /// CPU·RAM, WDDM, disk, identity, HWiNFO.
+    /// CPU·RAM, WDDM, disk, identity, HWiNFO (the collector appends the NVMe temperature source after them). The age limit is
+    /// three periods (at least 3 s) of the longer of the given (current) interval and the one the reading was taken under.
     /// </summary>
     internal static FreshValues Fresh(TimeProvider time, Timed<HardwareReading>? hardware, TimeSpan hardwareInterval, Timed<GpuMemorySnapshot>? gpuMemory,
         TimeSpan processInterval, SourceStatus[] sources)
     {
         HardwareReading? hw = null;
+        var hardwareStale = false;
         if (hardware is not null)
         {
             var age = time.GetElapsedTime(hardware.At);
-            if (age <= Freshness.MaxAge(hardwareInterval))
+            if (age <= Freshness.MaxAge(hardwareInterval, hardware.Interval))
             {
                 hw = hardware.Value;
             }
             else
             {
                 hw = HardwareReading.Empty(time.GetUtcNow());
+                hardwareStale = true;
                 sources[0] = StaleIfLive(sources[0], age); // NVML
                 sources[1] = StaleIfLive(sources[1], age); // Windows CPU·RAM
                 sources[3] = StaleIfLive(sources[3], age); // disk (read in the same loop)
@@ -224,7 +466,7 @@ public sealed class Stage2Collector : IDisposable
         if (gpuMemory is not null)
         {
             var age = time.GetElapsedTime(gpuMemory.At);
-            if (age <= Freshness.MaxAge(processInterval))
+            if (age <= Freshness.MaxAge(processInterval, gpuMemory.Interval))
             {
                 gm = gpuMemory.Value;
                 if (gm.Processes.Count == 0 && gm.DedicatedProcessCountersRead == false)
@@ -249,7 +491,7 @@ public sealed class Stage2Collector : IDisposable
             };
         }
 
-        return new FreshValues(hw, gm, sources, unavailable);
+        return new FreshValues(hw, gm, sources, unavailable, hardwareStale);
     }
 
     /// <summary>
@@ -295,8 +537,11 @@ public sealed class Stage2Collector : IDisposable
             : new SourceStatus("NVML (GPU)", SourceState.Unavailable, available ? issue ?? "NVIDIA GPU가 없습니다." : unavailableReason ?? issue);
     }
 
-    /// <summary>Waits on the period; returns false when stopping. Missed periods are skipped (counted), never caught up.</summary>
-    private static bool WaitNext(Stopwatch clock, ref TimeSpan due, TimeSpan period, ref long skipped, CancellationToken ct)
+    /// <summary>
+    /// Waits on the period; returns false when stopping. Missed periods are skipped (counted), never caught up. A signal on
+    /// <paramref name="wake"/> (back to the foreground) ends the wait at once; the next period then counts from now.
+    /// </summary>
+    private static bool WaitNext(Stopwatch clock, ref TimeSpan due, TimeSpan period, ref long skipped, CancellationToken ct, WaitHandle? wake = null)
     {
         due += period;
         var now = clock.Elapsed;
@@ -307,7 +552,28 @@ public sealed class Stage2Collector : IDisposable
             due += period * missed;
         }
 
-        return due <= now || !ct.WaitHandle.WaitOne(due - now);
+        if (due <= now)
+        {
+            return true;
+        }
+
+        if (wake is null)
+        {
+            return !ct.WaitHandle.WaitOne(due - now);
+        }
+
+        var which = WaitHandle.WaitAny([ct.WaitHandle, wake], due - now);
+        if (which == 0)
+        {
+            return false;
+        }
+
+        if (which == 1)
+        {
+            due = clock.Elapsed; // woken: read now
+        }
+
+        return true;
     }
 
     private void HardwareLoop(CancellationToken ct)
@@ -330,10 +596,11 @@ public sealed class Stage2Collector : IDisposable
             }
 
             var clock = Stopwatch.StartNew();
-            var due = TimeSpan.Zero - _options.HardwareInterval;
-            while (WaitNext(clock, ref due, _options.HardwareInterval, ref _hwSkipped, ct) && !ct.IsCancellationRequested)
+            var due = TimeSpan.Zero - HardwareInterval;
+            while (WaitNext(clock, ref due, HardwareInterval, ref _hwSkipped, ct, _wakeHardware) && !ct.IsCancellationRequested)
             {
                 var t0 = clock.Elapsed;
+                var interval = HardwareInterval;
                 try
                 {
                     var snap = monitor.Sample();
@@ -349,7 +616,7 @@ public sealed class Stage2Collector : IDisposable
                         break; // a read that finished after shutdown began is not published (IRON-08)
                     }
 
-                    _hardware = new Timed<HardwareReading>(new HardwareReading(snap, diskRead, available && snap.Gpus.Count > 0), _time.GetTimestamp());
+                    _hardware = new Timed<HardwareReading>(new HardwareReading(snap, diskRead, available && snap.Gpus.Count > 0), _time.GetTimestamp(), interval);
                     _nvml = NvmlStatus(snap, available, monitor.Gpu.UnavailableReason, _nvmlEverLive);
                     _nvmlEverLive |= snap.Gpus.Count > 0;
                     _system = new SourceStatus("Windows CPU·RAM", snap.System.CpuUtilizationPercent is null && snap.System.MemoryTotalBytes is null ? SourceState.Unavailable : SourceState.Live,
@@ -358,7 +625,7 @@ public sealed class Stage2Collector : IDisposable
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
                     // one failed pass: no values at once (not the previous ones), and the loop goes on
-                    _hardware = new Timed<HardwareReading>(HardwareReading.Empty(_time.GetUtcNow()), _time.GetTimestamp());
+                    _hardware = new Timed<HardwareReading>(HardwareReading.Empty(_time.GetUtcNow()), _time.GetTimestamp(), interval);
                     _nvml = new SourceStatus("NVML (GPU)", SourceState.Offline, "읽기 오류: " + ex.Message);
                     _system = new SourceStatus("Windows CPU·RAM", SourceState.Offline, "읽기 오류: " + ex.Message);
                     Interlocked.Increment(ref _hwErrors);
@@ -394,18 +661,32 @@ public sealed class Stage2Collector : IDisposable
         {
             provider = OperatingSystem.IsWindows() ? new WindowsGpuMemoryProvider(_time) : new UnavailableGpuMemoryProvider("Windows 전용", _time);
             _wddm = new SourceStatus("WDDM 프로세스 GPU 메모리", provider.UnavailableReason is null ? SourceState.Live : SourceState.Unavailable, provider.UnavailableReason);
-            var request = new GpuMemoryReadRequest(new HashSet<int>(), _options.GpuEngineDetails);
+            // engine counters only (C2): never the provider's process details (process scans, model files, listener lookups)
+            var withEngines = new GpuMemoryReadRequest(new HashSet<int>()) { IncludeEngines = _options.GpuEngineDetails };
+            var withoutEngines = new GpuMemoryReadRequest(new HashSet<int>());
             var clock = Stopwatch.StartNew();
-            var due = TimeSpan.Zero - _options.ProcessInterval;
-            while (WaitNext(clock, ref due, _options.ProcessInterval, ref _procSkipped, ct) && !ct.IsCancellationRequested)
+            var due = TimeSpan.Zero - ProcessInterval;
+            while (WaitNext(clock, ref due, ProcessInterval, ref _procSkipped, ct, _wakeProcess) && !ct.IsCancellationRequested)
             {
                 var t0 = clock.Elapsed;
-                if (OperatingSystem.IsWindows() && _time.GetTimestamp() >= Interlocked.Read(ref _nextDeviceScan))
+                var interval = ProcessInterval;
+                // in the background the engine counters are paused (the provider calls PauseEngines when they are not asked for):
+                // engine load is then N/A, and the first foreground read only takes a new baseline (values from the next read on)
+                var request = _background ? withoutEngines : withEngines;
+                if (OperatingSystem.IsWindows() && _detectExternal && _time.GetTimestamp() >= Interlocked.Read(ref _nextDeviceScan))
                 {
-                    // which USB devices Windows lists (FLUX PRO, WireView): every 10 s, read only, nothing opened
-                    Interlocked.Exchange(ref _nextDeviceScan, _time.GetTimestamp() + (long)(10 * _time.TimestampFrequency));
+                    // which USB devices Windows lists (FLUX PRO, WireView): every 10 s while detection is on, read only, nothing opened
+                    Interlocked.Exchange(ref _nextDeviceScan, _time.GetTimestamp() + (long)(DeviceScanPeriod.TotalSeconds * _time.TimestampFrequency));
                     var ids = UsbPresence.PresentUsbIds();
-                    _devices = new Stage2Devices(UsbPresence.Has(ids, UsbPresence.FluxPro), UsbPresence.Has(ids, UsbPresence.WireViewVcp));
+                    var found = new Timed<Stage2Devices>(new Stage2Devices(UsbPresence.Has(ids, UsbPresence.FluxPro), UsbPresence.Has(ids, UsbPresence.WireViewVcp)),
+                        _time.GetTimestamp(), interval);
+                    lock (_mode)
+                    {
+                        if (_detectExternal)
+                        {
+                            _devices = found; // not published when detection was switched off during the scan
+                        }
+                    }
                 }
 
                 if (Resolver is not null)
@@ -413,6 +694,8 @@ public sealed class Stage2Collector : IDisposable
                     // identities for every process (cheap list, no process opened here); resolved on the resolver's own workers
                     Resolver.Observe(Resolver.TakeSnapshot());
                     _identity = new SourceStatus("프로세스 식별", SourceState.Live, $"{Resolver.Stats.ProcessCache}개 식별");
+                    Interlocked.Exchange(ref _identityIntervalTicks, interval.Ticks);
+                    Interlocked.Exchange(ref _identityAt, _time.GetTimestamp());
                 }
 
                 if (provider.UnavailableReason is null)
@@ -425,8 +708,8 @@ public sealed class Stage2Collector : IDisposable
                             break; // not published after shutdown began (IRON-08)
                         }
 
-                        _gpuMemory = new Timed<GpuMemorySnapshot>(read, _time.GetTimestamp());
-                        _wddm = WddmStatus(read, request.IncludeDetails);
+                        _gpuMemory = new Timed<GpuMemorySnapshot>(read, _time.GetTimestamp(), interval);
+                        _wddm = WddmStatus(read, request.ReadsEngines);
                     }
                     catch (Exception ex) when (!ct.IsCancellationRequested)
                     {
@@ -451,6 +734,41 @@ public sealed class Stage2Collector : IDisposable
             provider?.Dispose();
         }
     }
+
+    /// <summary>
+    /// NVMe temperatures from Windows' storage driver (Windows only): one bounded read per period (<see cref="BoundedRead{T}"/>:
+    /// at most <see cref="Stage2Options.NvmeTemperatureTimeout"/>, never a second read while one hangs).
+    /// </summary>
+    private void StorageLoop(CancellationToken ct)
+    {
+        try
+        {
+            var reader = new BoundedRead<NvmeTemperatureReading>(ReadNvme, _options.NvmeTemperatureTimeout);
+            var clock = Stopwatch.StartNew();
+            var due = TimeSpan.Zero - StorageInterval;
+            while (WaitNext(clock, ref due, StorageInterval, ref _storageSkipped, ct, _wakeStorage) && !ct.IsCancellationRequested)
+            {
+                var interval = StorageInterval;
+                var (value, error) = reader.Read(ct);
+                if (ct.IsCancellationRequested)
+                {
+                    break; // not published after shutdown began (IRON-08)
+                }
+
+                var reading = value ?? new NvmeTemperatureReading([], error ?? "값 없음");
+                _nvmeTemp = new Timed<NvmeTemperatureReading>(reading, _time.GetTimestamp(), interval);
+                _storage = StorageTemperature.Status(reading);
+            }
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            _nvmeTemp = null;
+            _storage = new SourceStatus(StorageTemperature.SourceName, SourceState.Unavailable, "읽기 루프 오류: " + ex.Message);
+        }
+    }
+
+    private static NvmeTemperatureReading ReadNvme() =>
+        OperatingSystem.IsWindows() ? DiskInventoryReader.ReadNvmeTemperatures() : new NvmeTemperatureReading([], "Windows 전용");
 
     /// <summary>Windows' processor name (HKLM, readable by a standard user); null elsewhere.</summary>
     private static string? CpuNameFromRegistry()
@@ -500,6 +818,9 @@ public sealed class Stage2Collector : IDisposable
         if (stuck.Count == 0)
         {
             _stop.Dispose();
+            _wakeHardware.Dispose();
+            _wakeProcess.Dispose();
+            _wakeStorage.Dispose();
         }
 
         ShutdownReport = stuck.Count == 0
