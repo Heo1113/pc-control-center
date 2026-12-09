@@ -159,6 +159,19 @@ public static class LayoutRules
     public static bool WorkAreaSideBySide(LayoutMode mode) => mode != LayoutMode.Narrow;
 
     /// <summary>
+    /// Width-aware: a Compact window narrower than <see cref="WorkAreaSideBySideMinWidth"/> DIP stacks the trend panel under the
+    /// table, so the process names keep their width (CI layout audit at 960 DIP: a long identity name was cut beside the trend).
+    /// The 4K half width (1097 DIP) stays side by side. Width 0 = not laid out yet: the mode decides.
+    /// </summary>
+    public static bool WorkAreaSideBySide(LayoutMode mode, double widthDip) =>
+        mode == LayoutMode.Full || (mode == LayoutMode.Compact && (widthDip <= 0 || widthDip >= WorkAreaSideBySideMinWidth));
+
+    public const double WorkAreaSideBySideMinWidth = 1060;
+
+    public static double WorkAreaFirstShare(LayoutMode mode, double widthDip) =>
+        WorkAreaSideBySide(mode, widthDip) ? WorkAreaFirstShare(mode) : 0.9;
+
+    /// <summary>
     /// The process table's share of the work area: Full 62 %, Compact 60 %. Stacked (Narrow) the table takes everything but the
     /// trend panel's fixed height (the panel's SecondMinHeight), so the share is high.
     /// </summary>

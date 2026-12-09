@@ -20,6 +20,10 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <RadioButton Style="{StaticResource Iron.Filter}" Content="전체" IsChecked="{Binding Processes.Filter, Converter={StaticResource Equals}, ConverterParameter=전체}" />
           <ItemsControl ItemsSource="{Binding Processes.GpuFilters}" ItemTemplate="{StaticResource Iron.GpuFilterChipFull}" Focusable="False"
@@ -36,7 +40,23 @@
                   ToolTip="Microsoft Basic Render Driver(소프트웨어 어댑터)는 실제 GPU가 아니어서 기본으로 숨깁니다.">
           <TextBlock Text="소프트웨어 어댑터 표시" TextWrapping="NoWrap" />
         </CheckBox>
-        <Grid Grid.Column="3" Width="{DynamicResource Iron.SearchWidth}" VerticalAlignment="Center">
+        <!-- below 960 DIP the search box takes its own line (CI live window at 720 DIP: the toolbar was wider than the window) -->
+        <Grid VerticalAlignment="Center">
+          <Grid.Style>
+            <Style TargetType="Grid">
+              <Setter Property="Grid.Column" Value="3" />
+              <Setter Property="Width" Value="{DynamicResource Iron.SearchWidth}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsNarrow}" Value="True">
+                  <Setter Property="Grid.Column" Value="0" />
+                  <Setter Property="Grid.Row" Value="1" />
+                  <Setter Property="Grid.ColumnSpan" Value="4" />
+                  <Setter Property="Width" Value="NaN" />
+                  <Setter Property="Margin" Value="0,8,0,0" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Grid.Style>
           <TextBox x:Name="Search" Style="{StaticResource Iron.TextBox}" Text="{Binding Processes.Search, UpdateSourceTrigger=PropertyChanged}" />
           <TextBlock Text="프로세스 이름 또는 PID 검색" IsHitTestVisible="False" Margin="9,0,0,0" VerticalAlignment="Center"
                      FontSize="{DynamicResource Iron.FontSmall}" Foreground="{StaticResource IronInkBezelMuted}"

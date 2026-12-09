@@ -196,7 +196,7 @@
             BorderThickness="0" Padding="14,0">
       <Grid Height="{DynamicResource Iron.GpuRowHeight}">
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" MinWidth="90" />
+          <ColumnDefinition Width="*" MinWidth="150" />
           <ColumnDefinition Width="64" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="52" />
@@ -204,22 +204,23 @@
           <ColumnDefinition Width="120" />
           <ColumnDefinition Width="64" />
         </Grid.ColumnDefinitions>
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <TextBlock Text="{Binding IndexText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontSmall}" FontWeight="Bold"
+        <!-- a DockPanel (not a StackPanel): the name trims inside its column, the chip never spills into the temperature column -->
+        <DockPanel VerticalAlignment="Center" ClipToBounds="True">
+          <TextBlock DockPanel.Dock="Left" Text="{Binding IndexText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontSmall}" FontWeight="Bold"
                      Foreground="{Binding SeriesIndex, Converter={StaticResource SeriesBrush}}" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource Iron.GpuChip}" VerticalAlignment="Center" Margin="0,0,8,0" />
           <TextBlock Text="{Binding Name}" FontFamily="{StaticResource IronDisplayFont}" FontSize="{DynamicResource Iron.FontLabel}" FontWeight="Bold" Foreground="#F3F1EA"
                      VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-          <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Iron.GpuChip}" VerticalAlignment="Center" />
-        </StackPanel>
+        </DockPanel>
         <TextBlock Grid.Column="1" Text="{Binding TemperatureText}" Style="{StaticResource Iron.CaptionText}" FontSize="{DynamicResource Iron.FontTable}" FontWeight="Bold"
                    HorizontalAlignment="Right" VerticalAlignment="Center"
                    Foreground="{Binding IsHot, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkErrorOnBezel|IronInkBezelStrong}" />
-        <c:SegmentBar Grid.Column="2" Width="120" Height="12" Segments="8" Gap="2" Ratio="{Binding LoadRatio}" Margin="14,0,0,0" VerticalAlignment="Center"
+        <c:SegmentBar Grid.Column="2" Width="88" Height="12" Segments="8" Gap="2" Ratio="{Binding LoadRatio}" Margin="14,0,0,0" VerticalAlignment="Center"
                       OffBrush="{StaticResource IronSegmentOff}" Opacity="{Binding LoadRatio, Converter={StaticResource NullDim}}"
                       OnBrush="{Binding IsHot, Converter={StaticResource BoolBrush}, ConverterParameter=IronStatusError|IronAccentOrange}" />
         <TextBlock Grid.Column="3" Text="{Binding LoadPercentText}" Style="{StaticResource Iron.CaptionText}" FontSize="{DynamicResource Iron.FontTable}"
                    Foreground="{StaticResource IronInkBezelStrong}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-        <c:SegmentBar Grid.Column="4" Width="120" Height="12" Segments="8" Gap="2" Ratio="{Binding VramRatio}" Margin="14,0,0,0" VerticalAlignment="Center"
+        <c:SegmentBar Grid.Column="4" Width="88" Height="12" Segments="8" Gap="2" Ratio="{Binding VramRatio}" Margin="14,0,0,0" VerticalAlignment="Center"
                       OffBrush="{StaticResource IronSegmentOff}" OnBrush="{StaticResource IronAccentAmber}" Opacity="{Binding VramRatio, Converter={StaticResource NullDim}}" />
         <TextBlock Grid.Column="5" Text="{Binding VramPairText}" Style="{StaticResource Iron.CaptionText}" FontSize="{DynamicResource Iron.FontTable}"
                    Foreground="{StaticResource IronInkBezelStrong}" HorizontalAlignment="Right" VerticalAlignment="Center" />

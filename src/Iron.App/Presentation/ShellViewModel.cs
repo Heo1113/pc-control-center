@@ -146,7 +146,12 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>The GPUs are drawn as full-width rows (five or more, or three or more in Narrow).</summary>
     public bool GpuRowsMode => GpuCardSize == GpuCardSize.Row;
 
-    partial void OnLayoutWidthChanged(double value) => UpdateGpuArrangement();
+    partial void OnLayoutWidthChanged(double value)
+    {
+        UpdateGpuArrangement();
+        OnPropertyChanged(nameof(WorkSideBySide));
+        OnPropertyChanged(nameof(WorkFirstShare));
+    }
 
     partial void OnGpuCardSizeChanged(GpuCardSize value) => OnPropertyChanged(nameof(GpuRowsMode));
 
@@ -203,6 +208,8 @@ public sealed partial class ShellViewModel : ObservableObject
             _savedExternal = null; // the user chose: this value is saved
         }
 
+        OnPropertyChanged(nameof(StatusDisplayText));
+        OnPropertyChanged(nameof(ShowMissingChip));
         Reevaluate();
         ExternalDevicesChanged?.Invoke(value);
         NotifySettingsChanged();
@@ -254,15 +261,16 @@ public sealed partial class ShellViewModel : ObservableObject
     partial void OnLayoutChanged(LayoutMode value) => UpdateGpuArrangement();
 
     public int SystemColumns => LayoutRules.SystemColumns(Layout);
-    public bool WorkSideBySide => LayoutRules.WorkAreaSideBySide(Layout);
-    public double WorkFirstShare => LayoutRules.WorkAreaFirstShare(Layout);
+    public bool WorkSideBySide => LayoutRules.WorkAreaSideBySide(Layout, LayoutWidth);
+    public double WorkFirstShare => LayoutRules.WorkAreaFirstShare(Layout, LayoutWidth);
     public bool PanelsSideBySide => LayoutRules.PanelsSideBySide(Layout);
     public int PanelColumns => PanelsSideBySide ? 2 : 1;
 
     // Below 960 DIP the title bar keeps every switch by shortening the longest labels.
     public string PowerTabLabel => IsNarrow ? "전력" : "전력 · WireView";
     public string DevicesTabLabel => IsNarrow ? "장치" : "외부 장치";
-    public string StatusDisplayText => IsNarrow ? _statusShort : StatusText;
+    // Compact with the five external tabs is as tight as Narrow (CI 960 DIP: the long pin + temperature text pushed ✕ out)
+    public string StatusDisplayText => IsNarrow || (IsCompact && ShowExternalDevices) ? _statusShort : StatusText;
 
     private string _statusShort = StatusRules.LoadingText;
     public bool IsFull => Layout == LayoutMode.Full;
@@ -289,7 +297,7 @@ public sealed partial class ShellViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowMissingChip))]
     public partial bool HasMissingValues { get; private set; }
 
-    public bool ShowMissingChip => HasMissingValues && !IsNarrow;
+    public bool ShowMissingChip => HasMissingValues && !IsNarrow && !(IsCompact && ShowExternalDevices);
 
     /// <summary>The status text plus one line per source that is not live.</summary>
     [ObservableProperty] public partial string StatusToolTip { get; private set; } = StatusRules.LoadingText;
@@ -586,8 +594,18 @@ public sealed partial class ShellViewModel : ObservableObject
             return;
         }
 
+        // a simulated PC with another GPU count is a new PC: the cards of the old one are dropped, not kept as "응답 없음"
+        // (real data never removes a card it has seen, SyncGpus)
+        var keep = Math.Clamp(n, 1, 4);
+        while (Gpus.Count > keep)
+        {
+            Gpus.RemoveAt(Gpus.Count - 1);
+        }
+
+        _knownGpuCount = 0;
         Mock.GpuCount = n;
         Log($"모의 GPU {Mock.GpuCount}개");
+        RefreshNow();
     }
 
     /// <summary>

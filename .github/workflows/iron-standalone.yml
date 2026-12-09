@@ -214,6 +214,65 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  standard-user:
+    name: "Windows - probe as a standard user (no elevation) - NVMe temperature from the storage driver, real readers"
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish
+        id: publish
+        run: ./scripts/iron-publish.ps1 -OutputDir dist
+
+      - name: Probe as a throwaway standard user (Users group only), mock HWiNFO on 8764
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: |
+          $w = 'C:\ironuser'
+          New-Item -ItemType Directory -Force -Path "$w\app", "$w\out", "$w\tmp", "$w\extract" | Out-Null
+          Copy-Item dist/Iron.App-win-x64/Iron.App.exe "$w\app\Iron.App.exe"
+          # 14 characters: net user asks an interactive question for longer passwords; the password is never printed
+          $pw = 'Ib!' + [guid]::NewGuid().ToString('N').Substring(0, 9) + 'x9'
+          net user ironuser $pw /add /expires:never
+          if ($LASTEXITCODE -ne 0) { throw 'could not create the standard user' }
+          icacls $w /grant 'ironuser:(OI)(CI)M' /T /Q | Out-Null
+          Start-Service seclogon -ErrorAction SilentlyContinue
+          $cred = [pscredential]::new('ironuser', (ConvertTo-SecureString $pw -AsPlainText -Force))
+          $py = (Get-Command python).Source
+          $hw = Join-Path (Split-Path $py) 'HWiNFO64.exe'
+          Copy-Item $py $hw -Force
+          $mock = Start-Process $hw -ArgumentList '-I', 'stage2-rc3/tests/mock_hwinfo_server.py', '--port', '8764', '--fixtures', 'stage2-rc3/tests/fixtures', '--log', "$w\out\mock.log" -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          try {
+            $pp = Start-Process -FilePath "$w\app\Iron.App.exe" -ArgumentList '--probe-real', "$w\out\probe", '--probe-seconds', '20' -Credential $cred -LoadUserProfile -WorkingDirectory "$w\app" -PassThru -Wait `
+                    -Environment @{ TEMP = "$w\tmp"; TMP = "$w\tmp"; DOTNET_BUNDLE_EXTRACT_BASE_DIR = "$w\extract" }
+            if ($pp.ExitCode -ne 0) { throw "standard-user probe exit $($pp.ExitCode)" }
+          } finally {
+            Stop-Process -Id $mock.Id -ErrorAction SilentlyContinue
+          }
+          ./tools/ci/Check-Stage2Probe.ps1 -Probe "$w\out\probe\probe.json" -ExpectHwInfo -Label 'Windows 러너 · 일반 사용자'
+          $j = Get-Content "$w\out\probe\probe.json" -Raw | ConvertFrom-Json
+          if ($j.elevated) { throw 'the probe ran elevated: not a standard-user result' }
+          "NVMe temperature as a standard user: source $($j.nvmeTemperature.source), $($j.nvmeTemperature.valueC) °C"
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iron-standalone-standard-user
+          path: C:\ironuser\out\**
+          if-no-files-found: warn
+          retention-days: 14
+
   perf:
     name: Windows - CPU and memory, 2c1b5ae vs this branch (window shown, then hidden in the tray)
     runs-on: windows-latest

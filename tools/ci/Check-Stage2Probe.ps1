@@ -32,6 +32,10 @@ if ($j.stats.HwInfo) { "  HWiNFO: requests $($j.stats.HwInfo.Requests) · ok $($
 $f = $j.frame
 "  frame: phase $($f.phase) · GPUs $(@($f.gpus).Count) · CPU load $($f.cpu.LoadPercent) · Tctl $($f.cpu.TctlC) · RAM $($f.ram.UsedGb)/$($f.ram.TotalGb) GB · SSD $($f.ssd.TemperatureC) °C, read $($f.ssd.ReadMBps) MB/s · WireView $($f.wireView.Connected) pins $(@($f.wireView.PinCurrentsA).Count) · processes on GPU $(@($f.processes).Count)"
 
+if ($j.PSObject.Properties['nvmeTemperature']) {
+    "  NVMe temperature: source $($j.nvmeTemperature.source) · $($j.nvmeTemperature.valueC) °C · $($j.nvmeTemperature.detail)"
+    foreach ($d in @($j.nvmeTemperature.disks)) { "    disk $($d.DiskNumber) $($d.Model): $(if ($null -ne $d.TemperatureC) { "$($d.TemperatureC) °C" } else { $d.Reason }) (sensors $($d.SensorCount))" }
+}
 if ($Secret) { Check 'secret from the test command line is nowhere in probe.json' (-not $raw.Contains($Secret)) $null }
 Check 'CPU load read (Windows counters)' ($null -ne $f.cpu.LoadPercent) $f.cpu.LoadPercent
 Check 'RAM read' ($null -ne $f.ram.UsedGb) $f.ram.UsedGb
@@ -48,7 +52,14 @@ if ($ExpectHwInfo) {
     $fxModel = 'Samsung SSD 990 PRO 2TB'
     $same = @($j.diskList | Where-Object { $_.Model -eq $fxModel -or $_.FriendlyName -eq $fxModel })
     $isNvme = $same.Count -eq 1 -and [int]$same[0].BusType -eq 17
-    if ($isNvme) { Check "NVMe temperature = 48 (fixture; this PC has the NVMe disk $fxModel)" ($f.ssd.TemperatureC -eq 48) $f.ssd.TemperatureC }
+    $native = $j.PSObject.Properties['nvmeTemperature'] -and $j.nvmeTemperature.source -eq 'WindowsStorageDriver'
+    if ($native) {
+        # standalone: the Windows storage driver's own NVMe temperature comes first; HWiNFO S.M.A.R.T. only when no disk answers
+        $vals = @($j.nvmeTemperature.disks | Where-Object { $null -ne $_.TemperatureC } | ForEach-Object { [double]$_.TemperatureC })
+        $max = if ($vals.Count) { ($vals | Measure-Object -Maximum).Maximum } else { $null }
+        Check "NVMe temperature = highest Windows storage driver value ($($vals.Count) disk(s))" ($null -ne $max -and $f.ssd.TemperatureC -eq $max) $f.ssd.TemperatureC
+    }
+    elseif ($isNvme) { Check "NVMe temperature = 48 (fixture; this PC has the NVMe disk $fxModel)" ($f.ssd.TemperatureC -eq 48) $f.ssd.TemperatureC }
     else { Check "NVMe temperature empty (fixture drive $fxModel is not an NVMe disk of this PC: never counted unconfirmed)" ($null -eq $f.ssd.TemperatureC) $f.ssd.TemperatureC }
     if ($j.PSObject.Properties['hwinfoMapping']) {
         $st = @{}; foreach ($m in @($j.hwinfoMapping)) { $st[$m.Item] = $m.State }

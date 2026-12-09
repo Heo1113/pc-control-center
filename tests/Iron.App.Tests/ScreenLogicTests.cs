@@ -436,6 +436,12 @@ public class NarrowAndOverviewTests
 
         rig.Vm.Layout = LayoutMode.Compact;
         Assert.Equal("전력 · WireView", rig.Vm.PowerTabLabel);
+        // Compact with the five external tabs is as tight as Narrow (CI 960 DIP: ✕ was pushed out): short text, no N/A chip
+        Assert.True(rig.Vm.ShowExternalDevices);
+        Assert.Equal("핀 · 온도 주의", rig.Vm.StatusDisplayText);
+        Assert.False(rig.Vm.ShowMissingChip);
+
+        rig.Vm.Layout = LayoutMode.Full;
         Assert.Equal(StatusRules.BothText, rig.Vm.StatusDisplayText);
     }
 
