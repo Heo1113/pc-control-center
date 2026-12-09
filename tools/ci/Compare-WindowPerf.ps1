@@ -8,7 +8,8 @@ param(
     [Parameter(Mandatory)] [string[]]$Exes,
     [double]$Minutes = 4,
     [int]$Rounds = 2,
-    [string]$Out = 'dist/perf'
+    [string]$Out = 'dist/perf',
+    [string[]]$Extra = @()   # more arguments for every run, e.g. --start-hidden
 )
 $ErrorActionPreference = 'Stop'
 # Start-Process joins -ArgumentList items with plain spaces, so a path with a space becomes two arguments (re-audit: kit
@@ -23,7 +24,7 @@ $results = @()
 for ($r = 1; $r -le $Rounds; $r++) {
     for ($i = 0; $i -lt $Labels.Count; $i++) {
         $csv = Join-Path (Resolve-Path $Out) ("perf-{0}-r{1}.csv" -f ($Labels[$i] -replace '[^\w.-]', '_'), $r)
-        $p = Start-Process $Exes[$i] -ArgumentList (Join-ProcessArguments '--source', 'real', '--soak-log', $csv) -PassThru
+        $p = Start-Process $Exes[$i] -ArgumentList (Join-ProcessArguments (@('--source', 'real', '--soak-log', $csv) + $Extra)) -PassThru
         if ($p.WaitForExit([int]($Minutes * 60 * 1000 + 20000))) { throw "$($Labels[$i]) exited during the run (exit $($p.ExitCode))" }
         Stop-Process -Id $p.Id
         Start-Sleep 2

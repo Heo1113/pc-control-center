@@ -14,6 +14,8 @@
   <h:BoolBrushConverter x:Key="BoolBrush" />
   <h:IconPixelsToImageConverter x:Key="IconPixelsToImage" />
   <h:NotConverter x:Key="Not" />
+  <h:SeriesBrushConverter x:Key="SeriesBrush" />
+  <h:NullDimConverter x:Key="NullDim" />
 
   <Style x:Key="Iron.FocusVisual">
     <Setter Property="Control.Template">
@@ -246,7 +248,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border Background="Transparent" Padding="4,2">
+          <Border Background="Transparent" Padding="4,2" MinHeight="24" MinWidth="24">
             <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False" />
           </Border>
           <ControlTemplate.Triggers>
@@ -404,8 +406,8 @@
                           IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
               <ToggleButton.Template>
                 <ControlTemplate TargetType="ToggleButton">
-                  <StackPanel Orientation="Horizontal" Background="Transparent">
-                    <TextBlock x:Name="Arrow" Text="▶" Margin="0,0,8,0" FontSize="10" VerticalAlignment="Center" Foreground="{StaticResource IronInkBezelMuted}" />
+                  <StackPanel Orientation="Horizontal" Background="Transparent" MinHeight="24">
+                    <TextBlock x:Name="Arrow" Text="▶" Margin="0,0,8,0" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource IronInkBezelMuted}" />
                     <ContentPresenter VerticalAlignment="Center" />
                   </StackPanel>
                   <ControlTemplate.Triggers>

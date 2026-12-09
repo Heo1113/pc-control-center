@@ -49,6 +49,7 @@ internal static partial class RealProbe
                 tctlC = frame.Cpu.TctlC,
                 packageW = frame.Cpu.PackagePowerW,
                 nvmeC = frame.SsdTemperatureC,
+                nvmeSource = frame.SsdTemperatureSource.ToString(),
                 wireView = frame.WireView.Completeness,
                 // HWiNFO's own clock (re-audit IRON-01/02): the CI combination checks read these
                 hwState = hwState?.State.ToString(),
@@ -96,6 +97,17 @@ internal static partial class RealProbe
             diskListError = collector.DiskListError,
             diskCache = collector.DiskCache,
             stats = collector.Stats,
+            // SSD temperature: Windows' storage driver first, HWiNFO second; each NVMe disk as the driver reported it
+            nvmeTemperature = new
+            {
+                source = frame.SsdTemperatureSource.ToString(),
+                valueC = frame.SsdTemperatureC,
+                detail = frame.SsdTemperatureDetail,
+                disks = frame.NvmeDisks,
+            },
+            intervals = collector.Intervals,
+            // which readers had a current value in the last frame (the window judges each part by its own source)
+            perSource = new { frame.HardwareFresh, frame.GpuSensorAvailable, frame.ProcessCountersFresh },
             iron = new
             {
                 cpuPercent = Math.Round(cpuPct, 3),

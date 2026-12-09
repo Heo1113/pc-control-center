@@ -150,3 +150,20 @@ public sealed class NotConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
 }
+
+/// <summary>A GPU's series color (chips, legends): index modulo 4 → IronSeries1..4; null or negative → the muted ink.</summary>
+public sealed class SeriesBrushConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        => value is int i && i >= 0 ? Res.Brush($"IronSeries{i % 4 + 1}") : Res.Brush("IronInkBezelMuted");
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>Opacity of a bar whose ratio is unknown (null → 0.35, dimmed; a value → 1).</summary>
+public sealed class NullDimConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is null ? 0.35 : 1.0;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}

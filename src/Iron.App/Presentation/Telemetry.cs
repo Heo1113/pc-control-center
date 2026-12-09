@@ -42,7 +42,9 @@ public sealed record CpuReading(double? LoadPercent, double? TctlC, double? Pack
 /// <param name="TotalGb">Installed RAM as Windows reports it; null = not known (shown as N/A, never a guessed size).</param>
 public sealed record RamReading(double? UsedGb, double? TotalGb);
 
-public sealed record SsdReading(double? TemperatureC, double? ReadMBps);
+/// <param name="TemperatureSource">Where the temperature came from, in words ("Windows 저장장치 드라이버", "HWiNFO"); null = mock / none.</param>
+/// <param name="TemperatureDetail">Stage 2: how many NVMe disks gave a value, or why the temperature is N/A (tile tooltip).</param>
+public sealed record SsdReading(double? TemperatureC, double? ReadMBps, string? TemperatureSource = null, string? TemperatureDetail = null);
 
 /// <summary>
 /// Thermal Grizzly WireView Pro II (12V-2x6 connector, read-only telemetry). Measures only what passes the connector;
@@ -171,4 +173,16 @@ public sealed record TelemetryFrame
 
     /// <summary>Stage 1: every value is simulated.</summary>
     public bool IsMock { get; init; } = true;
+
+    /// <summary>
+    /// Stage 2: the CPU·RAM·disk counters have a current reading, whatever NVML does (audit P1). Null = not reported (the mock,
+    /// hand-made frames): then <see cref="Phase"/> decides.
+    /// </summary>
+    public bool? HardwareFresh { get; init; }
+
+    /// <summary>Stage 2: the per-process GPU memory counters have a current reading (independent of NVML). Null = not reported.</summary>
+    public bool? ProcessCountersFresh { get; init; }
+
+    /// <summary>The CPU, RAM and SSD tiles show values (or N/A with their label) instead of "—".</summary>
+    public bool SystemMeasuring => HardwareFresh ?? Phase == SensorPhase.Ready;
 }

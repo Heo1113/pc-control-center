@@ -152,11 +152,55 @@ public sealed class PinMeter : FrameworkElement
 }
 
 /// <summary>
-/// Two series over the last 60 readings (RTX 5080 NVML board power, solid; WireView 12V-2x6, dashed). Gaps (null) break
-/// the line. With no value at all it draws no axis — only a note (no empty "-10..10" chart).
+/// The last 60 seconds of one value per GPU (<see cref="SeriesSet"/>: series color and dash by the GPU's index), or the power
+/// view's two fixed series (<see cref="Series1"/> solid, <see cref="Series2"/> dashed: the WireView line, drawn with a set too).
+/// Gaps (null) break the line. With no value at all it draws no axis — only a note (no empty "-10..10" chart).
 /// </summary>
 public sealed class TrendChart : FrameworkElement
 {
+    public static readonly DependencyProperty SeriesSetProperty = Reg(nameof(SeriesSet), typeof(IReadOnlyList<Iron.App.Presentation.TrendSeries>), null);
+    public static readonly DependencyProperty SeriesBrushesProperty = Reg(nameof(SeriesBrushes), typeof(IReadOnlyList<Brush>), null);
+    public static readonly DependencyProperty ThresholdProperty = Reg(nameof(Threshold), typeof(double?), null);
+    public static readonly DependencyProperty ThresholdBrushProperty = Reg(nameof(ThresholdBrush), typeof(Brush), Brushes.IndianRed);
+    public static readonly DependencyProperty XLabelLeftProperty = Reg(nameof(XLabelLeft), typeof(string), "-60초");
+
+    /// <summary>One line per GPU; when set it replaces <see cref="Series1"/>.</summary>
+    public IReadOnlyList<Iron.App.Presentation.TrendSeries>? SeriesSet
+    {
+        get => (IReadOnlyList<Iron.App.Presentation.TrendSeries>?)GetValue(SeriesSetProperty);
+        set => SetValue(SeriesSetProperty, value);
+    }
+
+    /// <summary>Series colors by index (modulo the count); null = the IronSeries1..4 resources.</summary>
+    public IReadOnlyList<Brush>? SeriesBrushes { get => (IReadOnlyList<Brush>?)GetValue(SeriesBrushesProperty); set => SetValue(SeriesBrushesProperty, value); }
+
+    /// <summary>A dashed 1 px line at this value (the GPU temperature UI threshold); null = none.</summary>
+    public double? Threshold { get => (double?)GetValue(ThresholdProperty); set => SetValue(ThresholdProperty, value); }
+
+    public Brush ThresholdBrush { get => (Brush)GetValue(ThresholdBrushProperty); set => SetValue(ThresholdBrushProperty, value); }
+
+    /// <summary>The left end of the time axis.</summary>
+    public string XLabelLeft { get => (string)GetValue(XLabelLeftProperty); set => SetValue(XLabelLeftProperty, value); }
+
+    /// <summary>Dash pattern of a series index: 0 solid, 1 dashed, 2 dotted, 3 dash-dot (color is not the only difference).</summary>
+    public static double[]? DashOf(int index) => (index % 4) switch
+    {
+        0 => null,
+        1 => [3, 1.5],
+        2 => [1, 2],
+        _ => [4, 2, 1, 2],
+    };
+
+    private Brush SeriesBrush(int index)
+    {
+        if (SeriesBrushes is { Count: > 0 } brushes)
+        {
+            return brushes[((index % brushes.Count) + brushes.Count) % brushes.Count];
+        }
+
+        return TryFindResource($"IronSeries{(((index % 4) + 4) % 4) + 1}") as Brush ?? Brush1;
+    }
+
     public static readonly DependencyProperty Series1Property = Reg(nameof(Series1), typeof(double?[]), null);
     public static readonly DependencyProperty Series2Property = Reg(nameof(Series2), typeof(double?[]), null);
     public static readonly DependencyProperty MaximumProperty = Reg(nameof(Maximum), typeof(double), 360.0);
@@ -191,7 +235,9 @@ public sealed class TrendChart : FrameworkElement
         }
 
         var scale = Snap.Scale(this);
-        var any = (Series1?.Any(v => v is not null) ?? false) || (Series2?.Any(v => v is not null) ?? false);
+        var set = SeriesSet;
+        var any = (set is not null ? set.Any(s => s.Values.Any(v => v is not null)) : Series1?.Any(v => v is not null) ?? false)
+                  || (Series2?.Any(v => v is not null) ?? false);
         if (!any)
         {
             var empty = Snap.Text(this, EmptyText, LabelSize, LabelBrush, this);
@@ -199,7 +245,7 @@ public sealed class TrendChart : FrameworkElement
             return;
         }
 
-        var label = Snap.Text(this, Maximum.ToString("0", CultureInfo.InvariantCulture), LabelSize, LabelBrush, this);
+        var label = Snap.Text(this, Maximum.ToString("0.#", CultureInfo.InvariantCulture), LabelSize, LabelBrush, this);
         var padL = label.Width + 10;
         var padB = label.Height + 6;
         var padT = label.Height / 2 + 2;
@@ -212,30 +258,49 @@ public sealed class TrendChart : FrameworkElement
             var value = Maximum * i / 4;
             var y = Snap.At(padT + ch - ch * i / 4, scale) + 0.5 / scale;
             dc.DrawLine(pen, new Point(padL, y), new Point(w - 4, y));
-            var t = Snap.Text(this, value.ToString("0", CultureInfo.InvariantCulture), LabelSize, LabelBrush, this);
+            var t = Snap.Text(this, value.ToString("0.#", CultureInfo.InvariantCulture), LabelSize, LabelBrush, this);
             dc.DrawText(t, new Point(padL - 6 - t.Width, y - t.Height / 2));
         }
 
-        var left = Snap.Text(this, $"-{Capacity}s", LabelSize, LabelBrush, this);
+        var left = Snap.Text(this, XLabelLeft, LabelSize, LabelBrush, this);
         dc.DrawText(left, new Point(padL, h - left.Height));
         var right = Snap.Text(this, $"지금 ({Unit})", LabelSize, LabelBrush, this);
         dc.DrawText(right, new Point(w - 4 - right.Width, h - right.Height));
 
-        Draw(dc, Series1, Brush1, false, padL, padT, cw, ch, scale);
-        Draw(dc, Series2, Brush2, true, padL, padT, cw, ch, scale);
+        if (Threshold is double limit && Maximum > 0 && limit > 0 && limit < Maximum)
+        {
+            var y = Snap.At(padT + ch - ch * limit / Maximum, scale) + 0.5 / scale;
+            var thresholdPen = new Pen(ThresholdBrush, 1 / scale) { DashStyle = new DashStyle([4, 3], 0) };
+            thresholdPen.Freeze();
+            dc.DrawLine(thresholdPen, new Point(padL, y), new Point(w - 4, y));
+        }
+
+        if (set is not null)
+        {
+            foreach (var series in set)
+            {
+                Draw(dc, series.Values, SeriesBrush(series.SeriesIndex), DashOf(series.SeriesIndex), padL, padT, cw, ch);
+            }
+        }
+        else
+        {
+            Draw(dc, Series1, Brush1, null, padL, padT, cw, ch);
+        }
+
+        Draw(dc, Series2, Brush2, [3, 1.5], padL, padT, cw, ch);
     }
 
-    private void Draw(DrawingContext dc, double?[]? series, Brush brush, bool dashed, double x0, double y0, double cw, double ch, double scale)
+    private void Draw(DrawingContext dc, double?[]? series, Brush brush, double[]? dash, double x0, double y0, double cw, double ch)
     {
-        if (series is null || series.Length == 0)
+        if (series is null || series.Length == 0 || Maximum <= 0)
         {
             return;
         }
 
-        var pen = new Pen(brush, dashed ? 1.8 : 2.0) { LineJoin = PenLineJoin.Round };
-        if (dashed)
+        var pen = new Pen(brush, dash is null ? 2.0 : 1.8) { LineJoin = PenLineJoin.Round };
+        if (dash is not null)
         {
-            pen.DashStyle = new DashStyle([3, 1.5], 0);
+            pen.DashStyle = new DashStyle(dash, 0);
         }
 
         pen.Freeze();

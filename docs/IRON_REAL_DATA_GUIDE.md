@@ -1,10 +1,12 @@
 # IRON 실측 데이터 사용법
 
-IRON은 기본으로 **모의 데이터**로 켜집니다(화면 확인용, 센서·USB를 건드리지 않음). 실제 센서 값을 보려면 다음처럼 실행합니다.
+IRON은 기본으로 **실제 센서 값**으로 켜집니다(`Iron.App.exe`만 실행). 모의 데이터는 개발용 옵션(`--source mock`, `--mock-state`, `--mock-gpus`, `--render-screens`, `--smoke-test`)을 줄 때만 쓰며, 그때는 제목 표시줄에 `모의 데이터` 배지가 붙습니다. 알 수 없는 값은 지어내지 않고 `N/A`로 표시합니다.
 
 ```powershell
-.\Iron.App.exe --source real
+.\Iron.App.exe
 ```
+
+설정은 `%LOCALAPPDATA%\IRON\settings.json`에 저장됩니다(`--settings-dir DIR`로 바꿀 수 있음). WireView·FLUX PRO 같은 외부 장치는 기본으로 숨겨져 있고, 설정 › 외부 장치에서 켭니다(`--external-devices on|off`로 이번 실행만 바꿀 수 있음).
 
 일반 사용자 권한으로 동작합니다(관리자 권한·드라이버 설치 없음).
 
@@ -30,7 +32,7 @@ IRON은 기본으로 **모의 데이터**로 켜집니다(화면 확인용, 센�
 ## 지금 하지 않는 것
 
 - **WireView Pro II 직접 USB 통신**: 구현되지 않았습니다. IRON은 WireView의 COM 포트를 열지 않고 HWiNFO를 통해서만 읽습니다. 그래서 실측 모드에서는 "Release USB" 버튼·F9·트레이 메뉴가 꺼져 있고, 장치 화면의 펌웨어는 "확인 안 됨", 포트 소유는 "IRON은 COM 포트를 열지 않음 — HWiNFO가 읽음 (소유 프로그램 확인 안 됨)"으로 표시합니다(펌웨어 버전·포트 소유자를 확인한 사실처럼 쓰지 않음).
-- **모의 전용 옵션**: `--usb-released`, `--mock-state`는 모의 화면에서만 씁니다. `--source real`·`--probe-real`과 함께 주면 오류로 거부합니다(창 없는 실행은 결과 폴더의 `options-error.txt`와 종료 코드 2).
+- **모의 전용 옵션**: `--usb-released`, `--mock-state`, `--mock-gpus`는 모의 화면에서만 씁니다. `--source real`·`--probe-real`과 함께 주면 오류로 거부합니다(창 없는 실행은 결과 폴더의 `options-error.txt`와 종료 코드 2).
 - **Antec FLUX PRO 표시 송신**: 지원하지 않습니다(별도 개발 단계). 화면에는 USB 장치가 Windows에 보이는지만 표시합니다.
 - **iUnity 감지·충돌 보호**: 별도 개발 단계입니다.
 - **설정 저장**: 아직 저장하지 않습니다. IRON을 끄면 기본값으로 돌아갑니다.

@@ -16,6 +16,9 @@ public class AuditFixTests
         RamTotalGb = 64,
         WireView = new Stage2WireView(true, 300, 12, null, null, [p1, 4, 4, 4, 4, 4], "COMPLETE", wireViewSequence),
         Sources = [],
+        HardwareFresh = true,
+        GpuSensorAvailable = true,
+        ProcessCountersFresh = true,
     };
 
     private static ShellViewModel Real(Func<Stage2Frame> frame) =>
@@ -272,6 +275,7 @@ public class AuditFixTests
     [InlineData("--usb-released --probe-real out", "--usb-released")]
     [InlineData("--source real --mock-state alert", "--mock-state")]
     [InlineData("--mock-state normal --probe-real out", "--mock-state")]
+    [InlineData("--source real --mock-gpus 3", "--mock-gpus")]
     public void Reaudit05_MockOnlyDeviceStatesAreRefusedWithRealData(string args, string option)
     {
         var options = AppOptions.Parse(args.Split(' '));
@@ -281,6 +285,7 @@ public class AuditFixTests
 
     [Theory]
     [InlineData("--usb-released")]
+    [InlineData("--mock-gpus 4 --mock-state real-like")]
     [InlineData("--mock-state alert --usb-released --source mock")]
     [InlineData("--source real --no-jitter --tab devices")]
     public void Reaudit05_TheMockKeepsItsOptionsAndRealDataItsOwn(string args) =>
@@ -352,24 +357,28 @@ public class AuditFixTests
         var vm = Real(() => frame);
         vm.Tick();
         Assert.Equal("CPU (9950X3D)", vm.Cpu.Label);
-        Assert.Equal("60°C · 88W", vm.Cpu.Sub); // package power from HWiNFO (IRON-10)
-        Assert.Equal("RTX 5080", vm.GpuLabel0);
-        Assert.Equal("RTX 5060 Ti", vm.GpuLabel1);
+        Assert.Equal("온도 60°C · 88 W", vm.Cpu.Sub); // package power from HWiNFO (IRON-10), every part labelled
+        Assert.Equal(["RTX 5080", "RTX 5060 Ti", "RTX 4060"], vm.Gpus.Select(g => g.Name));
         Assert.Contains("4060 50°C", vm.TrayToolTip, StringComparison.Ordinal); // every GPU of the reading, not two fixed names
-        Assert.Equal(["전체", "RTX 5080", "RTX 5060 Ti"], vm.Processes.Filters);
+        Assert.Equal(["전체", "RTX 5080", "RTX 5060 Ti", "RTX 4060"], vm.Processes.Filters);
+        Assert.Equal(["5080", "5060 Ti", "4060"], vm.Processes.GpuFilters.Select(f => f.Short));
 
         frame = Frame(gpus: 1) with { Gpus = [new Stage2Gpu(0, "RTX 4090", 50, 300, 10, 1, 24, 1000)] };
         vm.Tick();
-        Assert.Equal("RTX 4090", vm.Processes.GpuFilter1.Value);
-        Assert.Equal("4090", vm.Processes.GpuFilter1.Short);
-        Assert.False(vm.Processes.GpuFilter2.IsAvailable); // one GPU: the second button is hidden
-        Assert.Equal(["전체", "RTX 4090"], vm.Processes.Filters);
-        Assert.Equal("GPU 없음", vm.GpuLabel1);
-        Assert.Equal(Fmt.Missing, vm.Gpus[1].TemperatureText); // a GPU gone since: its card keeps its name, not its values
+        Assert.Equal(3, vm.Gpus.Count); // a GPU seen this session is never hidden
+        Assert.Equal("RTX 4090", vm.Gpus[0].Name);
+        Assert.Equal("4090", vm.Processes.GpuFilters[0].Short);
+        Assert.True(vm.Gpus[1].IsStale); // gone since: "응답 없음", its name, not its values
+        Assert.Equal("응답 없음", vm.Gpus[1].StatusChipText);
+        Assert.Equal("RTX 5060 Ti", vm.Gpus[1].Name);
+        Assert.Equal(Fmt.Missing, vm.Gpus[1].TemperatureText);
 
         var single = Real(() => Frame(gpus: 1));
         single.Tick();
-        Assert.Equal("감지된 GPU 없음", single.Gpus[1].Name); // a PC with one GPU: the second card says so
+        Assert.Single(single.Gpus); // a PC with one GPU: one card, no empty second card
+        Assert.Equal(["전체"], single.Processes.Filters); // no filter chips and no GPU column with one GPU
+        Assert.False(single.Processes.ShowGpuFilters);
+        Assert.False(single.Processes.ShowGpuColumn);
     }
 
     [Fact]
@@ -379,7 +388,7 @@ public class AuditFixTests
         var vm = Real(() => withLimits);
         vm.Tick();
         Assert.Equal(240.0 / 540, vm.Board.Ratio!.Value, 3);
-        Assert.Equal("NVML 보드 전력 합계 (RTX 5080 + RTX 5060 Ti)", vm.Board.ToolTip);
+        Assert.StartsWith("NVML 보드 전력 합계 (RTX 5080 + RTX 5060 Ti)", vm.Board.ToolTip, StringComparison.Ordinal);
         var noLimits = Frame();
         vm = Real(() => noLimits);
         vm.Tick();

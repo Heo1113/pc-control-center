@@ -45,5 +45,8 @@
   <Thickness x:Key="Iron.TabPad">14,0,14,0</Thickness>
   <sys:Double x:Key="Iron.OverviewMinHeight">660</sys:Double>
   <sys:Double x:Key="Iron.InspectorMin">320</sys:Double>
+  <sys:Double x:Key="Iron.CaptionFont">12.5</sys:Double>
+  <sys:Double x:Key="Iron.GpuRowHeight">44</sys:Double>
+  <sys:Double x:Key="Iron.TrendNarrowHeight">250</sys:Double>
   <sys:Double x:Key="Iron.SearchWidth">280</sys:Double>
 </ResourceDictionary>

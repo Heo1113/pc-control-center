@@ -42,10 +42,13 @@ internal static class Rig
 {
     public static readonly DateTimeOffset T0 = new(2026, 11, 24, 12, 0, 0, TimeSpan.FromHours(9));
 
-    public static (ShellViewModel Vm, TestScheduler Clock) Create(MockPreset preset = MockPreset.Normal)
+    /// <param name="external">The external devices (WireView, FLUX PRO) shown: most of these tests are about the pin warning.</param>
+    public static (ShellViewModel Vm, TestScheduler Clock) Create(MockPreset preset = MockPreset.Normal, bool external = true, int gpus = 2)
     {
         var clock = new TestScheduler(T0);
         var vm = new ShellViewModel(new MockTelemetryProvider(jitter: false), clock);
+        vm.ShowExternalDevices = external;
+        vm.Mock.GpuCount = gpus;
         vm.Mock.Apply(preset);
         return (vm, clock);
     }
@@ -169,9 +172,9 @@ public class AlertIndependenceTests
     }
 
     [Theory]
-    [InlineData(MockPreset.Disconnected, StatusKind.Disconnected, "미연결")]
+    [InlineData(MockPreset.Disconnected, StatusKind.Disconnected, "GPU 미연결")]
     [InlineData(MockPreset.Loading, StatusKind.Loading, "센서 초기화 중...")]
-    [InlineData(MockPreset.Normal, StatusKind.Online, "ONLINE")]
+    [InlineData(MockPreset.Normal, StatusKind.Online, "정상")]
     public void Presets_give_the_four_states(MockPreset preset, StatusKind kind, string text)
     {
         var rig = Rig.Create(preset);
@@ -279,7 +282,11 @@ public class PowerAndLayoutTests
         rig.Readings(1);
 
         Assert.Equal("126 W", rig.Vm.TotalPowerText); // 112 + 14
+        Assert.Equal("단가 미설정", rig.Vm.CostPerHourText); // no tariff is assumed
+        Assert.Equal("단가 미설정", rig.Vm.Board.Sub);
+        rig.Vm.Tariff.Text = "185";
         Assert.Equal("23 ₩/h", rig.Vm.CostPerHourText); // 0.126 kWh × 185
+        Assert.Equal("≈ 23 ₩/h", rig.Vm.Board.Sub);
         rig.Vm.Tariff.Text = "200";
         Assert.Equal("25 ₩/h", rig.Vm.CostPerHourText);
     }
@@ -287,13 +294,13 @@ public class PowerAndLayoutTests
     [Theory]
     [InlineData(2194, LayoutMode.Full, 2, 4, true)]
     [InlineData(1200, LayoutMode.Full, 2, 4, true)]
-    [InlineData(1097, LayoutMode.Compact, 1, 4, true)]
-    [InlineData(960, LayoutMode.Compact, 1, 4, true)]
-    [InlineData(900, LayoutMode.Narrow, 1, 2, false)]
+    [InlineData(1097, LayoutMode.Compact, 2, 4, true)]
+    [InlineData(960, LayoutMode.Compact, 2, 4, true)]
+    [InlineData(900, LayoutMode.Narrow, 2, 2, false)]
     public void Layout_follows_the_window_width(double width, LayoutMode mode, int gpuColumns, int systemColumns, bool sideBySide)
     {
         Assert.Equal(mode, LayoutRules.For(width));
-        Assert.Equal(gpuColumns, LayoutRules.GpuColumns(mode));
+        Assert.Equal(gpuColumns, LayoutRules.GpuArrangement(mode, 2, LayoutRules.ContentWidth(mode, width)).Columns);
         Assert.Equal(systemColumns, LayoutRules.SystemColumns(mode));
         Assert.Equal(sideBySide, LayoutRules.WorkAreaSideBySide(mode));
     }
@@ -399,6 +406,8 @@ public class DeviceTests
     {
         var o = AppOptions.Parse(["--tab", "power", "--layout", "half", "--mock-state", "alert", "--usb-released", "--tray"]);
         Assert.Empty(o.Errors);
+        Assert.False(o.RealData); // a mock state implies the mock
+        Assert.True(o.ExternalDevicesOverride); // the power tab needs the external devices for this run
         Assert.Equal(IronTab.Power, o.Tab);
         Assert.Equal(WindowLayout.Half, o.Layout);
         Assert.Equal(MockPreset.Alert, o.Preset);

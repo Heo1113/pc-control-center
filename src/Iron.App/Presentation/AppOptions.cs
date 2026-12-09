@@ -22,7 +22,33 @@ public enum WindowLayout
 public sealed record AppOptions
 {
     public IronTab Tab { get; init; } = IronTab.Overview;
+
+    /// <summary>--tab was given: it wins over the tab remembered in the settings file.</summary>
+    public bool TabGiven { get; init; }
+
     public WindowLayout Layout { get; init; } = WindowLayout.Full;
+
+    /// <summary>--layout was given: it wins over the width remembered in the settings file.</summary>
+    public bool LayoutGiven { get; init; }
+
+    /// <summary>--mock-gpus: how many GPUs the simulated PC has (1–4); null = the mock's default (2).</summary>
+    public int? MockGpus { get; init; }
+
+    /// <summary>--external-devices on|off for this run; null = the saved setting (default off).</summary>
+    public bool? ExternalDevices { get; init; }
+
+    /// <summary>--render-gpus: the GPU counts --render-screens renders (default 1 and 2).</summary>
+    public IReadOnlyList<int> RenderGpus { get; init; } = [1, 2];
+
+    /// <summary>--settings-dir: where settings.json lives (default %LOCALAPPDATA%\IRON).</summary>
+    public string? SettingsDir { get; init; }
+
+    /// <summary>
+    /// External devices for this run, over the saved setting (never saved): --external-devices, or on for --tab power|devices
+    /// (those tabs exist only with them). Null = the saved setting.
+    /// </summary>
+    public bool? ExternalDevicesOverride => ExternalDevices ?? (TabGiven && Tab is IronTab.Power or IronTab.Devices ? true : null);
+
     public MockPreset Preset { get; init; } = MockPreset.Normal;
     public bool UsbReleased { get; init; }
     public bool StartInTray { get; init; }
@@ -39,8 +65,11 @@ public sealed record AppOptions
     /// <summary>Opens the real window, walks the tabs and states, writes a report into this folder, then exits.</summary>
     public string? SmokeTestTo { get; init; }
 
-    /// <summary>Stage 2: "real" reads NVML, Windows counters and HWiNFO REST instead of the mock values (default "mock").</summary>
-    public bool RealData { get; init; }
+    /// <summary>
+    /// Real readings (NVML, Windows counters, HWiNFO REST): the default. The mock is a developer mode: --source mock, or implied
+    /// by --smoke-test, --render-screens, --mock-state, --usb-released and --mock-gpus unless --source real is given.
+    /// </summary>
+    public bool RealData { get; init; } = true;
 
     /// <summary>HWiNFO REST address for the real source (loopback only); "off" = not used.</summary>
     public string HwInfoUrl { get; init; } = "http://127.0.0.1:8764/";
@@ -57,18 +86,22 @@ public sealed record AppOptions
 
     public const string Usage = """
         Iron.App.exe [옵션]
-          --tab overview|processes|power|devices|settings   시작 화면
+          --tab overview|processes|settings|power|devices   시작 화면 (power·devices는 이번 실행에서 외부 장치 표시를 켬)
           --layout full|half                                 작업 영역 전체 / 절반
-          --mock-state normal|alert|disconnected|loading      시작 모의 상태 (모의 전용, 실측과 함께 쓰면 오류)
-          --usb-released                                     WireView USB 해제 상태로 시작 (모의 전용, 실측과 함께 쓰면 오류)
           --tray                                             트레이에서 시작
-          --no-jitter                                        모의 값 흔들림 없음 (설계 값 그대로)
-          --render-screens DIR [--render-size 2194x1186,1097x1186] [--render-scale 1.75]
-          --smoke-test DIR
-          --source mock|real                                 Stage 2: real = NVML·Windows 카운터·HWiNFO REST (기본 mock)
+          --external-devices on|off                          외부 장치(FLUX PRO·WireView) 표시 (이번 실행만, 기본: 저장된 설정 = 꺼짐)
+          --settings-dir DIR                                 설정 파일(settings.json) 위치 (기본 %LOCALAPPDATA%\IRON)
+          --source real|mock                                 데이터 출처 (기본 real = NVML·Windows 카운터·HWiNFO REST, mock = 개발용 모의 데이터)
           --hwinfo-url URL|off                               HWiNFO REST 주소 (루프백만, 기본 http://127.0.0.1:8764/)
           --probe-real DIR [--probe-seconds 12]               창 없이 실제 읽기 결과(민감정보 제거)를 DIR에 기록하고 종료
           --soak-log FILE                                    1분마다 IRON 자신의 메모리·핸들·GDI·소스 상태를 FILE(CSV)에 추가
+        개발용 (모의 데이터를 씀, --source real과 함께 쓰면 오류):
+          --mock-state normal|alert|disconnected|loading|real-like   시작 모의 상태
+          --mock-gpus 1|2|3|4                                모의 GPU 개수 (기본 2)
+          --usb-released                                     WireView USB 해제 상태로 시작
+          --no-jitter                                        모의 값 흔들림 없음 (설계 값 그대로)
+          --render-screens DIR [--render-size 2194x1186,1097x1186] [--render-scale 1.75] [--render-gpus 1,2]
+          --smoke-test DIR
         """;
 
     public static AppOptions Parse(IReadOnlyList<string> args)
@@ -76,6 +109,8 @@ public sealed record AppOptions
         var options = new AppOptions();
         var errors = new List<string>();
         var mockStateGiven = false;
+        var mockGpusGiven = false;
+        bool? sourceReal = null;
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
@@ -93,15 +128,36 @@ public sealed record AppOptions
             switch (arg.ToLowerInvariant())
             {
                 case "--tab":
-                    options = Next() is { } tab && TryTab(tab, out var t) ? options with { Tab = t } : Fail(options, errors, arg);
+                    options = Next() is { } tab && TryTab(tab, out var t) ? options with { Tab = t, TabGiven = true } : Fail(options, errors, arg);
                     break;
                 case "--layout":
                     options = Next()?.ToLowerInvariant() switch
                     {
-                        "full" => options with { Layout = WindowLayout.Full },
-                        "half" => options with { Layout = WindowLayout.Half },
+                        "full" => options with { Layout = WindowLayout.Full, LayoutGiven = true },
+                        "half" => options with { Layout = WindowLayout.Half, LayoutGiven = true },
                         _ => Fail(options, errors, arg),
                     };
+                    break;
+                case "--mock-gpus":
+                    mockGpusGiven = true;
+                    options = Next() is { } gpus && int.TryParse(gpus, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var g)
+                                                 && g is >= 1 and <= MockTelemetryProvider.MaxGpus
+                        ? options with { MockGpus = g }
+                        : Fail(options, errors, arg);
+                    break;
+                case "--render-gpus":
+                    options = Next() is { } list && TryCounts(list, out var counts) ? options with { RenderGpus = counts } : Fail(options, errors, arg);
+                    break;
+                case "--external-devices":
+                    options = Next()?.ToLowerInvariant() switch
+                    {
+                        "on" => options with { ExternalDevices = true },
+                        "off" => options with { ExternalDevices = false },
+                        _ => Fail(options, errors, arg),
+                    };
+                    break;
+                case "--settings-dir":
+                    options = Next() is { Length: > 0 } settingsDir ? options with { SettingsDir = settingsDir } : Fail(options, errors, arg);
                     break;
                 case "--mock-state":
                     mockStateGiven = true;
@@ -111,6 +167,7 @@ public sealed record AppOptions
                         "alert" or "error" => options with { Preset = MockPreset.Alert },
                         "disconnected" => options with { Preset = MockPreset.Disconnected },
                         "loading" => options with { Preset = MockPreset.Loading },
+                        "real-like" or "reallike" => options with { Preset = MockPreset.RealLike },
                         _ => Fail(options, errors, arg),
                     };
                     break;
@@ -140,12 +197,19 @@ public sealed record AppOptions
                     options = Next() is { } smoke ? options with { SmokeTestTo = smoke } : options;
                     break;
                 case "--source":
-                    options = Next()?.ToLowerInvariant() switch
+                    switch (Next()?.ToLowerInvariant())
                     {
-                        "real" => options with { RealData = true },
-                        "mock" => options with { RealData = false },
-                        _ => Fail(options, errors, arg),
-                    };
+                        case "real":
+                            sourceReal = true;
+                            break;
+                        case "mock":
+                            sourceReal = false;
+                            break;
+                        default:
+                            options = Fail(options, errors, arg);
+                            break;
+                    }
+
                     break;
                 case "--hwinfo-url":
                     options = Next() is { } url && (url.Equals("off", StringComparison.OrdinalIgnoreCase)
@@ -154,7 +218,7 @@ public sealed record AppOptions
                         : Fail(options, errors, arg);
                     break;
                 case "--probe-real":
-                    options = Next() is { } probe ? options with { ProbeRealTo = probe, RealData = true } : options;
+                    options = Next() is { } probe ? options with { ProbeRealTo = probe } : options;
                     break;
                 case "--soak-log":
                     options = Next() is { } soak ? options with { SoakLog = soak } : options;
@@ -168,7 +232,11 @@ public sealed record AppOptions
             }
         }
 
-        if (options.RealData)
+        // real data is the default; the developer runs (screens, smoke test, a mock state) imply the mock unless real is asked for
+        var explicitReal = sourceReal == true || options.ProbeRealTo is not null;
+        var mockImplied = options.SmokeTestTo is not null || options.RenderScreensTo is not null || mockStateGiven || options.UsbReleased || mockGpusGiven;
+        options = options with { RealData = explicitReal || (sourceReal is null && !mockImplied) };
+        if (explicitReal)
         {
             // IRON-05 re-audit: device states that only the mock can simulate are refused, never shown as facts of real data
             if (options.UsbReleased)
@@ -179,6 +247,11 @@ public sealed record AppOptions
             if (mockStateGiven)
             {
                 errors.Add(MockOnlyInRealMode("--mock-state", "실측 모드의 장치 상태는 실제 읽기 결과로만 정해집니다."));
+            }
+
+            if (mockGpusGiven)
+            {
+                errors.Add(MockOnlyInRealMode("--mock-gpus", "실측 모드의 GPU 개수는 NVML이 보고한 개수입니다."));
             }
         }
 
@@ -219,6 +292,28 @@ public sealed record AppOptions
         }
 
         sizes = list;
+        return list.Count > 0;
+    }
+
+    private static bool TryCounts(string text, out IReadOnlyList<int> counts)
+    {
+        var list = new List<int>();
+        foreach (var part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!int.TryParse(part, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)
+                || n is < 1 or > MockTelemetryProvider.MaxGpus)
+            {
+                counts = [];
+                return false;
+            }
+
+            if (!list.Contains(n))
+            {
+                list.Add(n);
+            }
+        }
+
+        counts = list;
         return list.Count > 0;
     }
 

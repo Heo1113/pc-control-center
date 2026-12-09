@@ -178,7 +178,7 @@
           </DockPanel>
         </Border>
 
-        <!-- dual GPU power, cost, trend -->
+        <!-- GPU power total, cost, trend -->
         <c:RatioSplitPanel Grid.Row="3" SideBySide="{Binding PanelsSideBySide}" FirstShare="0.46" Gap="{DynamicResource Iron.ColGap}">
           <c:RatioSplitPanel.Style>
             <Style TargetType="c:RatioSplitPanel">
@@ -192,7 +192,7 @@
           </c:RatioSplitPanel.Style>
           <Border Style="{StaticResource Iron.Bezel}">
             <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Text="듀얼 GPU 전력 · 전기요금 (NVML 보드 합계)" Style="{StaticResource Iron.Text.BezelLabel}" />
+              <TextBlock DockPanel.Dock="Top" Text="GPU 전력 합계 · 전기요금 (NVML 보드 합계)" Style="{StaticResource Iron.Text.BezelLabel}" />
               <TextBlock DockPanel.Dock="Bottom" Text="{Binding PowerNote}" Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap"
                          Foreground="{Binding TotalPowerPartial, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkAmberOnBezel|IronInkBezelMuted}" />
               <c:GapGrid Columns="3" ColumnGap="14" RowGap="8" Margin="0,14,0,10" VerticalAlignment="Center">
@@ -225,7 +225,7 @@
                   <TextBlock Text="WireView 12V-2x6" Style="{StaticResource Iron.Text.BezelMono}" />
                 </StackPanel>
               </Grid>
-              <c:TrendChart Series1="{Binding NvmlPowerTrend}" Series2="{Binding WireViewPowerTrend}" Maximum="360" Unit="W"
+              <c:TrendChart Series1="{Binding NvmlPowerTrend}" Series2="{Binding WireViewPowerTrend}" Maximum="{Binding PowerTrend.Maximum}" Unit="W"
                             Brush1="{StaticResource IronInkNvml}" Brush2="{StaticResource IronAccentOrange}" GridBrush="{StaticResource IronChartGrid}"
                             LabelBrush="{StaticResource IronInkBezelMuted}" LabelSize="12" TextElement.FontFamily="{StaticResource IronMonoFont}"
                             EmptyText="측정값 없음 — 센서 미연결 또는 초기화 중" />

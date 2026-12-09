@@ -9,24 +9,39 @@ using Forms = System.Windows.Forms;
 namespace Iron.App.Hosting;
 
 /// <summary>
-/// The notification area icon (its LED dot follows the status), its tooltip, and the menu (open, popup, USB release,
-/// exit). Left click toggles the popup, double click opens the window.
+/// The notification area icon (its LED dot follows the status), its tooltip, and the menu (open, popup, exit; the WireView
+/// item only while the external devices are shown). Left click toggles the popup, double click opens the window.
 /// </summary>
 internal sealed class TrayIcon : IDisposable
 {
+    public const string HintText = "IRON이 트레이에서 계속 실행 중입니다. 끄려면 트레이 아이콘 메뉴의 '완전 종료'를 누르세요.";
+
     private readonly ShellViewModel _vm;
     private readonly Forms.NotifyIcon _icon;
     private readonly Dictionary<StatusKind, Drawing.Icon> _icons = [];
+    private readonly Forms.ContextMenuStrip _menu;
     private readonly Forms.ToolStripMenuItem _usbItem;
+    private bool _hintShown;
+
+    /// <summary>The first hide to the tray in a session says once that IRON keeps running there.</summary>
+    public void ShowHintOnce()
+    {
+        if (_hintShown)
+        {
+            return;
+        }
+
+        _hintShown = true;
+        _icon.ShowBalloonTip(4000, "IRON", HintText, Forms.ToolTipIcon.None);
+    }
 
     public TrayIcon(ShellViewModel vm, Action open, Action togglePopup, Action exit)
     {
         _vm = vm;
-        var menu = new Forms.ContextMenuStrip();
+        var menu = _menu = new Forms.ContextMenuStrip();
         menu.Items.Add("IRON 열기", null, (_, _) => open());
         menu.Items.Add("트레이 팝업", null, (_, _) => togglePopup());
         _usbItem = new Forms.ToolStripMenuItem("WireView USB 해제 (모의)", null, (_, _) => vm.ToggleUsb());
-        menu.Items.Add(_usbItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("완전 종료", null, (_, _) => exit());
         _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };
@@ -59,11 +74,17 @@ internal sealed class TrayIcon : IDisposable
         {
             icon.Dispose();
         }
+
+        if (!_menu.Items.Contains(_usbItem))
+        {
+            _usbItem.Dispose();
+        }
     }
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ShellViewModel.Status) or nameof(ShellViewModel.TrayToolTip) or nameof(WireViewViewModel.Port))
+        if (e.PropertyName is nameof(ShellViewModel.Status) or nameof(ShellViewModel.TrayToolTip) or nameof(WireViewViewModel.Port)
+            or nameof(ShellViewModel.ShowExternalDevices))
         {
             Update();
         }
@@ -74,6 +95,17 @@ internal sealed class TrayIcon : IDisposable
         _icon.Icon = IconFor(_vm.Status);
         var tip = _vm.TrayToolTip;
         _icon.Text = tip.Length <= 127 ? tip : tip[..127];
+        // the WireView item exists only while the external devices are shown (inserted before the separator)
+        var shown = _menu.Items.Contains(_usbItem);
+        if (_vm.ShowExternalDevices && !shown)
+        {
+            _menu.Items.Insert(2, _usbItem);
+        }
+        else if (!_vm.ShowExternalDevices && shown)
+        {
+            _menu.Items.Remove(_usbItem);
+        }
+
         _usbItem.Enabled = _vm.CanToggleUsb;
         _usbItem.Text = !_vm.CanToggleUsb ? "WireView: HWiNFO 경유 (IRON은 USB 포트를 열지 않음)"
             : _vm.WireView.Port == PortState.Active ? "WireView USB 해제 (모의)" : "WireView 재개 (모의)";
@@ -154,6 +186,7 @@ internal sealed class TrayPopup : Window
         Left = -32000;
         Top = -32000;
         Deactivated += (_, _) => Hide();
+        IsVisibleChanged += (_, _) => vm.IsTrayPopupOpen = IsVisible; // an open popup needs fresh values
     }
 
     public void Toggle()

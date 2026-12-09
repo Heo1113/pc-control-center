@@ -35,11 +35,15 @@ dotnet run --project src/Iron.App -c Release
 |---|---|
 | `--tab overview\|processes\|power\|devices\|settings` | 시작 화면 |
 | `--layout full\|half` | 작업 영역 전체 / 절반(오른쪽) |
-| `--mock-state normal\|alert\|disconnected\|loading` | 시작 모의 상태 |
+| `--mock-state normal\|alert\|disconnected\|loading\|real-like` | 시작 모의 상태 (모의 데이터로 실행) |
+| `--mock-gpus 1..4` | 모의 GPU 수 (기본 2) |
+| `--external-devices on\|off` | 이번 실행만 외부 장치(WireView·FLUX PRO) 표시 켬/끔 (저장하지 않음) |
+| `--settings-dir DIR` | 설정 파일 폴더 (기본 `%LOCALAPPDATA%\IRON`) |
+| `--render-gpus 1,2,4` | `--render-screens`에서 그릴 GPU 수 목록 (기본 1,2) |
 | `--usb-released` | WireView USB 해제 상태로 시작 (모의) |
 | `--tray` | 창 없이 트레이에서 시작 |
 | `--no-jitter` | 모의 값 흔들림 없이 설계 값 그대로 |
-| `--render-screens DIR` | 모든 화면을 2194×1186 · 1097×1186 DIP, 175 %로 그려 PNG와 레이아웃 점검 보고서(`layout-report.json`)를 만든 뒤 종료 |
+| `--render-screens DIR` | 모든 화면을 2194×1186 · 1097×1186 DIP, 175 %로 그려 PNG(`{W}x{H}@{배율}-{n}gpu-{장면}.png`)와 레이아웃 점검 보고서(`layout-report.json`)를 만든 뒤 종료 |
 | `--smoke-test DIR` | 실제 창으로 탭·상태·USB 해제·반폭·트레이·닫기를 차례로 실행하고 보고서(`smoke-report.json`)를 만든 뒤 종료 |
 
 같은 사용자 세션에서 두 번째로 실행하면 새 창을 열지 않고 이미 실행 중인 IRON 창을 앞으로 가져옵니다.
@@ -79,7 +83,7 @@ dotnet run --project src/Iron.App -c Release
 | 반폭 프로세스·WireView 배치 | 1097 DIP에서는 나란히 배치(60:40)합니다. 표의 다섯 열이 잘리지 않고 핀 막대도 전체 높이를 유지하기 때문입니다. 위아래로 쌓으면 핀 막대가 절반 높이가 되므로 960 DIP 미만에서만 쌓습니다 |
 | GPU 온도 경고 / WireView 핀 경고 독립 | `AlertMonitor`가 두 경고를 따로 관리합니다. USB 해제나 WireView 미연결은 핀 경고만 지웁니다(테스트 `Releasing_the_wireview_usb_clears_only_the_pin_warning_at_once`) |
 | UI 주의 기준 범위 검증 | `NumericSetting`: 범위·숫자 형식·소수 자릿수 검사, 잘못된 값은 적용하지 않음(테스트 `ThresholdTests`) |
-| 자동 실행·USB 해제·외부 장치 제어는 모의 | Run 키·작업 스케줄러 등록 없음, COM 포트·HID 장치 열지 않음. 화면에 `(모의)` 표시 |
+| 자동 실행 없음 · USB 해제·외부 장치 제어는 모의 | 시작 프로그램 등록 기능 없음(Run 키·작업 스케줄러를 바꾸지 않음), COM 포트·HID 장치 열지 않음. 외부 장치는 기본 숨김 |
 | 작업 영역·DPI 대응, 크기 하드코딩 금지 | 창 위치는 그 창이 있는 모니터의 작업 영역(`MonitorFromWindow`/`GetMonitorInfo`)에서 계산합니다. 전체 = 작업 영역 크기로 최대화(`WM_GETMINMAXINFO`), 절반 = 작업 영역의 왼쪽 또는 오른쪽 절반입니다. 모니터·DPI·작업 표시줄이 바뀌면 다시 배치하고, 레이아웃은 창 폭으로 전환합니다. 2194×1186·1097×1186은 렌더 점검의 입력값으로만 씁니다 |
 
 ## 구조

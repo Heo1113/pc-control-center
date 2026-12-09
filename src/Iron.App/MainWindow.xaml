@@ -11,16 +11,18 @@
     <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
   </WindowChrome.WindowChrome>
   <Window.InputBindings>
-    <KeyBinding Modifiers="Control" Key="D1" Command="{Binding SelectTabCommand}" CommandParameter="overview" />
-    <KeyBinding Modifiers="Control" Key="D2" Command="{Binding SelectTabCommand}" CommandParameter="processes" />
-    <KeyBinding Modifiers="Control" Key="D3" Command="{Binding SelectTabCommand}" CommandParameter="power" />
-    <KeyBinding Modifiers="Control" Key="D4" Command="{Binding SelectTabCommand}" CommandParameter="devices" />
-    <KeyBinding Modifiers="Control" Key="D5" Command="{Binding SelectTabCommand}" CommandParameter="settings" />
+    <!-- Ctrl+1..5: the n-th visible tab (Ctrl+1..3 while external devices are hidden) -->
+    <KeyBinding Modifiers="Control" Key="D1" Command="{Binding SelectTabByPositionCommand}" CommandParameter="1" />
+    <KeyBinding Modifiers="Control" Key="D2" Command="{Binding SelectTabByPositionCommand}" CommandParameter="2" />
+    <KeyBinding Modifiers="Control" Key="D3" Command="{Binding SelectTabByPositionCommand}" CommandParameter="3" />
+    <KeyBinding Modifiers="Control" Key="D4" Command="{Binding SelectTabByPositionCommand}" CommandParameter="4" />
+    <KeyBinding Modifiers="Control" Key="D5" Command="{Binding SelectTabByPositionCommand}" CommandParameter="5" />
+    <!-- F5..F9: mock data only (the commands cannot execute with real data) -->
     <KeyBinding Key="F5" Command="{Binding ApplyPresetCommand}" CommandParameter="normal" />
     <KeyBinding Key="F6" Command="{Binding ApplyPresetCommand}" CommandParameter="alert" />
     <KeyBinding Key="F7" Command="{Binding ApplyPresetCommand}" CommandParameter="disconnected" />
     <KeyBinding Key="F8" Command="{Binding ApplyPresetCommand}" CommandParameter="loading" />
-    <KeyBinding Key="F9" Command="{Binding ToggleUsbCommand}" />
+    <KeyBinding Key="F9" Command="{Binding ToggleUsbShortcutCommand}" />
     <KeyBinding Modifiers="Shift" Key="F9" Command="{Binding FlashImbalanceCommand}" />
   </Window.InputBindings>
   <v:ShellView x:Name="Shell" />

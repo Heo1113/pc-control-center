@@ -113,7 +113,48 @@ internal static class LayoutAudit
             }
         }
 
+        CheckGpuCards(root, issues);
+        CheckOverviewRows(root, issues);
         return issues;
+    }
+
+    /// <summary>
+    /// GPU cards (Border#GpuCard) sharing a row must be the same size: an uneven grid ("gpu-card-uneven") means a template or the
+    /// column count went wrong (UI_SPEC §3.2).
+    /// </summary>
+    private static void CheckGpuCards(FrameworkElement root, List<LayoutIssue> issues)
+    {
+        var cards = Walk(root).OfType<Border>().Where(b => b.Name == "GpuCard" && b.ActualWidth > 0 && IsShown(b, root))
+            .Select(b => b.TransformToAncestor(root).TransformBounds(new Rect(0, 0, b.ActualWidth, b.ActualHeight)))
+            .ToList();
+        foreach (var row in cards.GroupBy(r => Math.Round(r.Top)))
+        {
+            var list = row.ToList();
+            var w = list.Max(r => r.Width) - list.Min(r => r.Width);
+            var h = list.Max(r => r.Height) - list.Min(r => r.Height);
+            if (w > 1 || h > 1)
+            {
+                issues.Add(new LayoutIssue("gpu-card-uneven", $"{list.Count} cards at y={row.Key}", Math.Round(Math.Max(w, h), 1), 1, "GpuGrid"));
+            }
+        }
+    }
+
+    /// <summary>The overview's process list shows whole rows only ("process-row-partial": a row cut by the panel's bottom).</summary>
+    private static void CheckOverviewRows(FrameworkElement root, List<LayoutIssue> issues)
+    {
+        foreach (var list in Walk(root).OfType<ListBox>().Where(l => l.Name == "OverviewList" && l.ActualHeight > 0 && IsShown(l, root)))
+        {
+            var bottom = list.TransformToAncestor(root).Transform(new Point(0, list.ActualHeight)).Y;
+            foreach (var item in Walk(list).OfType<ListBoxItem>().Where(i => i.ActualHeight > 0))
+            {
+                var itemBottom = item.TransformToAncestor(root).Transform(new Point(0, item.ActualHeight)).Y;
+                if (itemBottom > bottom + 0.75)
+                {
+                    issues.Add(new LayoutIssue("process-row-partial", (item.DataContext as Iron.App.Presentation.ProcessRowViewModel)?.Name ?? "?",
+                        Math.Round(itemBottom, 1), Math.Round(bottom, 1), PathOf(item, root)));
+                }
+            }
+        }
     }
 
     /// <summary>The visible area (root coordinates) of the scroll viewer the element is inside, if any.</summary>

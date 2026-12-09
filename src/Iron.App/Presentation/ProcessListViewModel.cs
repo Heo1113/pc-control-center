@@ -40,6 +40,15 @@ public sealed partial class ProcessRowViewModel(ProcessReading reading) : Observ
     public bool IsSoftwareAdapter { get; private set; } = reading.IsSoftwareAdapter;
     public ProcessReading Reading { get; private set; } = reading;
 
+    /// <summary>Series color of the row's GPU chip (the GPU's position); -1 = grey (two cards of one model, the software adapter).</summary>
+    [ObservableProperty] public partial int GpuSeriesIndex { get; set; } = -1;
+
+    /// <summary>Dedicated memory against the GPU's reported VRAM (the 3 DIP bar under the value); null = no bar.</summary>
+    [ObservableProperty] public partial double? DedicatedRatio { get; set; }
+
+    /// <summary>The GPU column is shown only on a PC with two or more GPUs (UI_SPEC §4.4).</summary>
+    [ObservableProperty] public partial bool ShowGpuColumn { get; set; }
+
     /// <summary>Key of the load history this row shows: the process instance on the GPU whose values the row shows.</summary>
     public ProcessListViewModel.UsageKey HistoryKey => new(Reading.Pid, Reading.StartTicks, Reading.Shown.Id);
 
@@ -88,34 +97,89 @@ public sealed partial class ProcessListViewModel : ObservableObject
     public const string All = "전체";
 
     /// <summary>
-    /// The two GPU filter buttons (the layout has two). Their GPUs come from the reading (NVML names; IRON-06): the mock's
-    /// "RTX 5080" / "RTX 5060 Ti", the real PC's own cards. A slot with no GPU is hidden; a third GPU has no button
-    /// (its processes are listed under 전체).
+    /// One filter chip per GPU of the reading (NVML names and order; IRON-06), shown only when there are two or more GPUs with
+    /// distinct names (UI_SPEC §4.4): with one GPU a filter is pointless, with two cards of one model a name cannot tell them apart.
     /// </summary>
-    public GpuFilterSlot GpuFilter1 { get; }
+    public ObservableCollection<GpuFilterSlot> GpuFilters { get; } = [];
 
-    /// <inheritdoc cref="GpuFilter1"/>
-    public GpuFilterSlot GpuFilter2 { get; }
+    /// <summary>The filters that can be chosen now: 전체 and the GPU chips that are shown.</summary>
+    public IReadOnlyList<string> Filters => ShowGpuFilters ? [All, .. GpuFilters.Select(f => f.Value)] : [All];
 
-    /// <summary>The filters that can be chosen now: 전체 and the GPUs in the two slots.</summary>
-    public IReadOnlyList<string> Filters => [All, .. new[] { GpuFilter1, GpuFilter2 }.Where(f => f.IsAvailable).Select(f => f.Value)];
+    /// <summary>Two or more GPUs with distinct names.</summary>
+    [ObservableProperty] public partial bool ShowGpuFilters { get; private set; }
 
-    public ProcessListViewModel()
+    /// <summary>Two or more GPUs (the GPU column and the row chips).</summary>
+    [ObservableProperty] public partial bool ShowGpuColumn { get; private set; }
+
+    private IReadOnlyList<string> _gpuNames = [];
+    private IReadOnlyList<double?> _gpuVram = [];
+
+    /// <summary>The GPUs of the reading (NVML order) with their reported VRAM (null = not known: no bar under the value).</summary>
+    public void SetGpus(IReadOnlyList<string> gpuNames, IReadOnlyList<double?>? vramTotalsGb = null)
     {
-        GpuFilter1 = new GpuFilterSlot(this, "RTX 5080");
-        GpuFilter2 = new GpuFilterSlot(this, "RTX 5060 Ti");
-    }
+        var names = gpuNames.ToList();
+        var vram = vramTotalsGb?.ToList() ?? [];
+        if (names.SequenceEqual(_gpuNames, StringComparer.Ordinal) && vram.SequenceEqual(_gpuVram))
+        {
+            return;
+        }
 
-    /// <summary>Stage 2: the GPUs of the reading (NVML order). The first two become the filter buttons.</summary>
-    public void SetGpus(IReadOnlyList<string> gpuNames)
-    {
-        var names = gpuNames.Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList();
-        GpuFilter1.Set(names.Count > 0 ? names[0] : null);
-        GpuFilter2.Set(names.Count > 1 ? names[1] : null);
+        _gpuNames = names;
+        _gpuVram = vram;
+        var distinct = names.Count >= 2 && names.All(n => n.Length > 0) && names.Distinct(StringComparer.Ordinal).Count() == names.Count;
+        ShowGpuColumn = names.Count >= 2;
+        while (GpuFilters.Count > (distinct ? names.Count : 0))
+        {
+            GpuFilters.RemoveAt(GpuFilters.Count - 1);
+        }
+
+        if (distinct)
+        {
+            for (var i = 0; i < names.Count; i++)
+            {
+                if (i < GpuFilters.Count)
+                {
+                    GpuFilters[i].Set(names[i]);
+                }
+                else
+                {
+                    GpuFilters.Add(new GpuFilterSlot(this, names[i], i));
+                }
+            }
+        }
+
+        ShowGpuFilters = distinct;
+        OnPropertyChanged(nameof(Filters));
         if (Filter != All && !Filters.Contains(Filter))
         {
             Filter = All;
         }
+        else
+        {
+            Refresh();
+        }
+    }
+
+    /// <summary>The GPU (position) a row's adapter is, by its NVML name; -1 when it is not one GPU (same-model cards, software adapter).</summary>
+    private int SeriesOf(ProcessReading r)
+    {
+        if (r.IsSoftwareAdapter)
+        {
+            return -1;
+        }
+
+        var matches = _gpuNames.Select((n, i) => (n, i)).Where(x => x.n == r.Adapter).ToList();
+        return matches.Count == 1 ? matches[0].i : -1;
+    }
+
+    private void Decorate(ProcessRowViewModel row)
+    {
+        var series = SeriesOf(row.Reading);
+        row.GpuSeriesIndex = series;
+        row.ShowGpuColumn = ShowGpuColumn;
+        row.DedicatedRatio = series >= 0 && series < _gpuVram.Count && _gpuVram[series] is > 0 and double total && row.Reading.DedicatedGb is double d
+            ? Math.Clamp(d / total, 0, 1)
+            : null;
     }
 
     /// <summary>One load history per process instance and GPU: a reused PID, or the same process on another GPU, never shares one.</summary>
@@ -160,6 +224,23 @@ public sealed partial class ProcessListViewModel : ObservableObject
     [ObservableProperty] public partial string EmptyText { get; private set; } = "";
     [ObservableProperty] public partial string CountText { get; private set; } = "";
 
+    /// <summary>Processes (of the filter, software adapter not counted) that the overview's panel has no room for.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MoreText))]
+    public partial int HiddenCount { get; private set; }
+
+    /// <summary>The overview footer: "외 18개 프로세스"; empty when every process is shown.</summary>
+    public string MoreText => HiddenCount > 0 ? $"외 {HiddenCount}개 프로세스" : "";
+
+    /// <summary>The process with the most dedicated memory (tray popup); null without rows.</summary>
+    [ObservableProperty] public partial ProcessRowViewModel? TopProcess { get; private set; }
+
+    /// <summary>Text while the process GPU memory counters are opened (no "WDDM" in the UI).</summary>
+    public const string OpeningText = "프로세스 GPU 메모리 카운터를 여는 중...";
+
+    /// <summary>The counters are current and no process holds GPU memory.</summary>
+    public const string NoProcessText = "GPU 메모리를 쓰는 프로세스가 없습니다.";
+
     public bool HasSelection => Selected is not null;
 
     /// <summary>How many rows the overview shows: as many as its panel can hold (set by the view), at least one.</summary>
@@ -176,7 +257,8 @@ public sealed partial class ProcessListViewModel : ObservableObject
     }
 
     /// <param name="unavailable">Stage 2: why there is no current list (WDDM failed or stale); shown instead of "no process".</param>
-    public void Apply(IReadOnlyList<ProcessReading> processes, SensorPhase phase, string? unavailable = null, DateTimeOffset? at = null)
+    /// <param name="countersFresh">Stage 2: the process counters have a current reading; null = not reported (then the phase decides).</param>
+    public void Apply(IReadOnlyList<ProcessReading> processes, SensorPhase phase, string? unavailable = null, DateTimeOffset? at = null, bool? countersFresh = null)
     {
         // histories are kept by time (IRON-07); callers without a time (tests) get one second per reading
         _now = at ?? _now.AddSeconds(1);
@@ -213,19 +295,22 @@ public sealed partial class ProcessListViewModel : ObservableObject
             _rows.Remove(gone);
         }
 
-        EmptyText = processes.Count == 0 && unavailable is not null ? unavailable : phase switch
-        {
-            SensorPhase.Initializing => "WDDM 카운터를 여는 중...",
-            SensorPhase.NoDevice => "GPU 어댑터 카운터를 찾지 못했습니다 (미연결).",
-            _ => processes.Count == 0 ? "GPU 메모리를 쓰는 프로세스가 없습니다." : "",
-        };
+        // audit P1: the list's state is the process counters' own, not the GPU sensor phase: rows are shown whenever there are
+        // rows (NVML missing does not hide them), the reason when the counters gave nothing current, "opening" only before that
+        EmptyText = processes.Count > 0 ? ""
+            : unavailable is not null ? unavailable
+            : !(countersFresh ?? phase != SensorPhase.Initializing) ? OpeningText
+            : NoProcessText;
         Refresh();
     }
 
     partial void OnFilterChanged(string value)
     {
-        GpuFilter1?.Changed();
-        GpuFilter2?.Changed();
+        foreach (var slot in GpuFilters)
+        {
+            slot.Changed();
+        }
+
         Refresh();
     }
     partial void OnSearchChanged(string value) => Refresh();
@@ -280,6 +365,13 @@ public sealed partial class ProcessListViewModel : ObservableObject
             SelectedHistory = history.Snapshot(_now);
         }
 
+        foreach (var row in OverviewRows.Concat(Rows))
+        {
+            Decorate(row);
+        }
+
+        HiddenCount = Math.Max(0, byAdapter.Count(p => !p.IsSoftwareAdapter) - OverviewRows.Count);
+        TopProcess = OverviewRows.FirstOrDefault();
         var hidden = byAdapter.Count(p => p.IsSoftwareAdapter && !ShowSoftwareAdapter);
         CountText = $"{full.Count}개 프로세스" + (hidden > 0 ? $" · 소프트웨어 어댑터 {hidden}개 숨김" : "");
     }
@@ -339,9 +431,12 @@ public sealed partial class ProcessListViewModel : ObservableObject
     }
 }
 
-/// <summary>One GPU filter button: its GPU (full name for the 프로세스 tab, short for the overview) and whether it is the filter.</summary>
-public sealed partial class GpuFilterSlot(ProcessListViewModel owner, string value) : ObservableObject
+/// <summary>One GPU filter chip: its GPU (full name for the 프로세스 tab, short for the overview) and whether it is the filter.</summary>
+public sealed partial class GpuFilterSlot(ProcessListViewModel owner, string value, int seriesIndex = 0) : ObservableObject
 {
+    /// <summary>The GPU's position (chip color).</summary>
+    public int SeriesIndex { get; } = seriesIndex;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Short), nameof(IsSelected))]
     public partial string Value { get; private set; } = value;

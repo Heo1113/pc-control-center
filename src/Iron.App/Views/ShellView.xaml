@@ -1,4 +1,4 @@
-<!-- The whole IRON window content: 44 DIP title bar (wordmark, five switches, mock state, status LED, tray / half / close)
+<!-- The whole IRON window content: 44 DIP title bar (wordmark, three or five tabs, mock badge, status, tray / half / close)
      and the five screens. The same element is used by the real window and by the offscreen renderer. -->
 <UserControl x:Class="Iron.App.Views.ShellView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -29,43 +29,55 @@
         </Grid.ColumnDefinitions>
         <c:LetterSpacedText Text="IRON" FontSize="{DynamicResource Iron.FontWordmark}" Foreground="#F3F1EA" VerticalAlignment="Center" Margin="0,0,22,0" />
         <StackPanel x:Name="Tabs" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
-          <RadioButton Style="{StaticResource Iron.Tab}" Content="개요" ToolTip="Ctrl+1"
+          <RadioButton Style="{StaticResource Iron.Tab}" Content="개요" ToolTip="{Binding OverviewShortcut}"
                        IsChecked="{Binding Tab, Converter={StaticResource Equals}, ConverterParameter=Overview}" />
-          <RadioButton Style="{StaticResource Iron.Tab}" Content="프로세스" ToolTip="Ctrl+2"
+          <RadioButton Style="{StaticResource Iron.Tab}" Content="프로세스" ToolTip="{Binding ProcessesShortcut}"
                        IsChecked="{Binding Tab, Converter={StaticResource Equals}, ConverterParameter=Processes}" />
-          <RadioButton Style="{StaticResource Iron.Tab}" Content="{Binding PowerTabLabel}" ToolTip="전력 · WireView (Ctrl+3)"
+          <!-- 전력 / 외부 장치: only with 설정 › 외부 장치 표시 (off by default) -->
+          <RadioButton Style="{StaticResource Iron.Tab}" Content="{Binding PowerTabLabel}" ToolTip="{Binding PowerShortcut}"
+                       Visibility="{Binding IsPowerTabVisible, Converter={StaticResource VisibleWhen}}"
                        IsChecked="{Binding Tab, Converter={StaticResource Equals}, ConverterParameter=Power}" />
-          <RadioButton Style="{StaticResource Iron.Tab}" Content="{Binding DevicesTabLabel}" ToolTip="외부 장치 (Ctrl+4)"
+          <RadioButton Style="{StaticResource Iron.Tab}" Content="{Binding DevicesTabLabel}" ToolTip="{Binding DevicesShortcut}"
+                       Visibility="{Binding IsDevicesTabVisible, Converter={StaticResource VisibleWhen}}"
                        IsChecked="{Binding Tab, Converter={StaticResource Equals}, ConverterParameter=Devices}" />
-          <RadioButton Style="{StaticResource Iron.Tab}" Content="설정" ToolTip="Ctrl+5"
+          <RadioButton Style="{StaticResource Iron.Tab}" Content="설정" ToolTip="{Binding SettingsShortcut}"
                        IsChecked="{Binding Tab, Converter={StaticResource Equals}, ConverterParameter=Settings}" />
         </StackPanel>
 
-        <!-- Stage 1: every value is simulated; this switch opens the mock state panel (also in 설정). -->
-        <!-- Stage 1: opens the mock state panel. Stage 2 (real data): disabled; its tooltip shows the state of each source. -->
-        <ToggleButton x:Name="MockButton" Grid.Column="3" Style="{StaticResource Iron.Button.Bezel}" Margin="0,0,16,0" VerticalAlignment="Center"
-                      Padding="9,3" BorderBrush="{StaticResource IronAccentAmber}" WindowChrome.IsHitTestVisibleInChrome="True"
-                      IsEnabled="{Binding IsMockSource}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding SourceToolTip}">
-          <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{Binding MockButtonLabel}" Foreground="{StaticResource IronAccentAmber}" FontFamily="{StaticResource IronDisplayFont}" FontSize="{DynamicResource Iron.FontSmall}" />
-            <TextBlock Text=" ▾" Foreground="{StaticResource IronAccentAmber}" FontSize="{DynamicResource Iron.FontSmall}" />
-          </StackPanel>
-        </ToggleButton>
-        <Popup Grid.Column="3" PlacementTarget="{Binding ElementName=MockButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="False"
-               IsOpen="{Binding IsChecked, ElementName=MockButton, Mode=TwoWay}" PopupAnimation="None" HorizontalOffset="-260">
-          <Border Style="{StaticResource Iron.Bezel}" Width="430" BorderBrush="{StaticResource IronAccentAmber}"
-                  Typography.NumeralAlignment="Tabular" TextOptions.TextFormattingMode="Display">
-            <v:MockControlsView />
-          </Border>
-        </Popup>
+        <!-- mock data only: a passive badge (no controls in the title bar); click opens 설정 › 진단 -->
+        <Button x:Name="MockBadge" Grid.Column="3" Margin="0,0,16,0" VerticalAlignment="Center" Cursor="Hand" Focusable="False"
+                WindowChrome.IsHitTestVisibleInChrome="True" Command="{Binding OpenDiagnosticsCommand}"
+                ToolTip="모의 데이터입니다. 실제 측정값이 아닙니다. 클릭: 설정 › 진단"
+                Visibility="{Binding ShowMockBadge, Converter={StaticResource VisibleWhen}}">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <Border BorderBrush="{StaticResource IronAccentAmber}" BorderThickness="1" Padding="8,2" Background="Transparent" MinHeight="24">
+                <TextBlock Text="{Binding MockBadgeText}" Foreground="{StaticResource IronAccentAmber}" FontFamily="{StaticResource IronDisplayFont}"
+                           FontSize="{DynamicResource Iron.FontSmall}" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </Border>
+            </ControlTemplate>
+          </Button.Template>
+        </Button>
 
-        <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
-          <Ellipse Width="10" Height="10" Fill="{Binding Status, Converter={StaticResource StatusBrush}}" VerticalAlignment="Center" Margin="0,0,8,0" />
-          <TextBlock x:Name="StatusLabel" Text="{Binding StatusDisplayText}" ToolTip="{Binding StatusText}" Foreground="{Binding Status, Converter={StaticResource StatusInk}}"
-                     FontSize="{DynamicResource Iron.FontStatus}" FontWeight="SemiBold" VerticalAlignment="Center" />
-        </StackPanel>
+        <!-- status: LED, text, "일부 값 N/A"; tooltip lists the sources; click opens 설정 › 진단 -->
+        <Button x:Name="StatusButton" Grid.Column="4" Margin="0,0,14,0" VerticalAlignment="Center" Cursor="Hand" Focusable="False"
+                WindowChrome.IsHitTestVisibleInChrome="True" Command="{Binding OpenDiagnosticsCommand}" ToolTip="{Binding StatusToolTip}">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <StackPanel Orientation="Horizontal" Background="Transparent" MinHeight="24">
+                <Ellipse Width="10" Height="10" Fill="{Binding Status, Converter={StaticResource StatusBrush}}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBlock x:Name="StatusLabel" Text="{Binding StatusDisplayText}" Foreground="{Binding Status, Converter={StaticResource StatusInk}}"
+                           FontSize="{DynamicResource Iron.FontStatus}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Border Margin="10,0,0,0" Padding="6,1" BorderThickness="1" BorderBrush="{StaticResource IronInkBezelMuted}" VerticalAlignment="Center"
+                        Visibility="{Binding ShowMissingChip, Converter={StaticResource VisibleWhen}}">
+                  <TextBlock Text="일부 값 N/A" Foreground="{StaticResource IronInkBezelMuted}" FontSize="{DynamicResource Iron.FontSmall}" />
+                </Border>
+              </StackPanel>
+            </ControlTemplate>
+          </Button.Template>
+        </Button>
         <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
-          <Button x:Name="TrayButton" Style="{StaticResource Iron.Button.Window}" Content="—" ToolTip="트레이로 최소화" />
+          <Button x:Name="TrayButton" Style="{StaticResource Iron.Button.Window}" Content="—" ToolTip="트레이로 숨기기 (계속 실행)" />
           <Button x:Name="LayoutButton" Style="{StaticResource Iron.Button.Window}" ToolTip="작업 영역 전체 / 절반 전환 (제목 표시줄 두 번 클릭)">
             <TextBlock>
               <TextBlock.Style>
@@ -80,7 +92,7 @@
               </TextBlock.Style>
             </TextBlock>
           </Button>
-          <Button x:Name="CloseButton" Style="{StaticResource Iron.Button.Window}" Content="✕" ToolTip="닫기 (설정에 따라 트레이로 최소화)" />
+          <Button x:Name="CloseButton" Style="{StaticResource Iron.Button.Window}" Content="✕" ToolTip="{Binding CloseButtonToolTip}" />
         </StackPanel>
       </Grid>
     </Border>

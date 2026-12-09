@@ -20,6 +20,9 @@ public class Stage2AppTests
         WireView = new Stage2WireView(true, 334.8, 12.07, null, null, [4.62, 4.71, 4.55, 4.8, 4.49, 4.66], "COMPLETE"),
         Processes = processes,
         Sources = [new SourceStatus("NVML (GPU)", SourceState.Live), new SourceStatus("HWiNFO REST", SourceState.Offline, "connection refused")],
+        HardwareFresh = true,
+        GpuSensorAvailable = true,
+        ProcessCountersFresh = true,
     };
 
     [Fact]
@@ -62,8 +65,11 @@ public class Stage2AppTests
             new RealProcessIdentityProvider(pid => known.GetValueOrDefault(pid)));
         vm.Tick();
         Assert.False(vm.IsMockSource);
-        Assert.Equal("실측 데이터", vm.MockButtonLabel);
-        Assert.Contains("HWiNFO REST: 미연결 — connection refused", vm.SourceToolTip, StringComparison.Ordinal);
+        Assert.False(vm.ShowMockBadge); // real data: no mock badge, no data switch
+        Assert.Contains("HWiNFO REST: 미연결 — connection refused", vm.SourceDescription, StringComparison.Ordinal);
+        Assert.Contains("HWiNFO REST: 미연결 — connection refused", vm.StatusToolTip, StringComparison.Ordinal); // a source that is not live
+        Assert.Contains(vm.Sources, r => r.Name == "HWiNFO REST" && r.StateText == "미연결" && !r.IsLive);
+        Assert.False(vm.ApplyPresetCommand.CanExecute("alert")); // F5–F8 do nothing with real data
         var rows = vm.Processes.Rows;
         Assert.Equal(2, rows.Count);
         var pending = rows.Single(r => r.Pid == 200).Identity!;
@@ -86,8 +92,10 @@ public class Stage2AppTests
         var vm = new ShellViewModel(new MockTelemetryProvider(jitter: false), new TestScheduler(Rig.T0));
         vm.Tick();
         Assert.True(vm.IsMockSource);
-        Assert.Equal("모의 데이터", vm.MockButtonLabel);
-        Assert.StartsWith("모의 데이터 (Stage 1) — 상태 전환: F5 정상", vm.SourceToolTip, StringComparison.Ordinal);
+        Assert.True(vm.ShowMockBadge);
+        Assert.Equal("모의 데이터", vm.MockBadgeText);
+        Assert.StartsWith("모의 데이터 (Stage 1) — 상태 전환: F5 정상", vm.SourceDescription, StringComparison.Ordinal);
+        Assert.True(vm.ApplyPresetCommand.CanExecute("alert"));
     }
 
     [Fact]
@@ -120,7 +128,7 @@ public class Stage2AppTests
         Assert.Equal("/ 16 GB", vm.Gpus[0].VramTotalText);
         Assert.Equal("/ 16 GB", vm.Gpus[1].VramTotalText);
         Assert.EndsWith(" / 128 GB", vm.Ram.Value, StringComparison.Ordinal);
-        Assert.EndsWith(" · 모의 데이터", vm.TrayToolTip, StringComparison.Ordinal);
+        Assert.EndsWith(" · 모의", vm.TrayToolTip, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -145,7 +153,9 @@ public class Stage2AppTests
         }
 
         Assert.Equal("RTX 5080", vm.Gpus[0].Name); // the card keeps its label, not its values
-        Assert.EndsWith(" · 실측 데이터", vm.TrayToolTip, StringComparison.Ordinal);
+        Assert.Equal(2, vm.Gpus.Count);
+        Assert.Equal(StatusRules.DisconnectedText, vm.StatusText); // "GPU 미연결": only the GPU sensor is missing
+        Assert.DoesNotContain("실측", vm.TrayToolTip, StringComparison.Ordinal);
     }
 
     [Fact]

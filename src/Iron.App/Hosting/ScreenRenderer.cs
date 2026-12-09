@@ -14,28 +14,40 @@ namespace Iron.App.Hosting;
 /// <summary>
 /// --render-screens: draws every screen and state offscreen at the given window sizes (DIP) and scale (1.75 = 175 %),
 /// exactly as the window draws it, into PNG files with a layout report (layout-report.json). Used by CI and for the
-/// screenshots of the Stage 1 report; the window itself never uses fixed sizes.
+/// screenshots of the reports; files are named {W}x{H}@{scale}-{n}gpu-{scenario}.png; the window itself never uses fixed sizes.
 /// </summary>
 internal static class ScreenRenderer
 {
-    private sealed record Scenario(string Name, IronTab Tab, MockPreset Preset, bool UsbReleased = false, Action<ShellViewModel>? Extra = null);
+    /// <param name="External">설정 › 외부 장치 표시 (the 전력 / 외부 장치 tabs need it).</param>
+    private sealed record Scenario(string Name, IronTab Tab, MockPreset Preset, bool External = false, bool UsbReleased = false, Action<ShellViewModel>? Extra = null);
 
     private static readonly Scenario[] Scenarios =
     [
         new("overview-normal", IronTab.Overview, MockPreset.Normal),
+        new("overview-real-like", IronTab.Overview, MockPreset.RealLike),
         new("overview-alert", IronTab.Overview, MockPreset.Alert),
-        new("overview-alert-usb-released", IronTab.Overview, MockPreset.Alert, UsbReleased: true),
         new("overview-disconnected", IronTab.Overview, MockPreset.Disconnected),
         new("overview-loading", IronTab.Overview, MockPreset.Loading),
-        new("overview-flux-conflict", IronTab.Overview, MockPreset.Normal, Extra: vm => vm.Mock.IUnityRunning = true),
+        new("overview-hwinfo-offline", IronTab.Overview, MockPreset.Normal, Extra: vm => vm.Mock.HwInfoOffline = true),
+        new("overview-many-processes", IronTab.Overview, MockPreset.Normal, Extra: vm => vm.Mock.ManyProcesses = true),
+        new("overview-trend-temperature-power", IronTab.Overview, MockPreset.Normal, Extra: vm =>
+        {
+            vm.TrendA.Metric = TrendMetric.Temperature;
+            vm.TrendB.Metric = TrendMetric.Power;
+        }),
+        new("overview-external-normal", IronTab.Overview, MockPreset.Normal, External: true),
+        new("overview-external-alert-usb-released", IronTab.Overview, MockPreset.Alert, External: true, UsbReleased: true),
+        new("overview-external-flux-conflict", IronTab.Overview, MockPreset.Normal, External: true, Extra: vm => vm.Mock.IUnityRunning = true),
         new("processes-normal", IronTab.Processes, MockPreset.Normal),
-        new("power-normal", IronTab.Power, MockPreset.Normal),
-        new("power-alert", IronTab.Power, MockPreset.Alert),
-        new("power-usb-released", IronTab.Power, MockPreset.Normal, UsbReleased: true),
-        new("devices-normal", IronTab.Devices, MockPreset.Normal),
-        new("devices-conflict", IronTab.Devices, MockPreset.Normal, Extra: vm => vm.Mock.IUnityRunning = true),
+        new("processes-real-like", IronTab.Processes, MockPreset.RealLike),
+        new("power-normal", IronTab.Power, MockPreset.Normal, External: true),
+        new("power-alert", IronTab.Power, MockPreset.Alert, External: true),
+        new("power-usb-released", IronTab.Power, MockPreset.Normal, External: true, UsbReleased: true),
+        new("devices-normal", IronTab.Devices, MockPreset.Normal, External: true),
+        new("devices-conflict", IronTab.Devices, MockPreset.Normal, External: true, Extra: vm => vm.Mock.IUnityRunning = true),
         new("settings-normal", IronTab.Settings, MockPreset.Normal),
-        new("settings-invalid-input", IronTab.Settings, MockPreset.Normal, Extra: vm =>
+        new("settings-diagnostics", IronTab.Settings, MockPreset.Normal, Extra: vm => vm.IsDiagnosticsExpanded = true),
+        new("settings-external-invalid-input", IronTab.Settings, MockPreset.Normal, External: true, Extra: vm =>
         {
             vm.GpuTemperatureLimit.Text = "120";
             vm.PinCurrentLimit.Text = "abc";
@@ -49,31 +61,43 @@ internal static class ScreenRenderer
         var errors = BindingErrorListener.Attach();
         var screens = new List<object>();
         var total = 0;
+        var scaleName = options.RenderScale.ToString("0.##", CultureInfo.InvariantCulture);
         foreach (var (width, height) in options.RenderSizes)
         {
-            var sizeName = $"{width:0}x{height:0}";
-            foreach (var scenario in Scenarios)
+            foreach (var gpus in options.RenderGpus)
             {
-                var vm = CreateViewModel(scenario);
-                var view = new ShellView { DataContext = vm };
-                var file = Path.Combine(dir, $"{sizeName}-{scenario.Name}.png");
-                Render(view, width, height, options.RenderScale, file);
-                var issues = LayoutAudit.Check(view);
-                total += issues.Count;
-                screens.Add(new { file = Path.GetFileName(file), width, height, scale = options.RenderScale, layout = vm.Layout.ToString(), status = vm.StatusText, issues,
-                    nameCells = NameCells(view, options.RenderScale, out var cellNames), nameCellProcesses = cellNames });
-            }
+                var prefix = $"{width:0}x{height:0}@{scaleName}-{gpus}gpu";
+                foreach (var scenario in Scenarios)
+                {
+                    var vm = CreateViewModel(scenario, gpus);
+                    var view = new ShellView { DataContext = vm };
+                    var file = Path.Combine(dir, $"{prefix}-{scenario.Name}.png");
+                    Render(view, width, height, options.RenderScale, file);
+                    var issues = LayoutAudit.Check(view);
+                    total += issues.Count;
+                    screens.Add(new { file = Path.GetFileName(file), width, height, scale = options.RenderScale, gpus, external = scenario.External, layout = vm.Layout.ToString(),
+                        gpuColumns = vm.GpuColumns, gpuCardSize = vm.GpuCardSize.ToString(), status = vm.StatusText, issues,
+                        nameCells = NameCells(view, options.RenderScale, out var cellNames), nameCellProcesses = cellNames });
+                }
 
-            // the tray popup (its own window, fixed 320 DIP wide)
-            var trayVm = CreateViewModel(new Scenario("tray-alert", IronTab.Overview, MockPreset.Alert, Extra: vm => vm.Mock.IUnityRunning = true));
-            var tray = new TrayView { DataContext = trayVm };
-            var trayFile = Path.Combine(dir, $"{sizeName}-tray-alert-flux-conflict.png");
-            Render(tray, 320, double.NaN, options.RenderScale, trayFile);
-            var trayIssues = LayoutAudit.Check(tray);
-            var trayCells = NameCells(tray, options.RenderScale, out var trayCellNames);
-            total += trayIssues.Count;
-            screens.Add(new { file = Path.GetFileName(trayFile), width = 320.0, height = tray.ActualHeight, scale = options.RenderScale, layout = "Tray", status = trayVm.StatusText, issues = trayIssues,
-                nameCells = trayCells, nameCellProcesses = trayCellNames });
+                // the tray popup (its own window, fixed 320 DIP wide): GPUs only, and with the external devices
+                foreach (var tray in new[]
+                {
+                    new Scenario("tray-normal", IronTab.Overview, MockPreset.Normal),
+                    new Scenario("tray-external-alert-flux-conflict", IronTab.Overview, MockPreset.Alert, External: true, Extra: vm => vm.Mock.IUnityRunning = true),
+                })
+                {
+                    var trayVm = CreateViewModel(tray, gpus);
+                    var trayView = new TrayView { DataContext = trayVm };
+                    var trayFile = Path.Combine(dir, $"{prefix}-{tray.Name}.png");
+                    Render(trayView, 320, double.NaN, options.RenderScale, trayFile);
+                    var trayIssues = LayoutAudit.Check(trayView);
+                    var trayCells = NameCells(trayView, options.RenderScale, out var trayCellNames);
+                    total += trayIssues.Count;
+                    screens.Add(new { file = Path.GetFileName(trayFile), width = 320.0, height = trayView.ActualHeight, scale = options.RenderScale, gpus, external = tray.External,
+                        layout = "Tray", gpuColumns = 0, gpuCardSize = "", status = trayVm.StatusText, issues = trayIssues, nameCells = trayCells, nameCellProcesses = trayCellNames });
+                }
+            }
         }
 
         var bindingErrors = errors.Messages.Where(m => m.Contains("Error", StringComparison.Ordinal)).Distinct().ToList();
@@ -87,12 +111,16 @@ internal static class ScreenRenderer
         return total == 0 && bindingErrors.Count == 0 ? 0 : 3;
     }
 
-    private static ShellViewModel CreateViewModel(Scenario scenario)
+    private static ShellViewModel CreateViewModel(Scenario scenario, int gpus)
     {
         var clock = new ManualScheduler(new DateTimeOffset(2026, 11, 24, 14, 30, 0, TimeSpan.FromHours(9)));
         var mock = new MockTelemetryProvider(jitter: false);
-        var vm = new ShellViewModel(mock, clock) { Tab = scenario.Tab };
+        mock.State.GpuCount = gpus;
+        var vm = new ShellViewModel(mock, clock);
+        vm.ShowExternalDevices = scenario.External;
+        vm.Tab = scenario.Tab;
         vm.Mock.Apply(scenario.Preset);
+        vm.Mock.GpuCount = gpus;
         scenario.Extra?.Invoke(vm);
         // One minute of readings at 1 Hz: the trend and sparkline are full, the pin warning (three in a row) is settled.
         for (var i = 0; i < 60; i++)

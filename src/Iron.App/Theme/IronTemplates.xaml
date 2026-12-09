@@ -7,34 +7,141 @@
     <ResourceDictionary Source="IronControls.xaml" />
   </ResourceDictionary.MergedDictionaries>
 
-  <!-- ===== slim graphite GPU card (NVML) ===== -->
-  <DataTemplate x:Key="Iron.GpuCard">
-    <Border Style="{StaticResource Iron.Bezel}" Padding="{DynamicResource Iron.CardPad}">
+  <!-- ===== GPU cards (NVML): one per GPU, L / M / S / Row by GpuCardViewModel.Size (UI_SPEC §2.2) ===== -->
+  <Style x:Key="Iron.KpiText" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource IronMonoFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource Iron.FontKpi}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{StaticResource IronInkBezelStrong}" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+  </Style>
+  <Style x:Key="Iron.UnitText" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource IronMonoFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource Iron.FontKpiUnit}" />
+    <Setter Property="Foreground" Value="{StaticResource IronInkBezelMuted}" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+    <Setter Property="Margin" Value="5,0,0,4" />
+  </Style>
+  <Style x:Key="Iron.CaptionText" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource IronMonoFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource Iron.CaptionFont}" />
+    <Setter Property="Foreground" Value="{StaticResource IronInkBezelMuted}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
+  <!-- one block: label + KPI, segment bar (dimmed without a ratio), caption row -->
+  <DataTemplate x:Key="Iron.GpuBlock">
+    <StackPanel>
+      <Grid Margin="0,0,0,7">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding Label}" Style="{StaticResource Iron.Text.BezelLabel}" VerticalAlignment="Bottom" Margin="0,0,10,3" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+          <TextBlock x:Name="Kpi" Text="{Binding ValueText}" Style="{StaticResource Iron.KpiText}" />
+          <TextBlock Text="{Binding UnitText}" Style="{StaticResource Iron.UnitText}" Visibility="{Binding UnitText, Converter={StaticResource VisibleWhen}}" />
+        </StackPanel>
+      </Grid>
+      <c:SegmentBar x:Name="Bar" Ratio="{Binding Ratio}" Height="{DynamicResource Iron.SegHeight}" Gap="{DynamicResource Iron.SegGap}"
+                    OffBrush="{StaticResource IronSegmentOff}" OnBrush="{StaticResource IronAccentOrange}" Opacity="{Binding Ratio, Converter={StaticResource NullDim}}" />
+      <Grid Margin="0,6,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding Caption}" Style="{StaticResource Iron.CaptionText}" />
+        <TextBlock Grid.Column="1" Text="{Binding CaptionRight}" Style="{StaticResource Iron.CaptionText}" Margin="10,0,0,0" />
+      </Grid>
+    </StackPanel>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding Tone}" Value="Amber">
+        <Setter TargetName="Bar" Property="OnBrush" Value="{StaticResource IronAccentAmber}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Tone}" Value="Olive">
+        <Setter TargetName="Bar" Property="OnBrush" Value="{StaticResource IronStatusOnline}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IsHot}" Value="True">
+        <Setter TargetName="Bar" Property="OnBrush" Value="{StaticResource IronStatusError}" />
+        <Setter TargetName="Kpi" Property="Foreground" Value="{StaticResource IronInkErrorOnBezel}" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+
+  <!-- the header's chip: "응답 없음" (stale, muted) or "온도 주의" (hot, red); collapsed otherwise -->
+  <DataTemplate x:Key="Iron.GpuChip">
+    <Border x:Name="Chip" Style="{StaticResource Iron.Badge}" BorderBrush="{StaticResource IronInkBezelMuted}" Margin="12,0,0,0"
+            Visibility="{Binding StatusChipText, Converter={StaticResource VisibleWhen}}">
+      <TextBlock x:Name="ChipText" Text="{Binding StatusChipText}" FontFamily="{StaticResource IronDisplayFont}" FontSize="{DynamicResource Iron.FontSmall}"
+                 FontWeight="SemiBold" Foreground="{StaticResource IronInkBezelMuted}" />
+    </Border>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding IsHot}" Value="True">
+        <Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource IronStatusError}" />
+        <Setter TargetName="ChipText" Property="Foreground" Value="{StaticResource IronInkErrorOnBezel}" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+
+  <!-- index (series color) + name -->
+  <DataTemplate x:Key="Iron.GpuTitle">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+      <TextBlock Text="{Binding IndexText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontGpuIndex}" FontWeight="Bold"
+                 Foreground="{Binding SeriesIndex, Converter={StaticResource SeriesBrush}}" VerticalAlignment="Bottom" Margin="0,0,10,3" />
+      <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Iron.FontGpuName}" FontWeight="Bold" Foreground="#F3F1EA" VerticalAlignment="Bottom"
+                 TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+  </DataTemplate>
+
+  <!-- L: one GPU on a wide window: four blocks in a row -->
+  <DataTemplate x:Key="Iron.GpuCard.L">
+    <Border x:Name="GpuCard" Style="{StaticResource Iron.Bezel}" Padding="{DynamicResource Iron.CardPad}">
       <StackPanel>
-        <Grid Margin="0,0,0,10">
+        <DockPanel Margin="0,0,0,10">
+          <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource Iron.GpuChip}" VerticalAlignment="Bottom" />
+          <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Iron.GpuTitle}" />
+        </DockPanel>
+        <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,0,0,12" />
+        <Grid>
           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-            <TextBlock Text="{Binding IndexText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontGpuIndex}"
-                       Foreground="{StaticResource IronInkBezelMuted}" VerticalAlignment="Bottom" Margin="0,0,10,3" />
-            <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Iron.FontGpuName}" FontWeight="Bold" Foreground="#F3F1EA" VerticalAlignment="Bottom" />
-          </StackPanel>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">
+          <ContentPresenter Content="{Binding LoadBlock}" ContentTemplate="{StaticResource Iron.GpuBlock}" />
+          <Rectangle Grid.Column="1" Width="1" Fill="{StaticResource IronBezelDivider}" Margin="18,0" SnapsToDevicePixels="True" />
+          <ContentPresenter Grid.Column="2" Content="{Binding VramBlock}" ContentTemplate="{StaticResource Iron.GpuBlock}" />
+          <Rectangle Grid.Column="3" Width="1" Fill="{StaticResource IronBezelDivider}" Margin="18,0" SnapsToDevicePixels="True" />
+          <ContentPresenter Grid.Column="4" Content="{Binding TemperatureBlock}" ContentTemplate="{StaticResource Iron.GpuBlock}" />
+          <Rectangle Grid.Column="5" Width="1" Fill="{StaticResource IronBezelDivider}" Margin="18,0" SnapsToDevicePixels="True" />
+          <ContentPresenter Grid.Column="6" Content="{Binding PowerBlock}" ContentTemplate="{StaticResource Iron.GpuBlock}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+  </DataTemplate>
+
+  <!-- M (default): header with temperature and power, then 사용률 | VRAM -->
+  <DataTemplate x:Key="Iron.GpuCard.M">
+    <Border x:Name="GpuCard" Style="{StaticResource Iron.Bezel}" Padding="{DynamicResource Iron.CardPad}">
+      <StackPanel>
+        <DockPanel Margin="0,0,0,10">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
             <TextBlock Text="온도" Style="{StaticResource Iron.Text.BezelLabel}" FontSize="{DynamicResource Iron.FontMetaLabel}" VerticalAlignment="Bottom" Margin="0,0,7,1" />
             <TextBlock Text="{Binding TemperatureText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontMetaValue}" FontWeight="Bold"
                        Foreground="{Binding IsHot, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkErrorOnBezel|IronInkBezelStrong}"
                        VerticalAlignment="Bottom" Margin="0,0,18,0" />
             <TextBlock Text="전력" Style="{StaticResource Iron.Text.BezelLabel}" FontSize="{DynamicResource Iron.FontMetaLabel}" VerticalAlignment="Bottom" Margin="0,0,7,1" />
             <TextBlock Text="{Binding PowerText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontMetaValue}" FontWeight="Bold"
-                       Foreground="{Binding PowerMissing, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkErrorOnBezel|IronInkOrangeOnBezel}"
-                       VerticalAlignment="Bottom" Margin="0,0,18,0" />
-            <TextBlock Text="{Binding ClockText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontMetaSmall}"
-                       Foreground="{StaticResource IronInkBezelMuted}" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+                       Foreground="{Binding PowerMissing, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkBezelMuted|IronInkOrangeOnBezel}"
+                       VerticalAlignment="Bottom" />
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Iron.GpuChip}" VerticalAlignment="Bottom" />
           </StackPanel>
-        </Grid>
+          <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Iron.GpuTitle}" Margin="0,0,12,0" />
+        </DockPanel>
         <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,0,0,12" />
         <Grid>
           <Grid.ColumnDefinitions>
@@ -42,63 +149,145 @@
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
-          <StackPanel>
-            <Grid Margin="0,0,0,7">
-              <TextBlock Text="GPU 사용률" Style="{StaticResource Iron.Text.BezelLabel}" VerticalAlignment="Bottom" Margin="0,0,0,3" />
-              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                <TextBlock Text="{Binding LoadText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontKpi}" FontWeight="Bold"
-                           Foreground="{StaticResource IronInkBezelStrong}" VerticalAlignment="Bottom" />
-                <TextBlock Text="%" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontKpiUnit}" Foreground="{StaticResource IronInkBezelMuted}"
-                           VerticalAlignment="Bottom" Margin="3,0,0,4" />
-              </StackPanel>
-            </Grid>
-            <c:SegmentBar Ratio="{Binding LoadRatio}" Height="{DynamicResource Iron.SegHeight}" Gap="{DynamicResource Iron.SegGap}" OffBrush="{StaticResource IronSegmentOff}"
-                          OnBrush="{Binding IsHot, Converter={StaticResource BoolBrush}, ConverterParameter=IronStatusError|IronAccentOrange}" />
-          </StackPanel>
+          <ContentPresenter Content="{Binding LoadBlock}" ContentTemplate="{StaticResource Iron.GpuBlock}" />
           <Rectangle Grid.Column="1" Width="1" Fill="{StaticResource IronBezelDivider}" Margin="18,0" SnapsToDevicePixels="True" />
-          <StackPanel Grid.Column="2">
-            <Grid Margin="0,0,0,7">
-              <TextBlock Text="VRAM" Style="{StaticResource Iron.Text.BezelLabel}" VerticalAlignment="Bottom" Margin="0,0,0,3" />
-              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                <TextBlock Text="{Binding VramText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontKpi}" FontWeight="Bold"
-                           Foreground="{StaticResource IronInkBezelStrong}" VerticalAlignment="Bottom" />
-                <TextBlock Text="{Binding VramTotalText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontKpiUnit}"
-                           Foreground="{StaticResource IronInkBezelMuted}" VerticalAlignment="Bottom" Margin="6,0,0,4" />
-              </StackPanel>
-            </Grid>
-            <c:SegmentBar Ratio="{Binding VramRatio}" Height="{DynamicResource Iron.SegHeight}" Gap="{DynamicResource Iron.SegGap}"
-                          OnBrush="{StaticResource IronAccentAmber}" OffBrush="{StaticResource IronSegmentOff}" />
-          </StackPanel>
+          <ContentPresenter Grid.Column="2" Content="{Binding VramBlock}" ContentTemplate="{StaticResource Iron.GpuBlock}" />
         </Grid>
       </StackPanel>
     </Border>
   </DataTemplate>
 
-  <!-- ===== stone system module ===== -->
-  <DataTemplate x:Key="Iron.Tile">
-    <Border Style="{StaticResource Iron.Module}" ToolTip="{Binding ToolTip}">
+  <!-- S (card narrower than 440 DIP): stacked 사용률 and VRAM, one caption line -->
+  <DataTemplate x:Key="Iron.GpuCard.S">
+    <Border x:Name="GpuCard" Style="{StaticResource Iron.Bezel}" Padding="{DynamicResource Iron.CardPad}">
       <StackPanel>
-        <TextBlock Text="{Binding Label}" Style="{StaticResource Iron.Text.ChassisLabel}" Margin="0,0,0,6" />
+        <DockPanel Margin="0,0,0,8">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding TemperatureText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontMetaValue}" FontWeight="Bold"
+                       Foreground="{Binding IsHot, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkErrorOnBezel|IronInkBezelStrong}" VerticalAlignment="Bottom" />
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Iron.GpuChip}" VerticalAlignment="Bottom" />
+          </StackPanel>
+          <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Iron.GpuTitle}" Margin="0,0,10,0" />
+        </DockPanel>
+        <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,0,0,8" />
+        <DockPanel Margin="0,0,0,5">
+          <TextBlock DockPanel.Dock="Right" Text="{Binding LoadPercentText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontMetaValue}" FontWeight="Bold"
+                     Foreground="{StaticResource IronInkBezelStrong}" />
+          <TextBlock Text="GPU 사용률" Style="{StaticResource Iron.Text.BezelLabel}" VerticalAlignment="Bottom" />
+        </DockPanel>
+        <c:SegmentBar Ratio="{Binding LoadRatio}" Height="{DynamicResource Iron.SegHeight}" Gap="{DynamicResource Iron.SegGap}" OffBrush="{StaticResource IronSegmentOff}"
+                      OnBrush="{Binding IsHot, Converter={StaticResource BoolBrush}, ConverterParameter=IronStatusError|IronAccentOrange}"
+                      Opacity="{Binding LoadRatio, Converter={StaticResource NullDim}}" Margin="0,0,0,8" />
+        <DockPanel Margin="0,0,0,5">
+          <TextBlock DockPanel.Dock="Right" Text="{Binding VramPairText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontMetaValue}" FontWeight="Bold"
+                     Foreground="{StaticResource IronInkBezelStrong}" />
+          <TextBlock Text="VRAM" Style="{StaticResource Iron.Text.BezelLabel}" VerticalAlignment="Bottom" />
+        </DockPanel>
+        <c:SegmentBar Ratio="{Binding VramRatio}" Height="{DynamicResource Iron.SegHeight}" Gap="{DynamicResource Iron.SegGap}" OffBrush="{StaticResource IronSegmentOff}"
+                      OnBrush="{StaticResource IronAccentAmber}" Opacity="{Binding VramRatio, Converter={StaticResource NullDim}}" />
+        <TextBlock Text="{Binding CompactMetaText}" Style="{StaticResource Iron.CaptionText}" Margin="0,6,0,0" />
+      </StackPanel>
+    </Border>
+  </DataTemplate>
+
+  <!-- Row (five or more GPUs, or three or more in a narrow window): one line per GPU; the rows share one bezel look -->
+  <DataTemplate x:Key="Iron.GpuCard.Row">
+    <Border x:Name="GpuCard" Background="{StaticResource IronBezelBg}" BorderBrush="{StaticResource IronBezelDivider}" SnapsToDevicePixels="True"
+            BorderThickness="0" Padding="14,0">
+      <Grid Height="{DynamicResource Iron.GpuRowHeight}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MinWidth="90" />
+          <ColumnDefinition Width="64" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="52" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="120" />
+          <ColumnDefinition Width="64" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Text="{Binding IndexText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontSmall}" FontWeight="Bold"
+                     Foreground="{Binding SeriesIndex, Converter={StaticResource SeriesBrush}}" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <TextBlock Text="{Binding Name}" FontFamily="{StaticResource IronDisplayFont}" FontSize="{DynamicResource Iron.FontLabel}" FontWeight="Bold" Foreground="#F3F1EA"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Iron.GpuChip}" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="{Binding TemperatureText}" Style="{StaticResource Iron.CaptionText}" FontSize="{DynamicResource Iron.FontTable}" FontWeight="Bold"
+                   HorizontalAlignment="Right" VerticalAlignment="Center"
+                   Foreground="{Binding IsHot, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkErrorOnBezel|IronInkBezelStrong}" />
+        <c:SegmentBar Grid.Column="2" Width="120" Height="12" Segments="8" Gap="2" Ratio="{Binding LoadRatio}" Margin="14,0,0,0" VerticalAlignment="Center"
+                      OffBrush="{StaticResource IronSegmentOff}" Opacity="{Binding LoadRatio, Converter={StaticResource NullDim}}"
+                      OnBrush="{Binding IsHot, Converter={StaticResource BoolBrush}, ConverterParameter=IronStatusError|IronAccentOrange}" />
+        <TextBlock Grid.Column="3" Text="{Binding LoadPercentText}" Style="{StaticResource Iron.CaptionText}" FontSize="{DynamicResource Iron.FontTable}"
+                   Foreground="{StaticResource IronInkBezelStrong}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        <c:SegmentBar Grid.Column="4" Width="120" Height="12" Segments="8" Gap="2" Ratio="{Binding VramRatio}" Margin="14,0,0,0" VerticalAlignment="Center"
+                      OffBrush="{StaticResource IronSegmentOff}" OnBrush="{StaticResource IronAccentAmber}" Opacity="{Binding VramRatio, Converter={StaticResource NullDim}}" />
+        <TextBlock Grid.Column="5" Text="{Binding VramPairText}" Style="{StaticResource Iron.CaptionText}" FontSize="{DynamicResource Iron.FontTable}"
+                   Foreground="{StaticResource IronInkBezelStrong}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="6" Text="{Binding PowerText}" Style="{StaticResource Iron.CaptionText}" FontSize="{DynamicResource Iron.FontTable}"
+                   Foreground="{StaticResource IronInkOrangeOnBezel}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding ShowTopDivider}" Value="True">
+        <Setter TargetName="GpuCard" Property="BorderThickness" Value="0,1,0,0" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+
+  <!-- the variant follows Size (a DataTrigger re-evaluates when the window changes; a template selector would not) -->
+  <DataTemplate x:Key="Iron.GpuCardHost">
+    <ContentControl Content="{Binding}" Focusable="False" IsTabStop="False">
+      <ContentControl.Style>
+        <Style TargetType="ContentControl">
+          <Setter Property="ContentTemplate" Value="{StaticResource Iron.GpuCard.M}" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Size}" Value="L">
+              <Setter Property="ContentTemplate" Value="{StaticResource Iron.GpuCard.L}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Size}" Value="S">
+              <Setter Property="ContentTemplate" Value="{StaticResource Iron.GpuCard.S}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Size}" Value="Row">
+              <Setter Property="ContentTemplate" Value="{StaticResource Iron.GpuCard.Row}" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </ContentControl.Style>
+    </ContentControl>
+  </DataTemplate>
+
+  <!-- ===== stone system module (x:Name SystemTile: the layout audit's N/A checks) ===== -->
+  <DataTemplate x:Key="Iron.Tile">
+    <Border x:Name="SystemTile" Style="{StaticResource Iron.Module}" ToolTip="{Binding ToolTip}">
+      <StackPanel>
+        <TextBlock Text="{Binding Label}" Style="{StaticResource Iron.Text.ChassisLabel}" Margin="0,0,0,6" TextTrimming="CharacterEllipsis" />
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-            <TextBlock Text="{Binding Value}" Style="{StaticResource Iron.Text.ChassisValue}" VerticalAlignment="Bottom"
-                       Foreground="{Binding IsWarning, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkErrorOnChassis|IronInkChassis}" />
+          <WrapPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+            <TextBlock x:Name="TileValue" Text="{Binding Value}" Style="{StaticResource Iron.Text.ChassisValue}" VerticalAlignment="Bottom" Margin="0,0,9,0" />
             <TextBlock Text="{Binding Sub}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontTileSub}" Foreground="{StaticResource IronInkChassisMuted}"
-                       VerticalAlignment="Bottom" Margin="9,0,0,3" />
-          </StackPanel>
+                       VerticalAlignment="Bottom" Margin="0,0,0,3" Visibility="{Binding Sub, Converter={StaticResource VisibleWhen}}" />
+          </WrapPanel>
           <c:RatioBar Grid.Column="1" Width="{DynamicResource Iron.MeterWidth}" Height="10" Ratio="{Binding Ratio}" Fill="{StaticResource IronStatusOnline}"
                       Track="{StaticResource IronMeterTrack}" VerticalAlignment="Center" Margin="12,0,0,0"
-                      Visibility="{Binding IsWarning, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                      Visibility="{Binding ShowMeter, Converter={StaticResource VisibleWhen}}" />
         </Grid>
       </StackPanel>
     </Border>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding ValueMissing}" Value="True">
+        <Setter TargetName="TileValue" Property="Foreground" Value="{StaticResource IronInkChassisMuted}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IsWarning}" Value="True">
+        <Setter TargetName="TileValue" Property="Foreground" Value="{StaticResource IronInkErrorOnChassis}" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
   </DataTemplate>
 
-  <!-- ===== process rows (WDDM PDH) ===== -->
+  <!-- ===== process rows (per-process GPU memory, Windows counters) ===== -->
   <Style x:Key="Iron.Cell" TargetType="TextBlock">
     <Setter Property="FontFamily" Value="{StaticResource IronMonoFont}" />
     <Setter Property="FontSize" Value="{DynamicResource Iron.FontTable}" />
@@ -133,7 +322,7 @@
       <Grid DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
         <Border CornerRadius="3" BorderThickness="1" BorderBrush="{StaticResource IronInkBezelMuted}"
                 Visibility="{Binding Identity.Icon, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}">
-          <TextBlock Text="{Binding Identity.Monogram, Mode=OneWay}" FontFamily="{StaticResource IronDisplayFont}" FontSize="10" FontWeight="SemiBold"
+          <TextBlock x:Name="Monogram" Text="{Binding Identity.Monogram, Mode=OneWay}" FontFamily="{StaticResource IronDisplayFont}" FontSize="10" FontWeight="SemiBold"
                      Foreground="{StaticResource IronInkBezelMuted}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
         <Image Source="{Binding Identity.Icon, Converter={StaticResource IconPixelsToImage}}" RenderOptions.BitmapScalingMode="HighQuality"
@@ -157,19 +346,48 @@
     </DockPanel>
   </DataTemplate>
 
+  <!-- the GPU column exists only with two or more GPUs (UI_SPEC §4.4): its width follows the row's ShowGpuColumn -->
+  <Style x:Key="Iron.GpuColumn" TargetType="ColumnDefinition">
+    <Setter Property="Width" Value="{DynamicResource Iron.ColGpu}" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding ShowGpuColumn}" Value="False">
+        <Setter Property="Width" Value="0" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- GPU cell: the GPU's series chip and short name (grey chip when the GPU is not known by name) -->
+  <DataTemplate x:Key="Iron.ProcessGpuCell">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding AdapterToolTip}"
+                Visibility="{Binding ShowGpuColumn, Converter={StaticResource VisibleWhen}}">
+      <Rectangle Width="8" Height="8" Fill="{Binding GpuSeriesIndex, Converter={StaticResource SeriesBrush}}" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <TextBlock Text="{Binding AdapterShort}" Style="{StaticResource Iron.CellMuted}" />
+    </StackPanel>
+  </DataTemplate>
+
+  <!-- dedicated memory, with a 3 DIP bar against the GPU's reported VRAM (no bar without a size) -->
+  <DataTemplate x:Key="Iron.ProcessDedicatedCell">
+    <Grid ToolTip="{Binding UsageNote}">
+      <TextBlock Text="{Binding DedicatedText}" Style="{StaticResource Iron.Cell}" FontWeight="Bold" HorizontalAlignment="Right"
+                 Foreground="{Binding IsHeavy, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkHeavyOnBezel|IronInkBezel}" />
+      <c:RatioBar Height="3" Width="64" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,3" Ratio="{Binding DedicatedRatio}"
+                  Fill="{StaticResource IronAccentAmber}" Track="{StaticResource IronSegmentOff}"
+                  Visibility="{Binding DedicatedRatio, Converter={StaticResource VisibleWhen}}" />
+    </Grid>
+  </DataTemplate>
+
   <DataTemplate x:Key="Iron.ProcessRow">
     <Grid Height="{DynamicResource Iron.RowHeight}" Margin="10,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="{DynamicResource Iron.ColGpu}" />
+        <ColumnDefinition Style="{StaticResource Iron.GpuColumn}" />
         <ColumnDefinition Width="{DynamicResource Iron.ColDed}" />
         <ColumnDefinition Width="{DynamicResource Iron.ColShr}" />
         <ColumnDefinition Width="{DynamicResource Iron.ColUtil}" />
       </Grid.ColumnDefinitions>
       <ContentPresenter x:Name="ProcessNameCell" Content="{Binding}" ContentTemplate="{StaticResource Iron.ProcessNameCell}" />
-      <TextBlock Grid.Column="1" Text="{Binding AdapterShort}" Style="{StaticResource Iron.CellMuted}" ToolTip="{Binding UsageNote}" />
-      <TextBlock Grid.Column="2" Text="{Binding DedicatedText}" Style="{StaticResource Iron.Cell}" FontWeight="Bold" HorizontalAlignment="Right" ToolTip="{Binding UsageNote}"
-                 Foreground="{Binding IsHeavy, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkHeavyOnBezel|IronInkBezel}" />
+      <ContentPresenter Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource Iron.ProcessGpuCell}" Margin="8,0,0,0" />
+      <ContentPresenter Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource Iron.ProcessDedicatedCell}" />
       <TextBlock Grid.Column="3" Text="{Binding SharedText}" Style="{StaticResource Iron.CellMuted}" HorizontalAlignment="Right" />
       <TextBlock Grid.Column="4" Text="{Binding UtilizationText}" Style="{StaticResource Iron.Cell}" HorizontalAlignment="Right" />
     </Grid>
@@ -180,7 +398,7 @@
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="{DynamicResource Iron.ColPid}" />
-        <ColumnDefinition Width="{DynamicResource Iron.ColGpu}" />
+        <ColumnDefinition Style="{StaticResource Iron.GpuColumn}" />
         <ColumnDefinition Width="{DynamicResource Iron.ColDed}" />
         <ColumnDefinition Width="{DynamicResource Iron.ColShr}" />
         <ColumnDefinition Width="{DynamicResource Iron.ColUtil}" />
@@ -188,13 +406,42 @@
       </Grid.ColumnDefinitions>
       <ContentPresenter x:Name="ProcessNameCell" Content="{Binding}" ContentTemplate="{StaticResource Iron.ProcessNameCell}" />
       <TextBlock Grid.Column="1" Text="{Binding PidText}" Style="{StaticResource Iron.CellMuted}" Visibility="{Binding DataContext.IsNarrow, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
-      <TextBlock Grid.Column="2" Text="{Binding AdapterShort}" Style="{StaticResource Iron.CellMuted}" ToolTip="{Binding AdapterToolTip}" />
-      <TextBlock Grid.Column="3" Text="{Binding DedicatedText}" Style="{StaticResource Iron.Cell}" FontWeight="Bold" HorizontalAlignment="Right" ToolTip="{Binding UsageNote}"
-                 Foreground="{Binding IsHeavy, Converter={StaticResource BoolBrush}, ConverterParameter=IronInkHeavyOnBezel|IronInkBezel}" />
+      <ContentPresenter Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource Iron.ProcessGpuCell}" Margin="8,0,0,0" />
+      <ContentPresenter Grid.Column="3" Content="{Binding}" ContentTemplate="{StaticResource Iron.ProcessDedicatedCell}" />
       <TextBlock Grid.Column="4" Text="{Binding SharedText}" Style="{StaticResource Iron.CellMuted}" HorizontalAlignment="Right" />
       <TextBlock Grid.Column="5" Text="{Binding UtilizationText}" Style="{StaticResource Iron.Cell}" HorizontalAlignment="Right" />
       <TextBlock Grid.Column="6" Text="{Binding Engine}" Style="{StaticResource Iron.CellMuted}" Margin="16,0,0,0" Visibility="{Binding DataContext.IsNarrow, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
     </Grid>
+  </DataTemplate>
+
+  <!-- header cells of the process tables: the GPU header follows the list's ShowGpuColumn -->
+  <Style x:Key="Iron.GpuHeadColumn" TargetType="ColumnDefinition">
+    <Setter Property="Width" Value="{DynamicResource Iron.ColGpu}" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding Processes.ShowGpuColumn}" Value="False">
+        <Setter Property="Width" Value="0" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- the GPU chips of the filters (overview: short names) -->
+  <DataTemplate x:Key="Iron.GpuFilterChip">
+    <RadioButton Style="{StaticResource Iron.Filter}" IsChecked="{Binding IsSelected}">
+      <StackPanel Orientation="Horizontal">
+        <Rectangle Width="8" Height="8" Fill="{Binding SeriesIndex, Converter={StaticResource SeriesBrush}}" VerticalAlignment="Center" Margin="0,0,6,0" />
+        <TextBlock Text="{Binding Short}" />
+      </StackPanel>
+    </RadioButton>
+  </DataTemplate>
+
+  <!-- the GPU chips of the 프로세스 tab: full names -->
+  <DataTemplate x:Key="Iron.GpuFilterChipFull">
+    <RadioButton Style="{StaticResource Iron.Filter}" IsChecked="{Binding IsSelected}">
+      <StackPanel Orientation="Horizontal">
+        <Rectangle Width="8" Height="8" Fill="{Binding SeriesIndex, Converter={StaticResource SeriesBrush}}" VerticalAlignment="Center" Margin="0,0,6,0" />
+        <TextBlock Text="{Binding Value}" />
+      </StackPanel>
+    </RadioButton>
   </DataTemplate>
 
   <!-- ===== WireView pins ===== -->

@@ -7,8 +7,9 @@ using Iron.App.Presentation;
 namespace Iron.App;
 
 /// <summary>
-/// IRON Stage 1: the real window, tray icon and tray popup over simulated readings. One instance per user session (a
-/// second start brings the first window forward). No sensor, USB device, registry key or file is touched.
+/// IRON: the window, tray icon and tray popup over the real readers (default) or the mock values (developer mode). One
+/// instance per user session (a second start brings the first window forward). No USB device or registry key is touched; the
+/// only file written is settings.json (%LOCALAPPDATA%\IRON, or --settings-dir).
 /// </summary>
 public partial class App : Application
 {
@@ -22,10 +23,11 @@ public partial class App : Application
     private MainWindow? _window;
     private DispatcherTimer? _timer;
     private Iron.Stage2.Stage2Collector? _collector;
+    private SettingsAutoSave? _settingsSave;
 
     public App()
     {
-        // Stage 1 writes no files; only the CI modes (--render-screens / --smoke-test DIR) leave crash.txt in their folder.
+        // only settings.json is written in normal runs; the CI modes (--render-screens / --smoke-test DIR) leave crash.txt in their folder.
         DispatcherUnhandledException += (_, e) =>
         {
             Report(e.Exception);
@@ -125,6 +127,7 @@ public partial class App : Application
 
         var scheduler = new DispatcherScheduler(Dispatcher);
         var mock = new MockTelemetryProvider(jitter: !options.NoJitter);
+        mock.State.GpuCount = options.MockGpus ?? mock.State.GpuCount;
         mock.State.Apply(options.Preset);
         ITelemetrySource? real = null;
         IProcessIdentityProvider? identities = null;
@@ -137,21 +140,55 @@ public partial class App : Application
             identities = new RealProcessIdentityProvider(pid => collector.Resolver is { } r && r.TryGetByPid(pid, out var info) ? info : null);
         }
 
-        var vm = new ShellViewModel(mock, scheduler, real, identities) { Tab = options.Tab };
+        var vm = new ShellViewModel(mock, scheduler, real, identities);
+        IronSettingsStore? store = null;
+        if (options.SmokeTestTo is null)
+        {
+            // the settings file: %LOCALAPPDATA%\IRON\settings.json (or --settings-dir); the smoke test runs on defaults and writes none
+            store = new IronSettingsStore(options.SettingsDir ?? IronSettingsStore.DefaultDirectory);
+            var loaded = store.Load();
+            var notes = loaded.Notes.Concat(vm.ApplySettings(loaded.Settings)).ToList();
+            vm.SettingsPathText = store.Path;
+            vm.SettingsNote = notes.Count > 0 ? string.Join(Environment.NewLine, notes) : null;
+        }
+
+        // this run's choices win over the saved ones and are not saved (--external-devices, --tab power|devices, --tab, --layout)
+        if (options.ExternalDevicesOverride is bool external)
+        {
+            vm.OverrideExternalDevices(external);
+        }
+
+        if (options.TabGiven)
+        {
+            vm.Tab = options.Tab;
+        }
+
+        if (store is not null)
+        {
+            _settingsSave = new SettingsAutoSave(vm, store, scheduler);
+        }
+
         if (options.UsbReleased && !options.RealData) // Parse refuses it with real data; the view model refuses it too (IRON-05)
         {
             vm.WireView.SetPortImmediately(PortState.Released);
         }
 
+        // the collector follows the window: slower periods in the background, the USB scan only with the external devices shown
+        vm.BackgroundChanged += background => _collector?.SetBackground(background);
+        vm.ExternalDevicesChanged += on => _collector?.SetDetectExternalDevices(on);
+        _collector?.SetDetectExternalDevices(vm.ShowExternalDevices);
+
         vm.Tick();
 
-        _window = new MainWindow(vm, options.Layout);
+        var layout = options.LayoutGiven ? options.Layout : vm.IsHalfWidth ? WindowLayout.Half : WindowLayout.Full;
+        _window = new MainWindow(vm, layout);
         MainWindow = _window;
         _window.DevicesOrPowerChanged += reason => _collector?.InvalidateDiskList(reason); // only marks the list; never reads it here
         _popup = new TrayPopup(vm, ShowMain);
         _tray = new TrayIcon(vm, ShowMain, () => _popup.Toggle(), () => ExitApp(0));
+        _window.HiddenToTray += (_, _) => _tray?.ShowHintOnce();
 
-        _timer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = TimeSpan.FromMilliseconds(vm.IntervalMs.Value) };
+        _timer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = vm.EffectiveInterval };
         _timer.Tick += (_, _) => vm.Tick();
         vm.IntervalChanged += interval => _timer.Interval = interval;
         _timer.Start();
@@ -163,7 +200,7 @@ public partial class App : Application
             {
                 try
                 {
-                    RealProbe.AppendSoakLine(soakLog, vm.SourceToolTip);
+                    RealProbe.AppendSoakLine(soakLog, vm.SourceDescription);
                 }
                 catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
                 {
@@ -189,6 +226,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _timer?.Stop();
+        _settingsSave?.Flush(); // the last change, without waiting for the one-second delay
+        _settingsSave?.Dispose();
         _collector?.Dispose();
         if (_collector?.ShutdownReport is { } report && report != "정상 종료")
         {

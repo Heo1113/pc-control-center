@@ -43,7 +43,10 @@
   <sys:Double x:Key="Iron.MeterWidth">52</sys:Double>
   <sys:Double x:Key="Iron.PinMaxWidth">42</sys:Double>
   <Thickness x:Key="Iron.TabPad">9,0,9,0</Thickness>
-  <sys:Double x:Key="Iron.OverviewMinHeight">620</sys:Double>
+  <sys:Double x:Key="Iron.OverviewMinHeight">900</sys:Double>
   <sys:Double x:Key="Iron.InspectorMin">340</sys:Double>
+  <sys:Double x:Key="Iron.CaptionFont">11.5</sys:Double>
+  <sys:Double x:Key="Iron.GpuRowHeight">40</sys:Double>
+  <sys:Double x:Key="Iron.TrendNarrowHeight">250</sys:Double>
   <sys:Double x:Key="Iron.SearchWidth">170</sys:Double>
 </ResourceDictionary>

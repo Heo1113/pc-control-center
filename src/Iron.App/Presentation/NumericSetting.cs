@@ -8,13 +8,24 @@ namespace Iron.App.Presentation;
 /// A number typed by the user (UI thresholds, tariff, interval). The text is checked as it is typed: a valid value is
 /// applied at once, anything else (not a number, out of range, too many decimals) shows why and keeps the last valid
 /// value in effect, so an invalid entry never reaches the screen logic.
+/// An optional setting (<see cref="Optional"/>, the tariff) starts unset: an empty text is valid and means "not set"
+/// (<see cref="IsSet"/> false, <see cref="Current"/> null), so no value is ever assumed for it.
 /// </summary>
 public sealed partial class NumericSetting : ObservableObject
 {
     private readonly Action<double>? _applied;
     private bool _syncing;
 
+    /// <summary>An optional setting: unset until the user enters a value; clearing the text unsets it again.</summary>
+    public static NumericSetting Optional(string label, string unit, double min, double max, int decimals, Action<double>? applied = null)
+        => new(label, unit, min, max, min, decimals, applied, allowUnset: true);
+
     public NumericSetting(string label, string unit, double min, double max, double defaultValue, int decimals, Action<double>? applied = null)
+        : this(label, unit, min, max, defaultValue, decimals, applied, allowUnset: false)
+    {
+    }
+
+    private NumericSetting(string label, string unit, double min, double max, double defaultValue, int decimals, Action<double>? applied, bool allowUnset)
     {
         if (min > max || defaultValue < min || defaultValue > max || decimals < 0)
         {
@@ -28,11 +39,27 @@ public sealed partial class NumericSetting : ObservableObject
         Default = defaultValue;
         Decimals = decimals;
         _applied = applied;
+        AllowUnset = allowUnset;
+        IsSet = !allowUnset;
         Value = defaultValue;
         _syncing = true;
-        Text = Format(defaultValue);
+        Text = allowUnset ? "" : Format(defaultValue);
         _syncing = false;
     }
+
+    /// <summary>An empty text is valid and means "not set" (the tariff).</summary>
+    public bool AllowUnset { get; }
+
+    /// <summary>False only for an optional setting the user has not entered (or cleared).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Current), nameof(ShowUnsetHint))]
+    public partial bool IsSet { get; private set; }
+
+    /// <summary>The value in effect, or null when an optional setting is not set.</summary>
+    public double? Current => IsSet ? Value : null;
+
+    /// <summary>The input shows the "미설정" hint (optional and empty).</summary>
+    public bool ShowUnsetHint => AllowUnset && !IsSet;
 
     public string Label { get; }
     public string Unit { get; }
@@ -68,7 +95,7 @@ public sealed partial class NumericSetting : ObservableObject
         var trimmed = (text ?? "").Trim();
         if (trimmed.Length == 0)
         {
-            return $"값을 입력하세요 ({RangeText}).";
+            return AllowUnset ? null : $"값을 입력하세요 ({RangeText}).";
         }
 
         if (!double.TryParse(trimmed, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed)
@@ -93,8 +120,54 @@ public sealed partial class NumericSetting : ObservableObject
         return null;
     }
 
+    /// <summary>Back to the default (an optional setting: back to "not set").</summary>
     [RelayCommand]
-    public void ResetToDefault() => Set(Default);
+    public void ResetToDefault()
+    {
+        if (AllowUnset)
+        {
+            Unset();
+            return;
+        }
+
+        Set(Default);
+    }
+
+    /// <summary>
+    /// Restores a stored value (the settings file): null unsets an optional setting (a required one keeps its default); a value
+    /// outside the range is clamped into it and rounded to the allowed decimals. Returns false when the stored value had to be
+    /// changed (clamped, rounded, not a number) so the caller can say so.
+    /// </summary>
+    public bool Restore(double? stored)
+    {
+        if (stored is not double v || !double.IsFinite(v))
+        {
+            if (AllowUnset)
+            {
+                Unset();
+            }
+
+            return stored is null;
+        }
+
+        var clamped = Math.Round(Math.Clamp(v, Min, Max), Decimals, MidpointRounding.AwayFromZero);
+        Set(clamped);
+        return clamped == v;
+    }
+
+    private void Unset()
+    {
+        var changed = IsSet;
+        _syncing = true;
+        Text = "";
+        _syncing = false;
+        Error = null;
+        IsSet = false;
+        if (changed)
+        {
+            _applied?.Invoke(Value);
+        }
+    }
 
     /// <summary>Sets a value from code (command line, tests); out-of-range values are refused the same way.</summary>
     public bool TrySet(double value)
@@ -117,9 +190,27 @@ public sealed partial class NumericSetting : ObservableObject
         }
 
         Error = Validate(value, out var parsed);
-        if (Error is null && parsed != Value)
+        if (Error is not null)
+        {
+            return;
+        }
+
+        if (double.IsNaN(parsed))
+        {
+            // an optional setting cleared by the user: not set (nothing is assumed)
+            if (IsSet)
+            {
+                IsSet = false;
+                _applied?.Invoke(Value);
+            }
+
+            return;
+        }
+
+        if (parsed != Value || !IsSet)
         {
             Value = parsed;
+            IsSet = true;
             _applied?.Invoke(parsed);
         }
     }
@@ -128,8 +219,9 @@ public sealed partial class NumericSetting : ObservableObject
 
     private void Set(double value)
     {
-        var changed = value != Value;
+        var changed = value != Value || !IsSet;
         Value = value;
+        IsSet = true;
         _syncing = true;
         Text = Format(value);
         _syncing = false;

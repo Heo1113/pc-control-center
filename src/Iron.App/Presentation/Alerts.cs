@@ -161,18 +161,22 @@ public sealed record StatusInfo(StatusKind Kind, string Text, string ShortText);
 
 public static class StatusRules
 {
-    public const string OnlineText = "ONLINE";
+    public const string OnlineText = "정상";
     public const string PinText = "핀 불균형 주의";
     public const string GpuText = "GPU 온도 주의";
     public const string BothText = "핀 불균형 · GPU 온도 주의";
-    public const string DisconnectedText = "미연결";
+    public const string DisconnectedText = "GPU 미연결";
+    public const string DisconnectedShortText = "미연결";
     public const string LoadingText = "센서 초기화 중...";
 
-    /// <summary>The LED: loading, then disconnected, then any warning, then online.</summary>
+    /// <summary>
+    /// The LED: loading, then disconnected, then any warning, then online. <paramref name="pinAlert"/> is the WireView pin warning
+    /// only while external devices are shown (the shell passes false otherwise).
+    /// </summary>
     public static StatusInfo For(SensorPhase phase, bool anyGpuHot, bool pinAlert) => phase switch
     {
         SensorPhase.Initializing => new(StatusKind.Loading, LoadingText, "초기화 중..."),
-        SensorPhase.NoDevice => new(StatusKind.Disconnected, DisconnectedText, DisconnectedText),
+        SensorPhase.NoDevice => new(StatusKind.Disconnected, DisconnectedText, DisconnectedShortText),
         _ when pinAlert && anyGpuHot => new(StatusKind.Alert, BothText, "핀 · 온도 주의"),
         _ when pinAlert => new(StatusKind.Alert, PinText, "핀 주의"),
         _ when anyGpuHot => new(StatusKind.Alert, GpuText, "온도 주의"),

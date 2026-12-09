@@ -9,8 +9,9 @@ using Iron.App.Presentation;
 namespace Iron.App.Hosting;
 
 /// <summary>
-/// --smoke-test DIR: drives the real window (not an offscreen copy) through every tab, the four states, the USB
-/// handover, the 1.5 s flash, both placements, the tray popup and close-to-tray; saves what the window shows at the
+/// --smoke-test DIR: drives the real window (not an offscreen copy) through every visible tab with the external devices hidden
+/// and shown, the presets (real-like included), one to four GPUs, the USB handover, the 1.5 s flash, both placements, the tray
+/// popup and close-to-tray (the settings file is never read or written); saves what the window shows at the
 /// monitor's own DPI, the window and work-area rectangles, layout issues and binding errors; then exits.
 /// </summary>
 internal sealed class SmokeRunner
@@ -44,26 +45,46 @@ internal sealed class SmokeRunner
     private void Plan()
     {
         var quick = TimeSpan.FromMilliseconds(900);
-        Add("full-overview-normal", quick, () => { _window.SetLayout(WindowLayout.Full); _vm.ApplyPreset("normal"); _vm.SelectTab("overview"); });
-        foreach (var tab in new[] { "processes", "power", "devices", "settings" })
+        foreach (var layout in new[] { "full", "half" })
         {
-            Add($"full-{tab}", quick, () => _vm.SelectTab(tab));
+            var place = layout == "full" ? (Action)(() => _window.SetLayout(WindowLayout.Full)) : () => _window.SetLayout(WindowLayout.Half, rightHalf: true);
+
+            // default: external devices hidden (three tabs), then every visible tab
+            Add($"{layout}-overview-normal", TimeSpan.FromSeconds(layout == "full" ? 0.9 : 2), () =>
+            {
+                place();
+                _vm.ShowExternalDevices = false;
+                _vm.ApplyPreset("normal");
+                _vm.SelectTab("overview");
+            });
+            foreach (var tab in new[] { "processes", "settings" })
+            {
+                Add($"{layout}-{tab}", quick, () => _vm.SelectTab(tab));
+            }
+
+            Add($"{layout}-settings-diagnostics", quick, () => _vm.OpenDiagnostics());
+            Add($"{layout}-overview-real-like", TimeSpan.FromSeconds(2), () => { _vm.SelectTab("overview"); _vm.ApplyPreset("real-like"); });
+            Add($"{layout}-overview-alert", TimeSpan.FromSeconds(4), () => _vm.ApplyPreset("alert"));
+            Add($"{layout}-overview-disconnected", quick, () => _vm.ApplyPreset("disconnected"));
+            Add($"{layout}-overview-loading", quick, () => _vm.ApplyPreset("loading"));
+            Add($"{layout}-overview-4gpu", TimeSpan.FromSeconds(1.5), () => { _vm.ApplyPreset("normal"); _vm.SetMockGpus("4"); });
+            Add($"{layout}-overview-1gpu", TimeSpan.FromSeconds(1.5), () => _vm.SetMockGpus("1"));
+
+            // external devices shown: five tabs, the USB handover and the 1.5 s flash
+            Add($"{layout}-overview-external", TimeSpan.FromSeconds(1.5), () => { _vm.SetMockGpus("2"); _vm.ShowExternalDevices = true; });
+            foreach (var tab in new[] { "processes", "power", "devices", "settings" })
+            {
+                Add($"{layout}-external-{tab}", quick, () => _vm.SelectTab(tab));
+            }
+
+            Add($"{layout}-overview-external-alert", TimeSpan.FromSeconds(4), () => { _vm.SelectTab("overview"); _vm.ApplyPreset("alert"); });
+            Add($"{layout}-overview-usb-released", TimeSpan.FromSeconds(1.5), () => _vm.ToggleUsb());
+            Add($"{layout}-power-usb-released", quick, () => _vm.SelectTab("power"));
+            Add($"{layout}-overview-usb-resumed", TimeSpan.FromSeconds(1.5), () => { _vm.ToggleUsb(); _vm.SelectTab("overview"); });
+            Add($"{layout}-overview-flash", TimeSpan.FromMilliseconds(500), () => { _vm.ApplyPreset("normal"); _vm.FlashImbalance(); });
+            Add($"{layout}-external-off-from-power", quick, () => { _vm.SelectTab("power"); _vm.ShowExternalDevices = false; });
         }
 
-        Add("full-overview-alert", TimeSpan.FromSeconds(4), () => { _vm.SelectTab("overview"); _vm.ApplyPreset("alert"); });
-        Add("full-overview-alert-usb-released", TimeSpan.FromSeconds(1.5), () => _vm.ToggleUsb());
-        Add("full-power-usb-released", quick, () => _vm.SelectTab("power"));
-        Add("full-overview-usb-resumed", TimeSpan.FromSeconds(1.5), () => { _vm.ToggleUsb(); _vm.SelectTab("overview"); });
-        Add("full-overview-disconnected", quick, () => _vm.ApplyPreset("disconnected"));
-        Add("full-overview-loading", quick, () => _vm.ApplyPreset("loading"));
-        Add("full-overview-flash", TimeSpan.FromMilliseconds(500), () => { _vm.ApplyPreset("normal"); _vm.FlashImbalance(); });
-        Add("half-overview-normal", TimeSpan.FromSeconds(2), () => { _window.SetLayout(WindowLayout.Half, rightHalf: true); _vm.ApplyPreset("normal"); });
-        foreach (var tab in new[] { "processes", "power", "devices", "settings" })
-        {
-            Add($"half-{tab}", quick, () => _vm.SelectTab(tab));
-        }
-
-        Add("half-overview-alert", TimeSpan.FromSeconds(4), () => { _vm.SelectTab("overview"); _vm.ApplyPreset("alert"); });
         Add("tray-popup", quick, () => _popup.ShowNearTray(), capture: false);
         Add("close-to-tray", quick, () => { _popup.Hide(); _window.Close(); }, capture: false);
         Add("show-from-tray", quick, () => _window.ShowFromTray());

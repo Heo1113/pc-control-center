@@ -12,8 +12,11 @@ public interface ITelemetrySource
 
     bool IsMock { get; }
 
-    /// <summary>One line per source for the title-bar tooltip ("NVML (GPU): 실측", "HWiNFO REST: 미연결 …").</summary>
+    /// <summary>One line per source ("NVML (GPU): 실측", "HWiNFO REST: 미연결 …"): the soak log and the diagnostics text.</summary>
     string Describe();
+
+    /// <summary>The state of every source of the last reading (settings → 진단 → 데이터 소스).</summary>
+    IReadOnlyList<SourceStatus> Sources { get; }
 }
 
 /// <summary>
@@ -30,10 +33,13 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
 
     public string Describe() => Describe(LastFrame?.Sources ?? []);
 
-    public static string Describe(IReadOnlyList<SourceStatus> sources) =>
-        "실측 데이터 (Stage 2)\n" + string.Join("\n", sources.Select(s => s.Name + ": " + State(s.State) + (s.Detail is { Length: > 0 } d ? " — " + d : "")));
+    public IReadOnlyList<SourceStatus> Sources => LastFrame?.Sources ?? [];
 
-    private static string State(SourceState s) => s switch
+    public static string Describe(IReadOnlyList<SourceStatus> sources) =>
+        "실측 데이터 (Stage 2)\n" + string.Join("\n", sources.Select(s => s.Name + ": " + StateText(s.State) + (s.Detail is { Length: > 0 } d ? " — " + d : "")));
+
+    /// <summary>A source state in words ("실측", "미연결", ...).</summary>
+    public static string StateText(SourceState s) => s switch
     {
         SourceState.Live => "실측",
         SourceState.Connecting => "연결 중",
@@ -43,6 +49,14 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
         SourceState.Synthetic => "합성 시험 데이터(실측 아님)",
         SourceState.Partial => "일부 실측(일부 값 N/A)",
         _ => "꺼짐",
+    };
+
+    /// <summary>Where the SSD temperature came from, in the words of the tile tooltip and 진단; null without a value.</summary>
+    public static string? SsdSourceText(Stage2TemperatureSource source) => source switch
+    {
+        Stage2TemperatureSource.WindowsStorageDriver => "Windows 저장장치 드라이버",
+        Stage2TemperatureSource.HwInfo => "HWiNFO",
+        _ => null,
     };
 
     public static TelemetryFrame Map(Stage2Frame f) => new()
@@ -70,7 +84,9 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
         Cpu = new CpuReading(f.Cpu.LoadPercent, f.Cpu.TctlC, f.Cpu.PackageC, f.Cpu.CoreMaxC, f.Cpu.Name, f.Cpu.PackagePowerW),
         Devices = f.Devices is { } d ? new DeviceInventory(d.FluxUsbPresent, d.WireViewUsbPresent) : null,
         Ram = new RamReading(f.RamUsedGb, f.RamTotalGb), // null stays null (N/A): no assumed RAM size
-        Ssd = new SsdReading(f.SsdTemperatureC, f.SsdReadMBps),
+        Ssd = new SsdReading(f.SsdTemperatureC, f.SsdReadMBps, SsdSourceText(f.SsdTemperatureSource), f.SsdTemperatureDetail),
+        HardwareFresh = f.HardwareFresh,
+        ProcessCountersFresh = f.ProcessCountersFresh,
         WireView = f.WireView.Connected
             ? new WireViewReading
             {

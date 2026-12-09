@@ -83,5 +83,11 @@
   <FontFamily x:Key="IronDisplayFont">Segoe UI, Malgun Gothic</FontFamily>
   <FontFamily x:Key="IronMonoFont">Cascadia Mono, Consolas, Malgun Gothic</FontFamily>
 
+  <!-- GPU series colors (UI_SPEC §4.1): chips, legends and chart lines by GPU index (modulo 4). Lines also differ by dash. -->
+  <SolidColorBrush x:Key="IronSeries1" Color="#E06D2B" />
+  <SolidColorBrush x:Key="IronSeries2" Color="#5FB4D9" />
+  <SolidColorBrush x:Key="IronSeries3" Color="#C9B458" />
+  <SolidColorBrush x:Key="IronSeries4" Color="#A98BD6" />
+
   <sys:Double x:Key="Iron.TitleBarHeight">44</sys:Double>
 </ResourceDictionary>

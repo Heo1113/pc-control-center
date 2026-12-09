@@ -37,7 +37,12 @@ public partial class MainWindow : Window
             HwndSource.FromHwnd(Handle)?.AddHook(WndProc);
             ApplyLayout();
         };
-        StateChanged += (_, _) => FitContentToWorkArea();
+        StateChanged += (_, _) =>
+        {
+            FitContentToWorkArea();
+            UpdateVisibility();
+        };
+        IsVisibleChanged += (_, _) => UpdateVisibility();
         SizeChanged += (_, _) => FitContentToWorkArea();
         LocationChanged += (_, _) => FitContentToWorkArea();
         DpiChanged += (_, _) => FitContentToWorkArea();
@@ -50,6 +55,9 @@ public partial class MainWindow : Window
     public event Action<string>? DevicesOrPowerChanged;
 
     public nint Handle => new WindowInteropHelper(this).Handle;
+
+    /// <summary>Hidden to the tray or minimized: the view model slows the window's refresh (the tray popup keeps it fast).</summary>
+    private void UpdateVisibility() => _vm.IsWindowVisible = IsVisible && WindowState != WindowState.Minimized;
 
     public WindowLayout Layout => _layout;
 

@@ -1,0 +1,316 @@
+name: IRON standalone
+
+# Standalone monitoring app (feat/iron-standalone): simplified screen, 1..N GPUs, real data by default, external devices
+# (FLUX PRO output, WireView) hidden unless enabled. Baseline = run 22 (2c1b5ae). Windows runner: no NVIDIA GPU, no
+# HWiNFO, no WireView; HWiNFO is a mock server on 8764. main and the earlier IRON branches are not changed.
+on:
+  push:
+    branches:
+      - "feat/iron-standalone"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iron-standalone-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+  PYTHONUTF8: "1"
+  BASELINE: "2c1b5ae" # run 22, the verified Stage 2 build this branch starts from
+
+jobs:
+  linux:
+    name: Linux - build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build Iron.slnx -c Release
+
+      - name: App tests (screen logic, settings, GPU list)
+        run: dotnet test --project tests/Iron.App.Tests -c Release --no-build
+
+      - name: Identity tests
+        run: dotnet test --project tests/Iron.ProcessIdentity.Tests -c Release --no-build
+
+      - name: Stage 2 tests (readers, mapping, composer)
+        run: dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build
+
+      - name: RC3.2 tests (HWiNFO REST tools)
+        working-directory: stage2-rc3
+        run: python3 -I -m unittest discover -s tests -p "test_*.py" -v
+
+  windows:
+    name: Windows - tests, screens before/after, smoke (mock and real), kit
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        id: build
+        run: dotnet build Iron.slnx -c Release
+
+      - name: Tests (incl. Windows-only)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          dotnet test --project tests/Iron.App.Tests -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { throw 'app tests failed' }
+          dotnet test --project tests/Iron.ProcessIdentity.Tests -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { throw 'identity tests failed' }
+          dotnet test --project tests/Iron.Stage2.Tests -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { throw 'Stage 2 tests failed' }
+
+      - name: Publish this branch and the baseline
+        id: publish
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          ./scripts/iron-publish.ps1 -OutputDir dist
+          git worktree add base $env:BASELINE
+          ./base/scripts/iron-publish.ps1 -OutputDir dist-base
+
+      - name: Mock HWiNFO server (8764) for every real-data step
+        id: mockhw
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/out | Out-Null
+          $py = (Get-Command python).Source
+          $hw = Join-Path (Split-Path $py) 'HWiNFO64.exe'
+          Copy-Item $py $hw -Force
+          $mock = Start-Process $hw -ArgumentList '-I', 'stage2-rc3/tests/mock_hwinfo_server.py', '--port', '8764', '--fixtures', 'stage2-rc3/tests/fixtures', '--log', 'dist/out/mock-hwinfo.log' -PassThru -WindowStyle Hidden
+          "MOCK_PID=$($mock.Id)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Start-Sleep 3
+
+      - name: Screens before (2c1b5ae) and after (this branch), 4K 175 % full and half width
+        id: screens
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: |
+          foreach ($b in @(@('base', 'dist-base'), @('new', 'dist'))) {
+            $dir = "dist/screens/$($b[0])"
+            $p = Start-Process "$($b[1])/Iron.App-win-x64/Iron.App.exe" -ArgumentList '--source', 'mock', '--render-screens', $dir -Wait -PassThru
+            if ($p.ExitCode -notin 0, 3) { throw "render $($b[0]) exit $($p.ExitCode)" }
+            $r = Get-Content "$dir/layout-report.json" -Raw | ConvertFrom-Json
+            "  $($b[0]): $($r.screens.Count) screens, $($r.totalIssues) layout issue(s), $($r.bindingErrors.Count) binding error(s)"
+            foreach ($sc in $r.screens) { foreach ($i in $sc.issues) { "    $($sc.file): $($i.Kind) '$($i.Text)' need $($i.Need) have $($i.Have)" } }
+            if ($b[0] -eq 'new') {
+              if ($r.bindingErrors.Count -gt 0) { throw 'binding errors in the new screens' }
+              if ($r.totalIssues -gt 0) { throw 'layout issues in the new screens' }
+            }
+          }
+
+      - name: Layout audit - narrow and small windows at 100 / 125 / 150 %
+        id: layout
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: |
+          $sizes = '800x700,960x850,1228x666,1280x693,1920x1040'
+          foreach ($scale in '1', '1.25', '1.5') {
+            $dir = "dist/screens/layout-$scale"
+            $p = Start-Process dist/Iron.App-win-x64/Iron.App.exe -ArgumentList '--source', 'mock', '--render-screens', $dir, '--render-size', $sizes, '--render-scale', $scale -Wait -PassThru
+            if ($p.ExitCode -notin 0, 3) { throw "render $scale exit $($p.ExitCode)" }
+            $r = Get-Content "$dir/layout-report.json" -Raw | ConvertFrom-Json
+            "  @ $scale : $($r.totalIssues) layout issue(s), $($r.bindingErrors.Count) binding error(s)"
+            foreach ($sc in $r.screens) { foreach ($i in $sc.issues) { "    $($sc.file): $($i.Kind) '$($i.Text)' need $($i.Need) have $($i.Have)" } }
+            if ($r.totalIssues -gt 0 -or $r.bindingErrors.Count -gt 0) { throw "layout findings at $scale" }
+          }
+
+      - name: Live window, mock data (tabs, states, half width, tray)
+        id: live-mock
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/out/live-mock | Out-Null
+          $p = Start-Process dist/Iron.App-win-x64/Iron.App.exe -ArgumentList '--source', 'mock', '--smoke-test', 'dist/out/live-mock' -PassThru
+          if (-not $p.WaitForExit(150000)) { $p.Kill(); throw 'mock smoke did not finish in time' }
+          $report = Get-Content dist/out/live-mock/smoke-report.json -Raw | ConvertFrom-Json
+          "steps: $($report.steps.Count) · issues: $($report.issues) · binding errors: $($report.bindingErrors.Count)"
+          foreach ($s in $report.steps) { "  $($s.step): layout=$($s.layout) status=$($s.status)"; foreach ($i in $s.issues) { "    $($i.Kind): '$($i.Text)'" }; if ($s.error) { "    ERROR $($s.error)" } }
+          foreach ($e in $report.bindingErrors) { "  binding: $e" }
+          if ($p.ExitCode -ne 0) { throw "mock smoke exit code $($p.ExitCode)" }
+
+      - name: Live window, real data by default (no --source; NVML absent on the runner, mock HWiNFO)
+        id: live-real
+        if: ${{ !cancelled() && steps.mockhw.outcome == 'success' }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/out/live-real | Out-Null
+          $p = Start-Process dist/Iron.App-win-x64/Iron.App.exe -ArgumentList '--smoke-test', 'dist/out/live-real' -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'real smoke did not finish in time' }
+          $report = Get-Content dist/out/live-real/smoke-report.json -Raw | ConvertFrom-Json
+          "steps: $($report.steps.Count) · layout findings: $($report.issues) · binding errors: $($report.bindingErrors.Count) · exit $($p.ExitCode)"
+          foreach ($s in $report.steps) { "  $($s.step): layout=$($s.layout) status=$($s.status)"; foreach ($i in $s.issues) { "    $($i.Kind): '$($i.Text)'" }; if ($s.error) { "    ERROR $($s.error)" } }
+          foreach ($e in $report.bindingErrors) { "  binding: $e" }
+          if ($report.bindingErrors.Count -gt 0) { throw 'binding errors with real data' }
+          if ($p.ExitCode -notin 0, 4) { throw "real smoke exit code $($p.ExitCode)" }
+
+      - name: Probe of the real readers (secret in a command line must not appear)
+        id: probe
+        if: ${{ !cancelled() && steps.mockhw.outcome == 'success' }}
+        run: |
+          $py = (Get-Command python).Source
+          New-Item -ItemType Directory -Force -Path C:\ironprobe\nightly | Out-Null
+          Set-Content C:\ironprobe\nightly\sleeper.py 'import time; time.sleep(120)'
+          $sleeper = Start-Process $py -ArgumentList 'C:\ironprobe\nightly\sleeper.py', '--api-key=sk-ci-SECRET-9f8e7d6c' -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          try {
+            $p = Start-Process dist/Iron.App-win-x64/Iron.App.exe -ArgumentList '--probe-real', 'dist/out/probe', '--probe-seconds', '15' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "probe exit $($p.ExitCode)" }
+            ./tools/ci/Check-Stage2Probe.ps1 -Probe dist/out/probe/probe.json -Secret 'sk-ci-SECRET-9f8e7d6c' -ExpectHwInfo -Label 'Windows 러너'
+          } finally {
+            Stop-Process -Id $sleeper.Id -ErrorAction SilentlyContinue
+          }
+
+      - name: Standalone kit (Iron.App.exe, guide, PC verification scripts)
+        id: kit
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        run: ./tools/ci/New-StandaloneKit.ps1 -Package dist/Iron.App-win-x64 -Out dist/kit/IRON-Standalone
+
+      - name: Upload the kit
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: IRON-Standalone-Kit
+          path: dist/kit
+          retention-days: 30
+
+      - name: Stop the mock HWiNFO server
+        if: always()
+        run: if ($env:MOCK_PID) { Stop-Process -Id $env:MOCK_PID -ErrorAction SilentlyContinue }
+
+      - name: Crash details (only when a step above failed)
+        if: ${{ failure() }}
+        run: |
+          Get-ChildItem dist -Recurse -Filter crash.txt -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName }
+
+      - name: Upload screens and reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iron-standalone-screens
+          path: |
+            dist/screens/**
+            dist/out/**
+          if-no-files-found: warn
+          retention-days: 14
+
+  perf:
+    name: Windows - CPU and memory, 2c1b5ae vs this branch (window shown, then hidden in the tray)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish both
+        id: publish
+        run: |
+          ./scripts/iron-publish.ps1 -OutputDir dist
+          git worktree add base $env:BASELINE
+          ./base/scripts/iron-publish.ps1 -OutputDir dist-base
+
+      - name: Real data, 4 min per run, A B A B (mock HWiNFO on 8764)
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        timeout-minutes: 45
+        run: |
+          $py = (Get-Command python).Source
+          $hw = Join-Path (Split-Path $py) 'HWiNFO64.exe'
+          Copy-Item $py $hw -Force
+          New-Item -ItemType Directory -Force -Path dist/perf | Out-Null
+          $mock = Start-Process $hw -ArgumentList '-I', 'stage2-rc3/tests/mock_hwinfo_server.py', '--port', '8764', '--fixtures', 'stage2-rc3/tests/fixtures', '--log', 'dist/perf/mock.log' -PassThru -WindowStyle Hidden
+          try {
+            "### window shown"
+            ./tools/ci/Compare-WindowPerf.ps1 -Labels '2c1b5ae', 'this branch' -Exes 'dist-base/Iron.App-win-x64/Iron.App.exe', 'dist/Iron.App-win-x64/Iron.App.exe' -Minutes 4 -Rounds 2 -Out dist/perf/shown
+            "### this branch, hidden in the tray (--tray)"
+            ./tools/ci/Compare-WindowPerf.ps1 -Labels 'this branch (tray)' -Exes 'dist/Iron.App-win-x64/Iron.App.exe' -Minutes 4 -Rounds 2 -Out dist/perf/tray -Extra '--tray'
+          } finally {
+            Stop-Process -Id $mock.Id -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iron-standalone-perf
+          path: dist/perf/**
+          if-no-files-found: warn
+          retention-days: 14
+
+  soak:
+    name: Windows - real data for 20 min (--soak-log, Analyze-SoakLog.ps1)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish
+        id: publish
+        run: ./scripts/iron-publish.ps1 -OutputDir dist
+
+      - name: 20 min with the soak log (the 12 h user-PC run, shortened)
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        timeout-minutes: 28
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/soak | Out-Null
+          $py = (Get-Command python).Source
+          $hw = Join-Path (Split-Path $py) 'HWiNFO64.exe'
+          Copy-Item $py $hw -Force
+          $mock = Start-Process $hw -ArgumentList '-I', 'stage2-rc3/tests/mock_hwinfo_server.py', '--port', '8764', '--fixtures', 'stage2-rc3/tests/fixtures', '--log', 'dist/soak/mock.log' -PassThru -WindowStyle Hidden
+          $csv = Join-Path (Resolve-Path dist/soak) 'soak.csv'
+          try {
+            $p = Start-Process dist/Iron.App-win-x64/Iron.App.exe -ArgumentList '--soak-log', $csv -PassThru
+            if ($p.WaitForExit(20.5 * 60 * 1000)) { throw "IRON exited during the soak (exit $($p.ExitCode))" }
+            Stop-Process -Id $p.Id
+          } finally {
+            Stop-Process -Id $mock.Id -ErrorAction SilentlyContinue
+          }
+          Get-Content $csv | ForEach-Object { ($_ -replace ',"[^"]*"$', '') }
+          ./stage2-verify/Analyze-SoakLog.ps1 -Csv $csv -WarmupMinutes 5
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iron-standalone-soak
+          path: dist/soak/**
+          if-no-files-found: warn
+          retention-days: 14

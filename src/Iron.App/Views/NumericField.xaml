@@ -14,6 +14,9 @@
         </TextBox.BorderBrush>
       </TextBox>
       <TextBlock Text="{Binding Unit}" Style="{StaticResource Iron.Text.BezelMono}" VerticalAlignment="Center" Margin="8,0,0,0" />
+      <!-- an optional value left empty (the tariff): say so instead of showing a made-up default -->
+      <TextBlock Text="미설정" Style="{StaticResource Iron.Text.BezelMono}" Foreground="{StaticResource IronInkAmberOnBezel}" VerticalAlignment="Center" Margin="12,0,0,0"
+                 Visibility="{Binding ShowUnsetHint, Converter={StaticResource VisibleWhen}}" />
       <TextBlock Text="{Binding RangeText, StringFormat='허용 {0}'}" Style="{StaticResource Iron.Text.BezelMono}" VerticalAlignment="Center" Margin="12,0,0,0"
                  Visibility="{Binding ShowRange, ElementName=Root, Converter={StaticResource VisibleWhen}}" />
     </StackPanel>
