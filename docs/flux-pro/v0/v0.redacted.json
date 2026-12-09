@@ -1,0 +1,239 @@
+{
+    "schema":  "iron-flux-v0/1",
+    "machine":  {
+                    "os":  "Microsoft Windows NT 10.0.26300.0",
+                    "ps":  "5.1.26100.10068",
+                    "elevated":  false
+                },
+    "flux":  {
+                 "pnp":  [
+                             {
+                                 "name":  "USB 입력 장치",
+                                 "pnpDeviceId":  "USB\\VID_2022\u0026PID_0522\\A\u0026AB935FC\u00260\u002618",
+                                 "class":  "HIDClass",
+                                 "service":  "HidUsb",
+                                 "status":  "OK",
+                                 "manufacturer":  "(표준 시스템 장치)",
+                                 "hardwareIds":  [
+                                                     "USB\\VID_2022\u0026PID_0522\u0026REV_0006",
+                                                     "USB\\VID_2022\u0026PID_0522"
+                                                 ]
+                             },
+                             {
+                                 "name":  "HID 규격 공급업체 정의 장치",
+                                 "pnpDeviceId":  "HID\\VID_2022\u0026PID_0522\\B\u00269313B7B\u00265\u00260000",
+                                 "class":  "HIDClass",
+                                 "service":  null,
+                                 "status":  "OK",
+                                 "manufacturer":  "(표준 시스템 장치)",
+                                 "hardwareIds":  [
+                                                     "HID\\VID_2022\u0026PID_0522\u0026REV_0006",
+                                                     "HID\\VID_2022\u0026PID_0522",
+                                                     "HID\\VID_2022\u0026UP:FF00_U:0001",
+                                                     "HID_DEVICE_UP:FF00_U:0001",
+                                                     "HID_DEVICE_UPR:FF00-FFFF",
+                                                     "HID_DEVICE"
+                                                 ]
+                             }
+                         ],
+                 "hidInterfaces":  [
+                                       {
+                                           "path":  "\\\\?\\hid#vid_2022\u0026pid_0522#<instance-redacted>#{4d1e55b2-f16f-11cf-88cb-001111000030}",
+                                           "vid":  "0x2022",
+                                           "pid":  "0x0522",
+                                           "version":  "0x0006",
+                                           "product":  "Љ",
+                                           "manufacturer":  "Љ",
+                                           "capsStatus":  "0x00110000",
+                                           "usagePage":  "0xFF00",
+                                           "usage":  "0x0001",
+                                           "inputReportByteLength":  65,
+                                           "outputReportByteLength":  65,
+                                           "featureReportByteLength":  0,
+                                           "linkCollectionNodes":  1,
+                                           "counts":  {
+                                                          "inputButton":  0,
+                                                          "inputValue":  1,
+                                                          "outputButton":  0,
+                                                          "outputValue":  1,
+                                                          "featureButton":  0,
+                                                          "featureValue":  0
+                                                      },
+                                           "inputButtonCaps":  [
+
+                                                               ],
+                                           "inputValueCaps":  [
+                                                                  {
+                                                                      "usagePage":  "0xFF00",
+                                                                      "reportId":  0,
+                                                                      "linkUsage":  "0x0001",
+                                                                      "linkUsagePage":  "0xFF00",
+                                                                      "isRange":  false,
+                                                                      "usageOrMin":  "0x0002",
+                                                                      "reportSizeBits":  8,
+                                                                      "reportCount":  64,
+                                                                      "status":  "0x00110000"
+                                                                  }
+                                                              ],
+                                           "outputButtonCaps":  [
+
+                                                                ],
+                                           "outputValueCaps":  [
+                                                                   {
+                                                                       "usagePage":  "0xFF00",
+                                                                       "reportId":  0,
+                                                                       "linkUsage":  "0x0001",
+                                                                       "linkUsagePage":  "0xFF00",
+                                                                       "isRange":  false,
+                                                                       "usageOrMin":  "0x0002",
+                                                                       "reportSizeBits":  8,
+                                                                       "reportCount":  64,
+                                                                       "status":  "0x00110000"
+                                                                   }
+                                                               ],
+                                           "featureButtonCaps":  [
+
+                                                                 ],
+                                           "featureValueCaps":  [
+
+                                                                ]
+                                       }
+                                   ],
+                 "hidError":  null,
+                 "ironPacketSample":  "55 AA 01 01 06 01 02 03 04 05 06 1C",
+                 "packetFit":  [
+                                   {
+                                       "path":  "\\\\?\\hid#vid_2022\u0026pid_0522#<instance-redacted>#{4d1e55b2-f16f-11cf-88cb-001111000030}",
+                                       "outputReportByteLength":  65,
+                                       "ironBytesWithReportId":  13,
+                                       "fits":  true,
+                                       "padBytes":  52
+                                   }
+                               ]
+             },
+    "iunity":  {
+                   "processes":  [
+
+                                 ],
+                   "services":  [
+                                    {
+                                        "name":  "Antec iUnity Service",
+                                        "displayName":  "iUnity",
+                                        "state":  "Stopped",
+                                        "startMode":  "Disabled",
+                                        "delayedAutoStart":  false,
+                                        "processId":  0,
+                                        "account":  "NT AUTHORITY\\SYSTEM",
+                                        "pathName":  "\"C:\\Program Files\\Antec\\iUnity\\runtime\\iUnityService.exe\""
+                                    }
+                                ],
+                   "runEntries":  [
+                                      {
+                                          "key":  "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                                          "name":  "iUnity",
+                                          "value":  "C:\\Program Files\\Antec\\iUnity\\iunity.exe"
+                                      }
+                                  ],
+                   "scheduledTasks":  [
+
+                                      ],
+                   "installed":  [
+                                     {
+                                         "displayName":  "Git",
+                                         "version":  "2.53.0.2",
+                                         "publisher":  "The Git Development Community",
+                                         "installLocation":  "C:\\Program Files\\Git\\"
+                                     },
+                                     {
+                                         "displayName":  "vs_communityx64msi",
+                                         "version":  "18.10.12106",
+                                         "publisher":  "Microsoft Corporation",
+                                         "installLocation":  ""
+                                     },
+                                     {
+                                         "displayName":  "iUnity",
+                                         "version":  "3.1.0.0",
+                                         "publisher":  "Antec",
+                                         "installLocation":  ""
+                                     },
+                                     {
+                                         "displayName":  "Visual Studio Community 2022",
+                                         "version":  "17.14.31",
+                                         "publisher":  "Microsoft Corporation",
+                                         "installLocation":  "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community"
+                                     },
+                                     {
+                                         "displayName":  "Visual Studio Community 2026",
+                                         "version":  "18.10.2",
+                                         "publisher":  "Microsoft Corporation",
+                                         "installLocation":  "C:\\Program Files\\Microsoft Visual Studio\\18\\Community"
+                                     },
+                                     {
+                                         "displayName":  "vs_communitymsires",
+                                         "version":  "18.9.11915",
+                                         "publisher":  "Microsoft Corporation",
+                                         "installLocation":  ""
+                                     },
+                                     {
+                                         "displayName":  "vs_communitysharedmsi",
+                                         "version":  "18.10.12106",
+                                         "publisher":  "Microsoft Corporation",
+                                         "installLocation":  ""
+                                     }
+                                 ]
+               },
+    "before":  {
+                   "label":  "before",
+                   "at":  "2026-12-09T11:24:10.6881519+09:00",
+                   "wireView":  [
+                                    {
+                                        "name":  "WireView2",
+                                        "pid":  3224,
+                                        "startTime":  "2026-12-09T10:39:17.0645722+09:00",
+                                        "path":  "%USERPROFILE%\\Downloads\\WireView2-SW_1.0.8\\WireView2-SW_1.0.8\\WireView2.exe",
+                                        "responding":  true
+                                    }
+                                ],
+                   "comPorts":  [
+                                    {
+                                        "name":  "USB 직렬 장치(COM3)",
+                                        "pnpDeviceId":  "USB\\VID_0483\u0026PID_5740\\<serial-redacted>",
+                                        "status":  "OK",
+                                        "configManagerErrorCode":  0,
+                                        "present":  true,
+                                        "service":  "usbser"
+                                    }
+                                ],
+                   "hwinfo":  [
+
+                              ]
+               },
+    "after":  {
+                  "label":  "after",
+                  "at":  "2026-12-09T11:24:15.0526899+09:00",
+                  "wireView":  [
+                                   {
+                                       "name":  "WireView2",
+                                       "pid":  3224,
+                                       "startTime":  "2026-12-09T10:39:17.0645722+09:00",
+                                       "path":  "%USERPROFILE%\\Downloads\\WireView2-SW_1.0.8\\WireView2-SW_1.0.8\\WireView2.exe",
+                                       "responding":  true
+                                   }
+                               ],
+                  "comPorts":  [
+                                   {
+                                       "name":  "USB 직렬 장치(COM3)",
+                                       "pnpDeviceId":  "USB\\VID_0483\u0026PID_5740\\<serial-redacted>",
+                                       "status":  "OK",
+                                       "configManagerErrorCode":  0,
+                                       "present":  true,
+                                       "service":  "usbser"
+                                   }
+                               ],
+                  "hwinfo":  [
+
+                             ]
+              },
+    "wireViewComHwinfoUnchanged":  true,
+    "note":  "read only: no HID write/feature/input report, no process or service change, no COM port opened, HWiNFO not started"
+}

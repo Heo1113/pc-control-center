@@ -1,0 +1,30 @@
+PASS  A completed with 40 writes
+PASS  A every report is 65 bytes and passes ValidReport
+PASS  A bytes sent equal the checked packets, in order
+PASS  A disposed exactly once
+PASS  A no sleep after the last write
+PASS  A write timeout passed is 1000 ms
+PASS  B stops after failing write 5, no retry
+PASS  C stops at timed-out write 7
+PASS  D stops at short write 3 (Ok but 64 bytes)
+PASS  E iUnity before write 12 -> 11 writes
+PASS  F WireView2 change -> 19 writes
+PASS  G COM change before step 3 -> 20 writes
+PASS  H total limit -> 15 writes
+PASS  I send limit -> 29 writes
+PASS  J exception at write 4 -> stopped, disposed
+PASS  J attempts recorded so the 60 s observation still runs
+PASS  K open failure -> 0 writes
+PASS  L one match of two -> selected
+PASS  L zero matches -> refused
+PASS  L two matches -> refused
+PASS  L no candidates -> refused
+PASS  M HID path instance hidden
+PASS  M USB serial hidden
+PASS  M FTDI serial removed
+PASS  M id without VID/PID redacted
+PASS  M profile path replaced regardless of case
+PASS  O clock returns null -> 0 writes
+PASS  P limit re-read after guards -> 6 writes
+PASS  N 13-byte buffer is not a valid report
+mock failures: 0

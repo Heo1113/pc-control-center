@@ -1,0 +1,7 @@
+DISPLAY TEST VALUES ONLY. THESE ARE NOT MEASURED TEMPERATURES.
+step 1  CPU 12.3          GPU 45.6          packet 55 AA 01 01 06 01 02 03 04 05 06 1C
+step 2  CPU 99.9          GPU 0.0           packet 55 AA 01 01 06 09 09 09 00 00 00 22
+step 3  CPU EE (missing)  GPU 45.6          packet 55 AA 01 01 06 EE EE EE 04 05 06 E0
+step 4  CPU 0.0           GPU 45.6          packet 55 AA 01 01 06 00 00 00 04 05 06 16
+self-test: 37 checks, passed = True
+Self-test only: no device, process or service was touched.

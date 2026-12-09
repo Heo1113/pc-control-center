@@ -1,0 +1,38 @@
+PASS  digits 12.3  01 02 03
+PASS  digits 45.6  04 05 06
+PASS  digits 99.9  09 09 09
+PASS  digits 0.0  00 00 00
+PASS  digits missing  EE EE EE
+PASS  digits -1 rejected  
+PASS  digits 1000 rejected  
+PASS  step 1 packet  55 AA 01 01 06 01 02 03 04 05 06 1C
+PASS  step 1 length 12  12
+PASS  step 1 checksum  1C
+PASS  step 1 digits  
+PASS  step 1 report 65 = 00 + packet + 52 zero  length 65, padding non-zero 0
+PASS  step 1 report valid  
+PASS  step 2 packet  55 AA 01 01 06 09 09 09 00 00 00 22
+PASS  step 2 length 12  12
+PASS  step 2 checksum  22
+PASS  step 2 digits  
+PASS  step 2 report 65 = 00 + packet + 52 zero  length 65, padding non-zero 0
+PASS  step 2 report valid  
+PASS  step 3 packet  55 AA 01 01 06 EE EE EE 04 05 06 E0
+PASS  step 3 length 12  12
+PASS  step 3 checksum  E0
+PASS  step 3 digits  
+PASS  step 3 report 65 = 00 + packet + 52 zero  length 65, padding non-zero 0
+PASS  step 3 report valid  
+PASS  step 4 packet  55 AA 01 01 06 00 00 00 04 05 06 16
+PASS  step 4 length 12  12
+PASS  step 4 checksum  16
+PASS  step 4 digits  
+PASS  step 4 report 65 = 00 + packet + 52 zero  length 65, padding non-zero 0
+PASS  step 4 report valid  
+PASS  report from 11-byte packet rejected  
+PASS  report of 64 bytes invalid  
+PASS  report of 66 bytes invalid  
+PASS  report with wrong checksum invalid  
+PASS  report with non-zero padding invalid  
+PASS  plan fits the send limit  40 writes
+passed=True
