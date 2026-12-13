@@ -68,6 +68,25 @@ internal static partial class Native
 
     public static RECT? WindowRect(nint hwnd) => GetWindowRect(hwnd, out var r) ? r : null;
 
+    /// <summary>Smoke test only: Windows Snap to the left half (Win+←) for the window brought to the front.</summary>
+    public static void SnapLeft(nint hwnd)
+    {
+        SetForegroundWindow(hwnd);
+        const byte VK_LWIN = 0x5B, VK_LEFT = 0x25;
+        const uint KEYUP = 0x0002, EXTENDED = 0x0001;
+        keybd_event(VK_LWIN, 0, EXTENDED, 0);
+        keybd_event(VK_LEFT, 0, EXTENDED, 0);
+        keybd_event(VK_LEFT, 0, EXTENDED | KEYUP, 0);
+        keybd_event(VK_LWIN, 0, EXTENDED | KEYUP, 0);
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetForegroundWindow(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    private static partial void keybd_event(byte vk, byte scan, uint flags, nuint extraInfo);
+
     /// <summary>Maximized = exactly the work area of the window's monitor (not the monitor, not past the taskbar).</summary>
     public static void FitMaximizedToWorkArea(nint hwnd, nint lParam)
     {

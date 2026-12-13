@@ -45,6 +45,8 @@ IRON이 쓰는 파일은 두 가지뿐입니다.
 | 최근 60초 | 사용률/온도, VRAM/전력 전환. GPU별 색·선 모양 |
 | 절반 폭(◧) | 4K 175 % 절반 폭에서 잘림·겹침 없음. 창을 더 좁혀도(약 720 DIP까지) 가로 스크롤 없음 |
 | 트레이 | ✕ → 트레이로 숨김, 첫 회만 안내 풍선. 트레이 팝업에 GPU별 온도·사용률·VRAM, CPU·RAM, VRAM 최다 프로세스. 메뉴 `IRON 열기 · 트레이 팝업 · 완전 종료` |
+| 트레이 복귀 배치 | ◧ 절반, 손으로 바꾼 크기·위치, Win+← 스냅, 최대화 상태에서 각각 트레이로 숨겼다가 `IRON 열기` → 숨기기 전과 같은 위치·크기·최대화 상태로 돌아옴 |
+| 진단 요약 | 설정 › 진단 맨 위 요약 글이 출처별 줄과 같은 상태(시작 직후 `연결 중`이 계속 남지 않음) |
 | 설정 저장 | 설정에서 GPU 온도 기준을 바꾸고 `완전 종료` → 다시 실행 → 값 유지 |
 | 진단 | 설정 › 진단 · 데이터 출처: NVML·Windows·WDDM·HWiNFO·NVMe 온도의 상태가 보임 |
 
@@ -64,6 +66,9 @@ cd scripts
 | 소스 상태 | NVML `Live`(GPU 2개), Windows CPU·RAM `Live`, WDDM `Live`, 식별 `Live` |
 | NVMe 온도 | `nvmeTemperature.source`가 `WindowsStorageDriver`이면 HWiNFO 없이 일반 사용자 권한으로 읽힘. `disks`에 NVMe 디스크별 값 또는 이유(지원 안 함·권한 없음)가 있음 |
 | 수집 주기 | `intervals`: 하드웨어 1 s, 프로세스 2 s, HWiNFO 2 s(외부 장치 끔), NVMe 10 s |
+| HWiNFO | summary.md의 `HWiNFO:` 줄에 IRON REST 읽기 설정(on/off)과 HWiNFO 프로세스 실행 여부가 따로 적힘 |
+| SSD 출처 | `NVMe:` 줄의 출처가 probe.json `nvmeTemperature.source`와 같음 |
+| VRAM 비교 | `samples[].utc`·`gpuVram`(NVML v1, GiB)을 같은 시각의 `nvidia-smi --query-gpu=timestamp,index,memory.used,memory.reserved,memory.total --format=csv,nounits`(MiB)와 대조 |
 | 민감정보 | "가려지지 않은 비밀값 후보 0개" |
 
 ## 3. HWiNFO 없이 실행 (선택, 5분)

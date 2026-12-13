@@ -74,9 +74,19 @@ L ""
 L "## 2. 실제 값"
 $f = $j.frame
 foreach ($g in @($f.gpus)) { L "- GPU $($g.Index) $($g.Name): $($g.TemperatureC) °C · $($g.PowerW) W · 부하 $($g.UtilizationPercent)% · VRAM $($g.VramUsedGb)/$($g.VramTotalGb) GB · 클럭 $($g.ClockMhz) MHz" }
-L "- CPU: 부하 $($f.cpu.LoadPercent)% · Tctl $($f.cpu.TctlC) °C (HWiNFO)"
+# HWiNFO: IRON's REST reader setting and an HWiNFO process on the PC are two separate facts
+$rest = if ($j.PSObject.Properties['hwinfoRest']) { $j.hwinfoRest.setting } else { '기록 없음' }
+$hwp = if ($j.PSObject.Properties['hwinfoProcess']) { if ($j.hwinfoProcess.running) { "실행 중 ($(@($j.hwinfoProcess.names) -join ', '))" } else { '실행 안 함' } } else { '기록 없음' }
+L "- HWiNFO: IRON REST 읽기 **$rest** · HWiNFO 프로세스 **$hwp**"
+$tctl = if ($null -ne $f.cpu.TctlC) { "$($f.cpu.TctlC) °C (HWiNFO)" } else { "N/A$(if ($rest -eq 'off') { ' (IRON HWiNFO REST 꺼짐)' })" }
+L "- CPU: 부하 $($f.cpu.LoadPercent)% · Tctl $tctl"
 L "- RAM: $($f.ram.UsedGb) / $($f.ram.TotalGb) GB"
-L "- NVMe: $($f.ssd.TemperatureC) °C (HWiNFO, 최고값) · 읽기 $($f.ssd.ReadMBps) MB/s (Windows)"
+# the SSD temperature's real source (Windows storage driver first, HWiNFO second), not a fixed label
+$nv = $j.nvmeTemperature
+$nvSource = switch ("$($nv.source)") { 'WindowsStorageDriver' { 'Windows 저장장치 드라이버' } 'HwInfo' { 'HWiNFO' } default { '출처 없음' } }
+$nvValue = if ($null -ne $f.ssd.TemperatureC) { "$($f.ssd.TemperatureC) °C" } else { 'N/A' }
+L "- NVMe: $nvValue (출처: $nvSource, NVMe 디스크 중 최고값) · 읽기 $($f.ssd.ReadMBps) MB/s (Windows)"
+foreach ($d in @($nv.disks)) { if ($d) { L "  - 디스크 $($d.DiskNumber) $($d.Model): $(if ($null -ne $d.TemperatureC) { "$($d.TemperatureC) °C" } else { 'N/A' })$(if ($d.Reason) { ' — ' + $d.Reason })" } }
 L "- WireView(HWiNFO 경유, IRON은 USB를 열지 않음): 연결 $($f.wireView.Connected) · 핀 $(@($f.wireView.PinCurrentsA) -join ' / ') A · 전력 $($f.wireView.PowerW) W · 전압 $($f.wireView.VoltageV) V"
 L "- GPU 사용 프로세스 $(@($f.processes).Count)개, 전체 식별 $($ids.Count)개"
 # dual GPU: in 전체 one row (the GPU with more dedicated memory, the others in its tooltip); each GPU filter lists it with that GPU's values

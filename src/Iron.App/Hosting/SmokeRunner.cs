@@ -85,13 +85,111 @@ internal sealed class SmokeRunner
             Add($"{layout}-external-off-from-power", quick, () => { _vm.SelectTab("power"); _vm.ShowExternalDevices = false; });
         }
 
+        // settings › 진단: the summary on screen and its accessible name are the current reading, not the first one
+        Add("diagnostics-open", TimeSpan.FromSeconds(3), () => { _window.SetLayout(WindowLayout.Full); _vm.SelectTab("settings"); _vm.OpenDiagnostics(); });
+        Add("diagnostics-summary-current", TimeSpan.Zero, CheckDiagnosticsSummary, capture: false);
+        Add("diagnostics-close", quick, () => _vm.SelectTab("overview"), capture: false);
+
         Add("tray-popup", quick, () => _popup.ShowNearTray(), capture: false);
         Add("close-to-tray", quick, () => { _popup.Hide(); _window.Close(); }, capture: false);
         Add("show-from-tray", quick, () => _window.ShowFromTray());
+
+        // tray restore keeps the placement: the app's ◧ half, a size set by hand, maximized by the user, minimized, Windows Snap
+        PlacementRoundTrip("restore-half-button", () => _window.SetLayout(WindowLayout.Half, rightHalf: true));
+        PlacementRoundTrip("restore-custom-size", () =>
+        {
+            if (Native.ForWindow(_window.Handle) is { } m)
+            {
+                var w = m.WorkArea;
+                Native.Move(_window.Handle, w.Left + w.Width / 8, w.Top + w.Height / 10, w.Width * 5 / 8, w.Height * 3 / 4);
+            }
+        });
+        PlacementRoundTrip("restore-user-maximized", () => _window.WindowState = WindowState.Maximized);
+        PlacementRoundTrip("restore-snap-left", () =>
+        {
+            _window.SetLayout(WindowLayout.Half, rightHalf: true);
+            _window.Activate();
+            Native.SnapLeft(_window.Handle);
+        }, settle: TimeSpan.FromSeconds(1.5));
+        Add("restore-minimized-maximized-before", quick, () =>
+        {
+            _window.WindowState = WindowState.Maximized;
+            _window.WindowState = WindowState.Minimized;
+        }, capture: false);
+        Add("restore-minimized-maximized-hide", quick, () => _window.Close(), capture: false);
+        Add("restore-minimized-maximized-show", quick, () => _window.ShowFromTray(), capture: false);
+        Add("restore-minimized-maximized-check", TimeSpan.Zero, () =>
+        {
+            var ok = _window.IsVisible && _window.WindowState == WindowState.Maximized;
+            Placement("restore-minimized-maximized", ok, "최대화 → 최소화 → 트레이 → 복귀", "Maximized", _window.WindowState.ToString(), null);
+        }, capture: false);
+        Add("restore-back-to-full", quick, () => _window.SetLayout(WindowLayout.Full), capture: false);
         Add("done", TimeSpan.Zero, Finish, capture: false);
     }
 
     private void Add(string name, TimeSpan wait, Action act, bool capture = true) => _plan.Enqueue((name, wait, act, capture));
+
+    /// <summary>Place the window, note where it is, hide it to the tray, show it again: it must come back exactly there.</summary>
+    private void PlacementRoundTrip(string name, Action place, TimeSpan? settle = null)
+    {
+        WindowPlacement? before = null;
+        Add($"{name}-place", settle ?? TimeSpan.FromMilliseconds(900), place, capture: false);
+        Add($"{name}-hide", TimeSpan.FromMilliseconds(900), () =>
+        {
+            before = _window.CurrentPlacement();
+            _window.Close(); // close-to-tray
+        }, capture: false);
+        Add($"{name}-show", TimeSpan.FromMilliseconds(900), () => _window.ShowFromTray());
+        Add($"{name}-check", TimeSpan.Zero, () =>
+        {
+            var after = _window.CurrentPlacement();
+            var ok = before is not null && after == before;
+            Placement(name, ok, "배치 → 트레이 → 복귀", Describe(before), Describe(after), _window.IsUserPlaced);
+        }, capture: false);
+    }
+
+    private static string Describe(WindowPlacement? p) =>
+        p is not { } x ? "없음" : x.Maximized ? "Maximized" : $"{x.Left},{x.Top} {x.Width}x{x.Height}";
+
+    private void Placement(string name, bool ok, string what, string expected, string actual, bool? userPlaced)
+    {
+        if (!ok)
+        {
+            _issues++;
+        }
+
+        _steps.Add(new { step = name, placement = what, expected, actual, userPlaced, ok });
+    }
+
+    private void CheckDiagnosticsSummary()
+    {
+        var expected = _vm.SourceDescription;
+        var block = Descendants(_window).OfType<System.Windows.Controls.TextBlock>()
+            .FirstOrDefault(b => System.Windows.Data.BindingOperations.GetBindingExpression(b, System.Windows.Controls.TextBlock.TextProperty)
+                ?.ParentBinding.Path?.Path == nameof(ShellViewModel.SourceDescription));
+        var shown = block?.Text;
+        var accessible = block is null ? null : System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(block)?.GetName();
+        var ok = block is not null && shown == expected && accessible == expected;
+        if (!ok)
+        {
+            _issues++;
+        }
+
+        _steps.Add(new { step = "diagnostics-summary-current", expected, shown, accessible, ok });
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var d in Descendants(child))
+            {
+                yield return d;
+            }
+        }
+    }
 
     private DateTimeOffset _due = DateTimeOffset.MinValue;
     private (string Name, TimeSpan Wait, Action Act, bool Capture)? _current;

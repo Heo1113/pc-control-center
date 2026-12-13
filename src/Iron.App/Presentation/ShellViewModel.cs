@@ -115,8 +115,13 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>False with the real readers: the mock controls are not shown and the mock shortcuts do nothing.</summary>
     public bool IsMockSource => _source.IsMock;
 
-    /// <summary>The state of every source in words (soak log).</summary>
-    public string SourceDescription => _source.Describe();
+    /// <summary>
+    /// The state of every source in words (settings › 진단 summary, its accessible name, the soak log). Raised on every reading
+    /// where it changed: before, the binding read it once and kept showing the first reading's "연결 중" (real PC check, 2026-12-13).
+    /// </summary>
+    public string SourceDescription => _sourceDescription ?? _source.Describe();
+
+    private string? _sourceDescription;
 
     public WireViewViewModel WireView { get; }
     public FluxViewModel Flux { get; } = new();
@@ -983,6 +988,13 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private void ApplySources(TelemetryFrame frame)
     {
+        var description = _source.Describe();
+        if (!string.Equals(description, _sourceDescription, StringComparison.Ordinal))
+        {
+            _sourceDescription = description;
+            OnPropertyChanged(nameof(SourceDescription));
+        }
+
         var sources = _source.Sources;
         var rows = sources.Select(s => new SourceRowViewModel(s.Name, RealTelemetrySource.StateText(s.State), s.Detail, s.State == SourceState.Live,
             s.State switch

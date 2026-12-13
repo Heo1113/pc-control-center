@@ -16,6 +16,25 @@ namespace Iron.App.Hosting;
 /// </summary>
 internal static partial class RealProbe
 {
+    private static bool HwInfoOff(AppOptions o) => o.HwInfoUrl.Equals("off", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>HWiNFO processes running now: names and count only (no path, no command line).</summary>
+    private static object HwInfoProcesses()
+    {
+        var names = new List<string>();
+        foreach (var name in new[] { "HWiNFO64", "HWiNFO32", "HWiNFO" })
+        {
+            var found = System.Diagnostics.Process.GetProcessesByName(name);
+            foreach (var p in found)
+            {
+                names.Add(p.ProcessName);
+                p.Dispose();
+            }
+        }
+
+        return new { running = names.Count > 0, count = names.Count, names = names.Distinct().ToList() };
+    }
+
     public static Stage2Options OptionsOf(AppOptions o) => new()
     {
         HwInfoUrl = o.HwInfoUrl.Equals("off", StringComparison.OrdinalIgnoreCase) ? null : new Uri(o.HwInfoUrl),
@@ -42,6 +61,10 @@ internal static partial class RealProbe
             samples.Add(new
             {
                 t = Math.Round(wall.Elapsed.TotalSeconds, 1),
+                // wall clock and each GPU's NVML memory (nvmlDeviceGetMemoryInfo v1, GiB = 1024³ bytes, 0.01 rounding) so a
+                // nvidia-smi query taken at the same moment can be lined up with it
+                utc = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                gpuVram = frame.Gpus.Select(g => new { g.Index, usedGiB = g.VramUsedGb, totalGiB = g.VramTotalGb }),
                 phase = frame.Phase.ToString(),
                 gpus = frame.Gpus.Count,
                 processes = frame.Processes.Count,
@@ -86,6 +109,15 @@ internal static partial class RealProbe
             os = RuntimeInformation.OSDescription,
             uiCulture = System.Globalization.CultureInfo.CurrentUICulture.Name,
             elevated = Environment.IsPrivilegedProcess,
+            // two different facts: whether IRON's HWiNFO REST reader is switched on (--hwinfo-url) and whether an HWiNFO process
+            // runs on the PC (read only by name; IRON never starts, stops or reads it when the reader is off)
+            hwinfoRest = new
+            {
+                setting = HwInfoOff(options) ? "off" : "on",
+                url = HwInfoOff(options) ? null : options.HwInfoUrl,
+            },
+            hwinfoProcess = HwInfoProcesses(),
+            vramApi = "NVML nvmlDeviceGetMemoryInfo (v1): used = total - free, driver-reserved memory included; GiB",
             seconds = options.ProbeSeconds,
             sources = frame.Sources.Select(s => new { s.Name, State = s.State.ToString(), s.Detail }),
             // the REST connection (sources) and each HWiNFO sensor's mapping are separate: OK, or why it is N/A

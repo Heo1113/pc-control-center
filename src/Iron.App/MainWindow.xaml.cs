@@ -22,6 +22,12 @@ public partial class MainWindow : Window
     private bool _halfOnRight = true;
     private bool _exiting;
 
+    // Tray restore keeps the user's placement (PlacementRules): where the app last put the window, whether the user moved it
+    // since, and the state to return to from minimized.
+    private WindowPlacement? _applied;
+    private bool _userPlaced;
+    private WindowState _restoreState = WindowState.Maximized;
+
     public MainWindow(ShellViewModel vm, WindowLayout layout)
     {
         InitializeComponent();
@@ -41,10 +47,19 @@ public partial class MainWindow : Window
         {
             FitContentToWorkArea();
             UpdateVisibility();
+            TrackPlacement();
         };
         IsVisibleChanged += (_, _) => UpdateVisibility();
-        SizeChanged += (_, _) => FitContentToWorkArea();
-        LocationChanged += (_, _) => FitContentToWorkArea();
+        SizeChanged += (_, _) =>
+        {
+            FitContentToWorkArea();
+            TrackPlacement();
+        };
+        LocationChanged += (_, _) =>
+        {
+            FitContentToWorkArea();
+            TrackPlacement();
+        };
         DpiChanged += (_, _) => FitContentToWorkArea();
     }
 
@@ -68,16 +83,57 @@ public partial class MainWindow : Window
         Close();
     }
 
+    /// <summary>True once the user moved, resized, snapped or maximized the window away from the app's layout.</summary>
+    public bool IsUserPlaced => _userPlaced;
+
     public void ShowFromTray()
     {
         Show();
         if (WindowState == WindowState.Minimized)
         {
-            WindowState = WindowState.Normal;
+            // back to what it was before it was minimized (maximized stays maximized)
+            WindowState = _restoreState;
         }
 
-        ApplyLayout();
+        if (PlacementRules.ReapplyLayout(_applied, _userPlaced))
+        {
+            ApplyLayout();
+        }
+
         Activate();
+    }
+
+    /// <summary>The window's placement now; null while hidden, minimized or without a handle.</summary>
+    public WindowPlacement? CurrentPlacement()
+    {
+        if (Handle == 0 || !IsVisible || WindowState == WindowState.Minimized || Native.WindowRect(Handle) is not { } r)
+        {
+            return null;
+        }
+
+        return new WindowPlacement(WindowState == WindowState.Maximized, r.Left, r.Top, r.Width, r.Height);
+    }
+
+    private void TrackPlacement()
+    {
+        if (WindowState != WindowState.Minimized)
+        {
+            _restoreState = WindowState;
+        }
+
+        if (CurrentPlacement() is { } now)
+        {
+            _userPlaced = PlacementRules.IsUserPlaced(_applied, now);
+        }
+    }
+
+    /// <summary>A display, DPI or taskbar change: the app's layout follows the new work area, a user's placement is kept.</summary>
+    private void ReapplyUnlessUserPlaced()
+    {
+        if (PlacementRules.ReapplyLayout(_applied, _userPlaced))
+        {
+            ApplyLayout();
+        }
     }
 
     public void HideToTray()
@@ -132,6 +188,7 @@ public partial class MainWindow : Window
         {
             // WM_GETMINMAXINFO (below) makes "maximized" exactly the work area of this window's monitor.
             WindowState = WindowState.Maximized;
+            RememberApplied();
             return;
         }
 
@@ -147,6 +204,17 @@ public partial class MainWindow : Window
         var width = Math.Min(work.Width, Math.Max(work.Width / 2, minPx));
         var x = _halfOnRight ? work.Right - width : work.Left;
         Native.Move(Handle, x, work.Top, width, work.Height);
+        RememberApplied();
+    }
+
+    /// <summary>The placement the app just set: anything else later is the user's.</summary>
+    private void RememberApplied()
+    {
+        if (Native.WindowRect(Handle) is { } r && WindowState != WindowState.Minimized)
+        {
+            _applied = new WindowPlacement(WindowState == WindowState.Maximized, r.Left, r.Top, r.Width, r.Height);
+            _userPlaced = false;
+        }
     }
 
     /// <summary>
@@ -197,7 +265,7 @@ public partial class MainWindow : Window
             case Native.WM_DISPLAYCHANGE:
             case Native.WM_SETTINGCHANGE when wParam == Native.SPI_SETWORKAREA:
                 // Another monitor, DPI or taskbar: place the window again once Windows and WPF are done.
-                Dispatcher.BeginInvoke(DispatcherPriority.Background, ApplyLayout);
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, ReapplyUnlessUserPlaced);
                 break;
             case Native.WM_DEVICECHANGE:
                 DevicesOrPowerChanged?.Invoke("장치 변경");
