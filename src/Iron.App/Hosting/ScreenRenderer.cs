@@ -24,6 +24,11 @@ internal static class ScreenRenderer
     private static readonly Scenario[] Scenarios =
     [
         new("overview-normal", IronTab.Overview, MockPreset.Normal),
+        new("reference", IronTab.Overview, MockPreset.Normal),
+        new("nvml-stale", IronTab.Overview, MockPreset.Normal),
+        new("wddm-failure", IronTab.Overview, MockPreset.Normal),
+        new("optional-off", IronTab.Overview, MockPreset.Normal),
+        new("trend-vram", IronTab.Overview, MockPreset.Normal, Extra: vm => vm.IsTrend = true),
         new("overview-real-like", IronTab.Overview, MockPreset.RealLike),
         new("overview-alert", IronTab.Overview, MockPreset.Alert),
         new("overview-disconnected", IronTab.Overview, MockPreset.Disconnected),
@@ -71,6 +76,10 @@ internal static class ScreenRenderer
                 {
                     var vm = CreateViewModel(scenario, gpus);
                     var view = new ShellView { DataContext = vm };
+                    if (vm.IsTrend)
+                    {
+                        for (var i = 0; i < 30; i++) view.Timeline.MoveKey(System.Windows.Input.Key.Left);
+                    }
                     var file = Path.Combine(dir, $"{prefix}-{scenario.Name}.png");
                     Render(view, width, height, options.RenderScale, file);
                     var issues = LayoutAudit.Check(view);
@@ -80,21 +89,22 @@ internal static class ScreenRenderer
                         nameCells = NameCells(view, options.RenderScale, out var cellNames), nameCellProcesses = cellNames });
                 }
 
-                // the tray popup (its own window, fixed 320 DIP wide): GPUs only, and with the external devices
+                // The notification popup uses the same 408 DIP content width as the live window.
                 foreach (var tray in new[]
                 {
                     new Scenario("tray-normal", IronTab.Overview, MockPreset.Normal),
+                    new Scenario("tray-reference", IronTab.Overview, MockPreset.Normal),
                     new Scenario("tray-external-alert-flux-conflict", IronTab.Overview, MockPreset.Alert, External: true, Extra: vm => vm.Mock.IUnityRunning = true),
                 })
                 {
                     var trayVm = CreateViewModel(tray, gpus);
                     var trayView = new TrayView { DataContext = trayVm };
                     var trayFile = Path.Combine(dir, $"{prefix}-{tray.Name}.png");
-                    Render(trayView, 320, double.NaN, options.RenderScale, trayFile);
+                    Render(trayView, 408, double.NaN, options.RenderScale, trayFile);
                     var trayIssues = LayoutAudit.Check(trayView);
                     var trayCells = NameCells(trayView, options.RenderScale, out var trayCellNames);
                     total += trayIssues.Count;
-                    screens.Add(new { file = Path.GetFileName(trayFile), width = 320.0, height = trayView.ActualHeight, scale = options.RenderScale, gpus, external = tray.External,
+                    screens.Add(new { file = Path.GetFileName(trayFile), width = 408.0, height = trayView.ActualHeight, scale = options.RenderScale, gpus, external = tray.External,
                         layout = "Tray", gpuColumns = 0, gpuCardSize = "", status = trayVm.StatusText, issues = trayIssues, nameCells = trayCells, nameCellProcesses = trayCellNames });
                 }
             }
@@ -116,14 +126,15 @@ internal static class ScreenRenderer
         var clock = new ManualScheduler(new DateTimeOffset(2026, 11, 24, 14, 30, 0, TimeSpan.FromHours(9)));
         var mock = new MockTelemetryProvider(jitter: false);
         mock.State.GpuCount = gpus;
-        var vm = new ShellViewModel(mock, clock);
+        var reference = scenario.Name is "reference" or "trend-vram" or "nvml-stale" or "wddm-failure" or "optional-off" or "tray-reference";
+        var vm = new ShellViewModel(mock, clock, reference ? new ReferenceFrames(gpus, scenario.Name) : null);
         vm.ShowExternalDevices = scenario.External;
         vm.Tab = scenario.Tab;
         vm.Mock.Apply(scenario.Preset);
         vm.Mock.GpuCount = gpus;
         scenario.Extra?.Invoke(vm);
         // One minute of readings at 1 Hz: the trend and sparkline are full, the pin warning (three in a row) is settled.
-        for (var i = 0; i < 60; i++)
+        for (var i = 0; i < (reference ? 61 : 60); i++)
         {
             clock.Advance(TimeSpan.FromSeconds(1));
             vm.Tick();

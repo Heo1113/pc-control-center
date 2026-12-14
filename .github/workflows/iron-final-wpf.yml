@@ -1,0 +1,90 @@
+name: IRON Final WPF
+on:
+  push:
+    branches: [feat/iron-final-wpf]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iron-final-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+jobs:
+  desktop:
+    name: Windows x64 / native WPF
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: 10.0.x
+      - name: Build and run Windows suites
+        run: |
+          dotnet build Iron.slnx -c Release
+          if ($LASTEXITCODE) { throw 'Release build failed' }
+          foreach ($suite in 'Iron.App.Tests','Iron.ProcessIdentity.Tests','Iron.Stage2.Tests') {
+            dotnet test --project "tests/$suite" -c Release --no-build
+            if ($LASTEXITCODE) { throw "$suite failed" }
+          }
+      - name: Publish portable kit
+        run: ./scripts/iron-publish.ps1 -OutputDir dist
+      - name: Native render matrix and layout audits
+        id: render
+        run: |
+          $exe = 'dist/Iron.App-win-x64/Iron.App.exe'
+          $failed = @()
+          foreach ($case in @(
+            @('175', '2194x1186,1097x1186', '1.75', '1,2'),
+            @('narrow','720x692,720x560', '1.75','2,4'),
+            @('100','1280x808', '1','1,2'),
+            @('125','960x850', '1.25','2'),
+            @('150','1228x666', '1.5','2')
+          )) {
+            $dir = "dist/render/$($case[0])"
+            $p = Start-Process $exe -ArgumentList '--source','mock','--render-screens',$dir,'--render-size',$case[1],'--render-scale',$case[2],'--render-gpus',$case[3] -WindowStyle Hidden -Wait -PassThru
+            $report = Get-Content "$dir/layout-report.json" -Raw | ConvertFrom-Json
+            "$dir $($report.screens.Count) screens, issues $($report.totalIssues), bindings $($report.bindingErrors.Count)"
+            if ($p.ExitCode -ne 0 -or $report.totalIssues -ne 0 -or $report.bindingErrors.Count -ne 0) {
+              $failed += $dir
+              $report.bindingErrors | Select-Object -First 4
+              $report.screens | Where-Object { $_.issues.Count } | Select-Object -First 5 file,issues | ConvertTo-Json -Depth 4
+            }
+          }
+          if ($failed.Count) { throw "Unexpected WPF layout results in $failed" }
+      - name: Live window, placement, search and tray on runner
+        if: ${{ !cancelled() && steps.render.outcome != 'skipped' }}
+        run: |
+          $exe = 'dist/Iron.App-win-x64/Iron.App.exe'
+          foreach ($mode in 'mock','real') {
+            $dir = "dist/live/$mode"
+            $p = Start-Process $exe -ArgumentList '--source',$mode,'--smoke-test',$dir -PassThru
+            if (-not $p.WaitForExit(240000)) { throw 'WPF smoke test timed out' }
+            $r = Get-Content "$dir/smoke-report.json" -Raw | ConvertFrom-Json
+            $checks = @($r.steps | Where-Object { $_.PSObject.Properties['ok'] })
+            "$mode $($r.steps.Count) steps, $($checks.Count) assertions, issues $($r.issues), bindings $($r.bindingErrors.Count)"
+            $checks | Format-Table step,ok,actual
+            if ($p.ExitCode -ne 0 -or $checks.Count -lt 6 -or @($checks | Where-Object { !$_.ok }).Count) {
+              $r.bindingErrors | Select-Object -First 4
+              $r.steps | Where-Object { $_.issues.Count -or $_.error } | Select-Object -First 10 step,issues,error | ConvertTo-Json -Depth 4
+              throw "Window checks failed with $mode"
+            }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: iron-final-wpf-windows
+          path: |
+            dist/*.zip*
+            dist/render/**/layout-report.json
+            dist/render/**/crash.txt
+            dist/live/mock/**
+            dist/live/real/smoke-report.json
+          retention-days: 14

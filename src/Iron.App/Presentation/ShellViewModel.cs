@@ -183,7 +183,12 @@ public sealed partial class ShellViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsOverview), nameof(IsProcesses), nameof(IsPower), nameof(IsDevices), nameof(IsSettings))]
     public partial IronTab Tab { get; set; } = IronTab.Overview;
 
-    partial void OnTabChanged(IronTab value) => NotifySettingsChanged();
+    partial void OnTabChanged(IronTab value)
+    {
+        IsTrend = false;
+        OnPropertyChanged(nameof(WindowCaption));
+        NotifySettingsChanged();
+    }
 
     public bool IsOverview => Tab == IronTab.Overview;
     public bool IsProcesses => Tab == IronTab.Processes;
@@ -316,6 +321,7 @@ public sealed partial class ShellViewModel : ObservableObject
     [RelayCommand]
     public void OpenDiagnostics()
     {
+        IsTrend = false;
         Tab = IronTab.Settings;
         IsDiagnosticsExpanded = true;
     }
@@ -547,6 +553,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         if (tab is not null && AppOptions.TryTab(tab, out var t) && VisibleTabs.Contains(t))
         {
+            IsTrend = false;
             Tab = t;
         }
     }
@@ -558,6 +565,7 @@ public sealed partial class ShellViewModel : ObservableObject
         if (int.TryParse(position, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)
             && n >= 1 && n <= VisibleTabs.Count)
         {
+            IsTrend = false;
             Tab = VisibleTabs[n - 1];
         }
     }
@@ -732,11 +740,11 @@ public sealed partial class ShellViewModel : ObservableObject
                 card.Record(frame.Timestamp, frame.Phase == SensorPhase.Ready ? ReadingFor(frame, card.Index) : null);
             }
 
-            Processes.Apply(frame.Processes, frame.Phase, frame.ProcessesUnavailableReason, frame.Timestamp, frame.ProcessCountersFresh);
+            Processes.Apply(frame.ProcessCountersFresh == false ? [] : frame.Processes, frame.Phase, frame.ProcessesUnavailableReason, frame.Timestamp, frame.ProcessCountersFresh);
         }
-        else if (frame.Phase != SensorPhase.Ready || Processes.Rows.Count == 0)
+        else if (frame.Phase != SensorPhase.Ready || frame.ProcessCountersFresh == false || Processes.Rows.Count == 0)
         {
-            Processes.Apply(frame.Processes, frame.Phase, frame.ProcessesUnavailableReason, frame.Timestamp, frame.ProcessCountersFresh);
+            Processes.Apply(frame.ProcessCountersFresh == false ? [] : frame.Processes, frame.Phase, frame.ProcessesUnavailableReason, frame.Timestamp, frame.ProcessCountersFresh);
         }
 
         Apply(frame, counts);
@@ -895,6 +903,8 @@ public sealed partial class ShellViewModel : ObservableObject
         Flux.Apply(frame);
         ApplySources(frame);
         ApplyTray(frame);
+        UpdateSignal(frame);
+        FrameUpdated?.Invoke();
         OnPropertyChanged(nameof(MockSummary));
     }
 

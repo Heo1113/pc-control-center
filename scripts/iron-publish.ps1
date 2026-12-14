@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Builds IRON as one self-contained Windows x64 file, Iron.App.exe (no .NET install needed), and a portable zip with its
-  SHA-256. Mock data by default; "Iron.App.exe --source real" reads the real sensors (see IRON_실측_사용법.md in the zip).
+  SHA-256. Default launch uses the existing real readers. See IRON_실측_사용법.md for isolated trials.
 .DESCRIPTION
   Reproducible output (IRON-12): the same commit built by the same SDK gives the same Iron.App.exe and the same zip,
   whatever folder the source is in and whenever it is built:
@@ -38,8 +38,7 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
 Get-ChildItem $out -Filter *.pdb | Remove-Item -Force
 if (-not (Test-Path (Join-Path $out 'Iron.App.exe'))) { throw 'Iron.App.exe was not produced' }
-Copy-Item (Join-Path $root 'docs/IRON_STAGE1.md') $out -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $root 'docs/IRON_REAL_DATA_GUIDE.md') (Join-Path $out 'IRON_실측_사용법.md') -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $root 'docs/IRON_FINAL_WPF.md') (Join-Path $out 'IRON_실측_사용법.md')
 $exe = Join-Path $out 'Iron.App.exe'
 "$((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())  Iron.App.exe" | Set-Content "$exe.sha256" -Encoding ascii
 

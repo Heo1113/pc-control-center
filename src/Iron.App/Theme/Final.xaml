@@ -1,0 +1,32 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="bg" Color="#e4e3d9" />
+  <SolidColorBrush x:Key="paper" Color="#f2f1e9" />
+  <SolidColorBrush x:Key="shade" Color="#d1d1c5" />
+  <SolidColorBrush x:Key="fg" Color="#20251f" />
+  <SolidColorBrush x:Key="ink" Color="#fff9eb" />
+  <SolidColorBrush x:Key="head" Color="#232923" />
+  <SolidColorBrush x:Key="hi" Color="#f8f5e9" />
+  <SolidColorBrush x:Key="muted" Color="#53594f" />
+  <SolidColorBrush x:Key="rule" Color="#a7ac9f" />
+  <SolidColorBrush x:Key="cap" Color="#ecece7" />
+  <SolidColorBrush x:Key="capFg" Color="#242923" />
+  <SolidColorBrush x:Key="accent" Color="#ef803c" />
+  <SolidColorBrush x:Key="marker" Color="#993b0a" />
+  <SolidColorBrush x:Key="bars" Color="#f18a46" />
+  <SolidColorBrush x:Key="track" Color="#485047" />
+  <SolidColorBrush x:Key="selected" Color="#313a31" />
+  <SolidColorBrush x:Key="hot" Color="#9d251b" />
+  <SolidColorBrush x:Key="g0" Color="#a4430b" />
+  <SolidColorBrush x:Key="g1" Color="#316957" />
+  <SolidColorBrush x:Key="g2" Color="#75539a" />
+  <SolidColorBrush x:Key="g3" Color="#884230" />
+  <SolidColorBrush x:Key="ok" Color="#b8da84" />
+  <SolidColorBrush x:Key="lag" Color="#f4c66a" />
+  <SolidColorBrush x:Key="danger" Color="#ff8c80" />
+  <SolidColorBrush x:Key="alloc" Color="#cada9f" />
+  <SolidColorBrush x:Key="quiet" Color="#bbc4b8" />
+  <FontFamily x:Key="UiFont">Segoe UI Variable, Segoe UI, Malgun Gothic</FontFamily>
+  <FontFamily x:Key="ReadoutFont">Bahnschrift, Arial Narrow, Segoe UI</FontFamily>
+  <FontFamily x:Key="DataFont">Cascadia Mono, Consolas, Malgun Gothic</FontFamily>
+  <Geometry x:Key="Wordmark">F0 M0 1H11V35H0ZM24 1H44C53 1 58 5 58 12C58 17 55.6 20 51.2 22L60 35H47.4L40.6 24H35V35H24ZM35 9V16H43C45.6 16 47 15 47 12.5S45.6 9 43 9ZM88 0C100.8 0 107 6.4 107 18S100.8 36 88 36S69 29.6 69 18S75.2 0 88 0ZM88 8.6C82.7 8.6 80.5 11.6 80.5 18S82.7 27.4 88 27.4S95.5 24.4 95.5 18S93.3 8.6 88 8.6ZM119 1H130L148 20V1H159V35H148.5L130 16V35H119Z</Geometry>
+</ResourceDictionary>

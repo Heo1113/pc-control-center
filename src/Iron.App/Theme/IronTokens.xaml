@@ -4,22 +4,22 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
   <!-- tokens/iron.tokens.json · color -->
-  <Color x:Key="IronChassisBgColor">#D8D6CD</Color>
-  <Color x:Key="IronChassisSurfaceColor">#CECCC2</Color>
-  <Color x:Key="IronChassisBorderColor">#AEACA0</Color>
-  <Color x:Key="IronBezelBgColor">#1F211F</Color>
-  <Color x:Key="IronBezelElevatedColor">#292C29</Color>
-  <Color x:Key="IronBezelDividerColor">#3D413D</Color>
-  <Color x:Key="IronAccentOrangeColor">#E06D2B</Color>
+  <Color x:Key="IronChassisBgColor">#E4E3D9</Color>
+  <Color x:Key="IronChassisSurfaceColor">#D1D1C5</Color>
+  <Color x:Key="IronChassisBorderColor">#A7AC9F</Color>
+  <Color x:Key="IronBezelBgColor">#232923</Color>
+  <Color x:Key="IronBezelElevatedColor">#313A31</Color>
+  <Color x:Key="IronBezelDividerColor">#485047</Color>
+  <Color x:Key="IronAccentOrangeColor">#EF803C</Color>
   <Color x:Key="IronAccentOrangeHoverColor">#CC5C1E</Color>
-  <Color x:Key="IronAccentAmberColor">#D49A35</Color>
+  <Color x:Key="IronAccentAmberColor">#F4C66A</Color>
   <Color x:Key="IronStatusOnlineColor">#6F8743</Color>
   <Color x:Key="IronStatusWarnColor">#C9851E</Color>
   <Color x:Key="IronStatusErrorColor">#C83E2B</Color>
-  <Color x:Key="IronInkChassisColor">#1D1F1D</Color>
-  <Color x:Key="IronInkChassisMutedColor">#57574F</Color>
-  <Color x:Key="IronInkBezelColor">#ECEAE2</Color>
-  <Color x:Key="IronInkBezelMutedColor">#969990</Color>
+  <Color x:Key="IronInkChassisColor">#20251F</Color>
+  <Color x:Key="IronInkChassisMutedColor">#53594F</Color>
+  <Color x:Key="IronInkBezelColor">#FFF9EB</Color>
+  <Color x:Key="IronInkBezelMutedColor">#BBC4B8</Color>
   <Color x:Key="IronSegmentOffColor">#3A3D39</Color>
 
   <SolidColorBrush x:Key="IronChassisBg" Color="{StaticResource IronChassisBgColor}" />
@@ -74,7 +74,7 @@
   <!-- Stone module: light top-left, darker bottom-right. -->
   <LinearGradientBrush x:Key="IronChassisBevel" StartPoint="0,0" EndPoint="1,1">
     <GradientStop Color="#E9E7DF" Offset="0" />
-    <GradientStop Color="#AEACA0" Offset="0.5" />
+    <GradientStop Color="#A7AC9F" Offset="0.5" />
     <GradientStop Color="#9C9A8E" Offset="1" />
   </LinearGradientBrush>
 
@@ -84,7 +84,7 @@
   <FontFamily x:Key="IronMonoFont">Cascadia Mono, Consolas, Malgun Gothic</FontFamily>
 
   <!-- GPU series colors (UI_SPEC §4.1): chips, legends and chart lines by GPU index (modulo 4). Lines also differ by dash. -->
-  <SolidColorBrush x:Key="IronSeries1" Color="#E06D2B" />
+  <SolidColorBrush x:Key="IronSeries1" Color="#EF803C" />
   <SolidColorBrush x:Key="IronSeries2" Color="#5FB4D9" />
   <SolidColorBrush x:Key="IronSeries3" Color="#C9B458" />
   <SolidColorBrush x:Key="IronSeries4" Color="#A98BD6" />

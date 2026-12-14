@@ -13,7 +13,7 @@
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style x:Key="SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource Iron.Text.BezelTitle}">
-      <Setter Property="Foreground" Value="#F29F67" />
+      <Setter Property="Foreground" Value="{StaticResource bars}" />
       <Setter Property="Margin" Value="0,0,0,10" />
     </Style>
     <Style x:Key="Key" TargetType="TextBlock" BasedOn="{StaticResource Iron.Text.BezelLabel}">
@@ -23,12 +23,12 @@
   </UserControl.Resources>
 
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-    <StackPanel Margin="{DynamicResource Iron.BodyPad}">
+    <StackPanel Margin="0">
       <c:GapGrid Columns="{Binding PanelColumns}" ColumnGap="{DynamicResource Iron.ColGap}" RowGap="{DynamicResource Iron.ColGap}">
         <!-- 일반 -->
         <Border Style="{StaticResource Iron.Bezel}" Padding="20,16">
           <StackPanel>
-            <TextBlock Text="일반" Style="{StaticResource SectionTitle}" />
+            <TextBlock Text="01   일반" Style="{StaticResource SectionTitle}" />
             <CheckBox Style="{StaticResource Iron.Switch}" IsChecked="{Binding CloseToTray}">
               <TextBlock Text="창 닫기(✕) 시 트레이로 숨기기" TextWrapping="Wrap" />
             </CheckBox>
@@ -38,50 +38,51 @@
             <v:NumericField DataContext="{Binding IntervalMs}" />
             <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0"
                        Text="화면을 다시 그리는 간격입니다. 센서는 각자 주기로 읽습니다 (GPU·Windows 1초, 프로세스 메모리 2초, HWiNFO 1초). 그래프는 이 값과 관계없이 최근 60초입니다." />
+            <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,14" />
+            <TextBlock Text="외부 장치" Style="{StaticResource SectionTitle}" />
+            <CheckBox Style="{StaticResource Iron.Switch}" IsChecked="{Binding ShowExternalDevices}">
+              <TextBlock Text="외부 장치 정보 표시" TextWrapping="Wrap" />
+            </CheckBox>
+            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
+                       Text="전력과 외부 장치 탭을 표시합니다. WireView2와 iUnity는 그대로 두세요. IRON은 USB 포트를 직접 열지 않으며 FLUX PRO 송신은 보류 중입니다." />
+            <StackPanel Visibility="{Binding ShowExternalDevices, Converter={StaticResource VisibleWhen}}" Margin="0,12,0,0">
+              <v:NumericField DataContext="{Binding PinCurrentLimit}" />
+              <TextBlock Style="{StaticResource Note}" Margin="0,4,0,8"
+                         Text="기준 이상인 핀 막대는 바로 적색으로, '핀 불균형 주의' LED는 서로 다른 측정 3회 연속일 때만 켜집니다. 값이 끊기면 즉시 지워집니다. WireView 장치 자체의 보호 동작은 바꾸지 않습니다." />
+              <Button Style="{StaticResource Iron.Button.Bezel}" Content="핀 기본값 7.0 A" Command="{Binding PinCurrentLimit.ResetToDefaultCommand}" HorizontalAlignment="Left" />
+
+            </StackPanel>
           </StackPanel>
         </Border>
-
         <!-- 표시 · 주의 기준 -->
         <Border Style="{StaticResource Iron.Bezel}" Padding="20,16">
           <StackPanel>
-            <TextBlock Text="표시 · 주의 기준" Style="{StaticResource SectionTitle}" />
+            <TextBlock Text="02   표시 · 주의 기준" Style="{StaticResource SectionTitle}" />
             <v:NumericField DataContext="{Binding GpuTemperatureLimit}" />
-            <TextBlock Text="이 온도 이상인 GPU의 온도 값과 상태 LED가 적색으로 바뀝니다. 화면 표시용이며 하드웨어 동작을 바꾸지 않습니다." Style="{StaticResource Note}" Margin="0,4,0,8" />
+            <TextBlock Text="이 온도 이상인 GPU를 화면에 강조합니다. 하드웨어 동작에는 영향을 주지 않습니다." Style="{StaticResource Note}" Margin="0,4,0,8" />
             <Button Style="{StaticResource Iron.Button.Bezel}" Content="온도 기본값 72°C" Command="{Binding GpuTemperatureLimit.ResetToDefaultCommand}" HorizontalAlignment="Left" />
             <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,14,0,10" />
             <v:NumericField DataContext="{Binding Tariff}" />
             <TextBlock Style="{StaticResource Note}" Margin="0,4,0,8"
                        Text="입력한 단가가 있을 때만 시간당 요금을 계산합니다(GPU 보드 전력 합계 기준 추정). 비워 두면 '단가 미설정'으로 표시합니다." />
             <Button Style="{StaticResource Iron.Button.Bezel}" Content="단가 지우기" Command="{Binding Tariff.ResetToDefaultCommand}" HorizontalAlignment="Left" />
+            <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,16,0,8" />
+            <WrapPanel ToolTip="{Binding PowerNote}">
+              <TextBlock Text="GPU 보드 전력    " Style="{StaticResource Note}"/>
+              <TextBlock Text="{Binding TotalPowerText}" Foreground="{StaticResource ink}" FontWeight="Bold"/>
+              <TextBlock Text="     시간당 추정    " Style="{StaticResource Note}"/>
+              <TextBlock Text="{Binding CostPerHourText}" Foreground="{StaticResource alloc}" FontWeight="Bold"/>
+            </WrapPanel>
           </StackPanel>
         </Border>
 
-        <!-- 외부 장치 (off by default) -->
-        <Border Style="{StaticResource Iron.Bezel}" Padding="20,16">
-          <StackPanel>
-            <TextBlock Text="외부 장치" Style="{StaticResource SectionTitle}" />
-            <CheckBox Style="{StaticResource Iron.Switch}" IsChecked="{Binding ShowExternalDevices}">
-              <TextBlock Text="외부 장치 표시 (WireView Pro II · Antec FLUX PRO)" TextWrapping="Wrap" />
-            </CheckBox>
-            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
-                       Text="켜면 전력·외부 장치 탭과 개요 하단 표시줄이 나타납니다. 끄면 이 장치들을 화면에 표시하지 않으며, IRON은 USB·HID·COM 포트를 직접 열지 않습니다." />
-            <StackPanel Visibility="{Binding ShowExternalDevices, Converter={StaticResource VisibleWhen}}" Margin="0,12,0,0">
-              <v:NumericField DataContext="{Binding PinCurrentLimit}" />
-              <TextBlock Style="{StaticResource Note}" Margin="0,4,0,8"
-                         Text="기준 이상인 핀 막대는 바로 적색으로, '핀 불균형 주의' LED는 서로 다른 측정 3회 연속일 때만 켜집니다. 값이 끊기면 즉시 지워집니다. WireView 장치 자체의 보호 동작은 바꾸지 않습니다." />
-              <Button Style="{StaticResource Iron.Button.Bezel}" Content="핀 기본값 7.0 A" Command="{Binding PinCurrentLimit.ResetToDefaultCommand}" HorizontalAlignment="Left" />
-              <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource IronInkAmberOnBezel}" Margin="0,12,0,0"
-                         Text="실기 검증을 마치기 전까지 기존 Antec iUnity와 WireView 공식 앱을 삭제하거나 자동 시작을 끄지 마세요." />
-            </StackPanel>
-          </StackPanel>
-        </Border>
       </c:GapGrid>
 
       <!-- 진단: collapsed by default; the mock badge and the status open it -->
       <Border Style="{StaticResource Iron.Bezel}" Padding="20,14" Margin="0,14,0,0">
-        <Expander x:Name="Diagnostics" Style="{StaticResource Iron.Expander}" IsExpanded="{Binding IsDiagnosticsExpanded, Mode=TwoWay}">
+        <Expander x:Name="Diagnostics" Expanded="OnExpanded" Style="{StaticResource Iron.Expander}" IsExpanded="{Binding IsDiagnosticsExpanded, Mode=TwoWay}">
           <Expander.Header>
-            <TextBlock Text="진단 · 데이터 출처" Style="{StaticResource Iron.Text.BezelTitle}" Foreground="#F29F67" />
+            <TextBlock Text="03   진단 · 데이터 출처" Style="{StaticResource Iron.Text.BezelTitle}" Foreground="{StaticResource bars}" />
           </Expander.Header>
           <StackPanel>
             <TextBlock Text="{Binding SourceDescription}" Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -120,14 +121,7 @@
             <TextBlock Text="{Binding SettingsNote}" Style="{StaticResource Note}" Foreground="{StaticResource IronInkAmberOnBezel}" Margin="0,4,0,0"
                        Visibility="{Binding SettingsNote, Converter={StaticResource VisibleWhen}}" />
 
-            <!-- mock data only: the mock state controls and the F-key shortcuts -->
-            <Border Visibility="{Binding IsMockSource, Converter={StaticResource VisibleWhen}}" BorderBrush="{StaticResource IronAccentAmber}" BorderThickness="1"
-                    Padding="14,12" Margin="0,14,0,0">
-              <StackPanel>
-                <v:MockControlsView />
-              </StackPanel>
-            </Border>
-            <TextBlock Text="{Binding ShortcutHelpText}" Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="19" />
+            <TextBlock Text="Ctrl + 숫자   탭 이동   ·   /   검색   ·   G   추세 분석   ·   T   트레이   ·   Esc   복귀" Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="19" />
           </StackPanel>
         </Expander>
       </Border>

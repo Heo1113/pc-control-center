@@ -12,67 +12,11 @@
         <!-- Antec FLUX PRO -->
         <Border Style="{StaticResource Iron.Bezel}" Padding="22,18">
           <StackPanel>
-            <Grid>
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <StackPanel>
-                <TextBlock Text="케이스 디스플레이 · Antec FLUX PRO" Style="{StaticResource Iron.Text.BezelLabel}" FontSize="{DynamicResource Iron.FontSmall}" />
-                <TextBlock Text="Vortex View Side-Panel LCD" FontSize="{DynamicResource Iron.FontGpuName}" FontWeight="Bold" Foreground="#F3F1EA" Margin="0,4,0,0" />
-              </StackPanel>
-              <Border Grid.Column="1" Style="{StaticResource Iron.Badge}" Padding="7,2,8,2" VerticalAlignment="Top" BorderBrush="{Binding Flux.State, Converter={StaticResource FluxBrush}}">
-                <TextBlock Text="{Binding Flux.BadgeText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontSmall}"
-                           Foreground="{Binding Flux.State, Converter={StaticResource FluxBrush}}" />
-              </Border>
-            </Grid>
-            <!-- LCD preview -->
-            <Border Background="{StaticResource IronLcdBg}" BorderBrush="{StaticResource IronLcdBorder}" BorderThickness="2" Padding="16,14" Margin="0,16,0,16">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="1" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <StackPanel HorizontalAlignment="Center">
-                  <TextBlock Text="{Binding Flux.CpuCaption}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontSmall}" Foreground="#7B8078" HorizontalAlignment="Center" />
-                  <TextBlock Text="{Binding Flux.CpuText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontLcd}" FontWeight="Bold" Foreground="{StaticResource IronInkBezel}" HorizontalAlignment="Center" />
-                </StackPanel>
-                <Rectangle Grid.Column="1" Fill="#2C2F2B" Margin="0,6" />
-                <StackPanel Grid.Column="2" HorizontalAlignment="Center">
-                  <TextBlock Text="{Binding Flux.GpuCaption}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontSmall}" Foreground="#7B8078" HorizontalAlignment="Center" />
-                  <TextBlock Text="{Binding Flux.GpuText}" FontFamily="{StaticResource IronMonoFont}" FontSize="{DynamicResource Iron.FontLcd}" FontWeight="Bold" Foreground="{StaticResource IronAccentOrange}" HorizontalAlignment="Center" />
-                </StackPanel>
-              </Grid>
-            </Border>
-            <c:GapGrid Columns="2" ColumnGap="12" RowGap="10">
-              <StackPanel>
-                <TextBlock Text="CPU 센서" Style="{StaticResource Iron.Text.BezelLabel}" FontSize="{DynamicResource Iron.FontSmall}" Margin="0,0,0,5" />
-                <ComboBox Style="{StaticResource Iron.ComboBox}" ItemsSource="{x:Static p:FluxViewModel.CpuSensors}" SelectedItem="{Binding Flux.CpuSensor}" />
-              </StackPanel>
-              <StackPanel>
-                <TextBlock Text="GPU 표시 대상" Style="{StaticResource Iron.Text.BezelLabel}" FontSize="{DynamicResource Iron.FontSmall}" Margin="0,0,0,5" />
-                <ComboBox Style="{StaticResource Iron.ComboBox}" ItemsSource="{x:Static p:FluxViewModel.GpuTargets}" SelectedItem="{Binding Flux.GpuTarget}" />
-              </StackPanel>
-            </c:GapGrid>
-            <TextBlock Text="{Binding Flux.StateText}" Style="{StaticResource Iron.Text.Body}" FontSize="{DynamicResource Iron.FontSmall}" Margin="0,14,0,0"
-                       Foreground="{Binding Flux.State, Converter={StaticResource FluxBrush}}" />
-            <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,14,0,12" />
-            <Expander Style="{StaticResource Iron.Expander}" Header="HW 프로토콜 · 충돌 진단">
-              <StackPanel>
-                <TextBlock Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" LineHeight="20"
-                           Text="USB HID · VID 0x2022 / PID 0x0522 · 12바이트 표시 송신 · 1Hz (단방향, 장치 설정·펌웨어 변경 없음)" />
-                <TextBlock Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" LineHeight="20" Margin="0,4,0,0"
-                           Text="온도는 IRON의 공통 센서 값을 그대로 씁니다 (별도 폴링 없음). 팬 제어는 ASRock BIOS가 맡고 IRON은 하지 않습니다." />
-                <TextBlock Text="송신 예정 12바이트 (모의, 실제 송신 없음)" Style="{StaticResource Iron.Text.BezelMono}" Margin="0,8,0,2" />
-                <TextBlock Text="{Binding Flux.PacketText}" Style="{StaticResource Iron.Text.BezelMono}" Foreground="{StaticResource IronInkBezel}" />
-                <TextBlock Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" LineHeight="20" Margin="0,8,0,0"
-                           Text="iUnity(iUnityService)가 실행 중이면 IRON은 iUnity를 종료하지 않고 송신을 보류합니다. iUnity를 직접 끈 뒤 다시 확인하세요." />
-                <CheckBox Style="{StaticResource Iron.Switch}" IsChecked="{Binding Mock.IUnityRunning}" Margin="0,6,0,0">
-                  <TextBlock Text="iUnity 실행 중으로 시뮬레이션 (모의)" TextWrapping="Wrap" />
-                </CheckBox>
-              </StackPanel>
-            </Expander>
+            <TextBlock Text="Antec FLUX PRO" FontSize="{DynamicResource Iron.FontGpuName}" FontWeight="Bold" Foreground="{StaticResource ink}" />
+            <TextBlock Text="연동 보류" Margin="0,16,0,6" Style="{StaticResource Iron.Text.BezelLabel}" Foreground="{StaticResource lag}"/>
+            <TextBlock Text="온도 표시는 iUnity가 계속 담당합니다. IRON은 디스플레이에 데이터를 보내지 않습니다." TextWrapping="Wrap" Style="{StaticResource Iron.Text.Body}" />
+            <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,14"/>
+            <TextBlock Text="{Binding Flux.StateText}" TextWrapping="Wrap" Style="{StaticResource Iron.Text.BezelMono}" Visibility="{Binding IsMockSource, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}"/>
           </StackPanel>
         </Border>
 
@@ -134,39 +78,10 @@
               <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding WireView.StateText}" Foreground="{StaticResource IronInkBezelStrong}" TextWrapping="Wrap" />
             </Grid>
             <WrapPanel Margin="0,8,0,0">
-              <Button Content="{Binding WireView.HandoverButtonText}" Command="{Binding ToggleUsbCommand}" Margin="0,0,10,10" Padding="16,9" MinWidth="180"
-                      IsEnabled="{Binding WireView.IsHandoverBusy, Converter={StaticResource Not}}" ToolTip="{Binding UsbToolTipDevices}" ToolTipService.ShowOnDisabled="True">
-                <Button.Style>
-                  <Style TargetType="Button" BasedOn="{StaticResource Iron.Button.Secondary}">
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding WireView.IsReleasedOrBusy}" Value="True">
-                        <Setter Property="Background" Value="{StaticResource IronAccentOrange}" />
-                        <Setter Property="BorderBrush" Value="#A84A16" />
-                        <Setter Property="Foreground" Value="#1A1B19" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Button.Style>
-              </Button>
               <Button Style="{StaticResource Iron.Button.Secondary}" Content="6핀 상세 →" Command="{Binding SelectTabCommand}" CommandParameter="power" Margin="0,0,10,10" Padding="16,9" />
             </WrapPanel>
             <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,6,0,12" />
-            <Expander Style="{StaticResource Iron.Expander}" Header="USB CDC · Y케이블 상세">
-              <StackPanel>
-                <TextBlock Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" LineHeight="20" Margin="0,0,0,4" Foreground="{StaticResource IronInkAmberOnBezel}"
-                           Visibility="{Binding IsMockSource, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}"
-                           Text="실측 모드: 직접 USB 통신은 구현되지 않았습니다. 아래는 설계 사양이며 IRON은 이 포트를 열거나 명령을 보내지 않습니다." />
-                <TextBlock Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" LineHeight="20"
-                           Text="STM32 USB CDC 가상 COM 포트 · VID 0x0483 / PID 0x5740 · 장치 ID EF05 (Noctua Edition EF06)" />
-                <TextBlock Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" LineHeight="20" Margin="0,4,0,0"
-                           Text="명령: 0x01 장치 식별, 0x04 센서 읽기만 사용 (설정 쓰기·임계값 변경·펌웨어 명령 없음)" />
-                <TextBlock Style="{StaticResource Iron.Text.BezelMono}" TextWrapping="Wrap" LineHeight="20" Margin="0,4,0,0"
-                           Text="자동 종료 Y케이블: 연결 안 됨 · COM 포트는 한 프로그램만 열 수 있어 공식 앱을 쓸 때는 RELEASE USB" />
-                <CheckBox Style="{StaticResource Iron.Switch}" IsChecked="{Binding Mock.WireViewPortBusy}" Margin="0,6,0,0">
-                  <TextBlock Text="재개할 때 포트 사용 중으로 시뮬레이션 (모의)" TextWrapping="Wrap" />
-                </CheckBox>
-              </StackPanel>
-            </Expander>
+            <TextBlock Text="공식 WireView2가 장치 기록과 보호를 계속 담당합니다. IRON은 HWiNFO에 표시된 값만 읽습니다." TextWrapping="Wrap" Style="{StaticResource Iron.Text.BezelMono}"/>
           </StackPanel>
         </Border>
       </c:GapGrid>

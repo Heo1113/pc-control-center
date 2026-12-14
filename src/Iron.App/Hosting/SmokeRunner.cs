@@ -3,6 +3,10 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Iron.App.Presentation;
 
@@ -90,6 +94,7 @@ internal sealed class SmokeRunner
         Add("diagnostics-summary-current", TimeSpan.Zero, CheckDiagnosticsSummary, capture: false);
         Add("diagnostics-close", quick, () => _vm.SelectTab("overview"), capture: false);
 
+        if (_vm.IsMockSource) PlanMonitorChecks(quick);
         Add("tray-popup", quick, () => _popup.ShowNearTray(), capture: false);
         Add("close-to-tray", quick, () => { _popup.Hide(); _window.Close(); }, capture: false);
         Add("show-from-tray", quick, () => _window.ShowFromTray());
@@ -105,12 +110,19 @@ internal sealed class SmokeRunner
             }
         });
         PlacementRoundTrip("restore-user-maximized", () => _window.WindowState = WindowState.Maximized);
+        var snapSent = false;
         PlacementRoundTrip("restore-snap-left", () =>
         {
             _window.SetLayout(WindowLayout.Half, rightHalf: true);
             _window.Activate();
-            Native.SnapLeft(_window.Handle);
+            snapSent = Native.SnapLeft(_window.Handle);
         }, settle: TimeSpan.FromSeconds(1.5));
+        Add("snap-observation", TimeSpan.Zero, () =>
+        {
+            var matched = Native.ForWindow(_window.Handle) is { } m && Native.WindowRect(_window.Handle) is { } r
+                && Math.Abs(m.WorkArea.Left - r.Left) < 32 && Math.Abs(m.WorkArea.Width / 2 - r.Width) < 48;
+            _steps.Add(new { step = "native-snap-observation", snapSent, leftHalfObserved = snapSent && matched });
+        }, capture: false);
         Add("restore-minimized-maximized-before", quick, () =>
         {
             _window.WindowState = WindowState.Maximized;
@@ -128,6 +140,66 @@ internal sealed class SmokeRunner
     }
 
     private void Add(string name, TimeSpan wait, Action act, bool capture = true) => _plan.Enqueue((name, wait, act, capture));
+
+    private void PlanMonitorChecks(TimeSpan wait)
+    {
+        var shell = _window.Shell;
+        var processes = _vm.Processes;
+        Add("narrow-window", wait, () =>
+        {
+            _vm.SelectTab("overview");
+            _vm.ApplyPreset("normal");
+            _vm.SetMockGpus("2");
+            _window.WindowState = WindowState.Normal;
+            _window.Width = 720;
+            _window.Height = 692;
+        });
+        Add("pid-search", wait, () =>
+        {
+            shell.ProcessPane.FocusSearch();
+            shell.ProcessPane.Search.SetCurrentValue(TextBox.TextProperty, "18421");
+        });
+        Add("pid-retain", wait, () =>
+        {
+            _vm.Tick();
+            var id = processes.Selected?.Pid;
+            Placement("pid-retained", id == 18421 && processes.Rows.Count == 1, "PID 검색 후 갱신", "18421", id?.ToString() ?? "—", null);
+            processes.Search = "";
+            _vm.IsTrend = true;
+            shell.Timeline.MoveKey(Key.Home);
+            shell.Timeline.MoveKey(Key.Right);
+        });
+        Add("restore-monitor", wait, () =>
+        {
+            _vm.IsTrend = false;
+            _window.SetLayout(WindowLayout.Half);
+            processes.Search = "18420";
+            _window.HideToTray();
+            _popup.ShowNearTray();
+        }, capture: false);
+        Add("invoke-gpu-leader", wait, () =>
+        {
+            // Exercise the real WPF button peer in this process. No UI automation of any other program.
+            var leader = Descendants(_popup).OfType<Button>().Single(b => b.IsEnabled &&
+                System.Windows.Automation.AutomationProperties.GetName(b).Contains("PID 18421", StringComparison.Ordinal));
+            var peer = UIElementAutomationPeer.CreatePeerForElement(leader);
+            if (peer?.GetPattern(PatternInterface.Invoke) is not IInvokeProvider invoke)
+                throw new InvalidOperationException("트레이 프로세스 단추를 실행할 수 없습니다.");
+            invoke.Invoke();
+        }, capture: false);
+        Add("verify-gpu-leader", wait, () =>
+        {
+            var recovered = _window.IsVisible && !_popup.IsVisible && _vm.IsProcesses && processes.DetailOpen &&
+                processes.Search == "" && processes.Selected?.Pid == 18421 && processes.Filter == _vm.Gpus[1].Name;
+            Placement("tray-gpu-pid", recovered, "트레이 GPU 1 → PID", "18421", processes.Selected?.Pid.ToString() ?? "—", _window.IsUserPlaced);
+        });
+        Add("normal-monitor", wait, () =>
+        {
+            processes.Filter = ProcessListViewModel.All;
+            _vm.SelectTab("overview");
+            _window.SetLayout(WindowLayout.Full);
+        }, capture: false);
+    }
 
     /// <summary>Place the window, note where it is, hide it to the tray, show it again: it must come back exactly there.</summary>
     private void PlacementRoundTrip(string name, Action place, TimeSpan? settle = null)

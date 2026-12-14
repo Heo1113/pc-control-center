@@ -126,6 +126,7 @@ public sealed partial class ProcessListViewModel : ObservableObject
 
         _gpuNames = names;
         _gpuVram = vram;
+        RebuildMap();
         var distinct = names.Count >= 2 && names.All(n => n.Length > 0) && names.Distinct(StringComparer.Ordinal).Count() == names.Count;
         ShowGpuColumn = names.Count >= 2;
         while (GpuFilters.Count > (distinct ? names.Count : 0))
@@ -152,7 +153,15 @@ public sealed partial class ProcessListViewModel : ObservableObject
         OnPropertyChanged(nameof(Filters));
         if (Filter != All && !Filters.Contains(Filter))
         {
-            Filter = All;
+            _resettingFilter = true;
+            try
+            {
+                Filter = All;
+            }
+            finally
+            {
+                _resettingFilter = false;
+            }
         }
         else
         {
@@ -161,25 +170,13 @@ public sealed partial class ProcessListViewModel : ObservableObject
     }
 
     /// <summary>The GPU (position) a row's adapter is, by its NVML name; -1 when it is not one GPU (same-model cards, software adapter).</summary>
-    private int SeriesOf(ProcessReading r)
-    {
-        if (r.IsSoftwareAdapter)
-        {
-            return -1;
-        }
-
-        var matches = _gpuNames.Select((n, i) => (n, i)).Where(x => x.n == r.Adapter).ToList();
-        return matches.Count == 1 ? matches[0].i : -1;
-    }
-
     private void Decorate(ProcessRowViewModel row)
     {
-        var series = SeriesOf(row.Reading);
-        row.GpuSeriesIndex = series;
+        var index = IndexOf(row.Reading.Shown);
+        row.GpuSeriesIndex = index;
         row.ShowGpuColumn = ShowGpuColumn;
-        row.DedicatedRatio = series >= 0 && series < _gpuVram.Count && _gpuVram[series] is > 0 and double total && row.Reading.DedicatedGb is double d
-            ? Math.Clamp(d / total, 0, 1)
-            : null;
+        row.DedicatedRatio = Ratio(index, row.Reading.DedicatedGb);
+        Project(row);
     }
 
     /// <summary>One load history per process instance and GPU: a reused PID, or the same process on another GPU, never shares one.</summary>
@@ -213,7 +210,7 @@ public sealed partial class ProcessListViewModel : ObservableObject
         get => Selected;
         set
         {
-            if (value is not null)
+            if (value is not null && !_syncing)
             {
                 Selected = value;
             }
@@ -262,7 +259,14 @@ public sealed partial class ProcessListViewModel : ObservableObject
     {
         // histories are kept by time (IRON-07); callers without a time (tests) get one second per reading
         _now = at ?? _now.AddSeconds(1);
+        // Expired counters must never feed the table, selected PID rail, ranking or history.
+        if (countersFresh == false)
+        {
+            processes = [];
+        }
+
         _latest = processes;
+        RebuildMap();
         var alive = new HashSet<UsageKey>();
         var instances = new HashSet<(int, long)>();
         foreach (var p in processes)
@@ -306,6 +310,12 @@ public sealed partial class ProcessListViewModel : ObservableObject
 
     partial void OnFilterChanged(string value)
     {
+        ResetSort();
+        if (!_resettingFilter)
+        {
+            _jump = null;
+            JumpMessage = "";
+        }
         foreach (var slot in GpuFilters)
         {
             slot.Changed();
@@ -313,7 +323,13 @@ public sealed partial class ProcessListViewModel : ObservableObject
 
         Refresh();
     }
-    partial void OnSearchChanged(string value) => Refresh();
+    partial void OnSearchChanged(string value)
+    {
+        _jump = null;
+        JumpMessage = "";
+        Refresh();
+    }
+
     partial void OnShowSoftwareAdapterChanged(bool value) => Refresh();
 
     partial void OnSelectedChanged(ProcessRowViewModel? oldValue, ProcessRowViewModel? newValue)
@@ -326,6 +342,8 @@ public sealed partial class ProcessListViewModel : ObservableObject
         if (newValue is not null)
         {
             newValue.IsSelected = true;
+            _jump = null;
+            JumpMessage = "";
         }
 
         SelectedHistory = newValue is not null && _histories.TryGetValue(newValue.HistoryKey, out var h) ? h.Snapshot(_now) : [];
@@ -339,8 +357,10 @@ public sealed partial class ProcessListViewModel : ObservableObject
 
     private void Refresh()
     {
-        var ordered = OnFilter(_latest, Filter).OrderByDescending(p => p.DedicatedGb ?? -1).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
-        var byAdapter = ordered;
+        ValidateJump();
+        PrepareColumns();
+        var byAdapter = OnFilter(_latest, Filter).OrderByDescending(p => p.DedicatedGb ?? -1)
+            .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Pid).ToList();
         var overview = byAdapter.Where(p => !p.IsSoftwareAdapter).Take(OverviewLimit).ToList();
         var search = Search.Trim();
         var full = byAdapter.Where(p => ShowSoftwareAdapter || !p.IsSoftwareAdapter)
@@ -350,26 +370,52 @@ public sealed partial class ProcessListViewModel : ObservableObject
             .ToList();
 
         var selectedInstance = Selected?.Instance;
-        Sync(OverviewRows, overview, _rows, IdentityProvider);
-        Sync(Rows, full, _rows, IdentityProvider);
-        var selected = Rows.FirstOrDefault(r => r.Instance == selectedInstance) ?? OverviewRows.FirstOrDefault(r => r.Instance == selectedInstance)
-                       ?? Rows.FirstOrDefault();
-        Selected = selected;
-        foreach (var row in OverviewRows.Concat(Rows))
+        if (Sort != new ProcessSort(ProcessField.Dedicated))
         {
-            row.IsSelected = selected is not null && row.Instance == selected.Instance;
+            full = Sorted(full);
         }
 
+        var resetList = Rows.Count > 0 && Math.Abs(Rows.Count - full.Count) > 64;
+        _syncing = true;
+        try
+        {
+            Sync(OverviewRows, overview, _rows, IdentityProvider);
+            Sync(Rows, full, _rows, IdentityProvider);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+
+        foreach (var row in Rows)
+        {
+            Decorate(row);
+        }
+
+        foreach (var row in OverviewRows)
+        {
+            if (!Rows.Contains(row))
+            {
+                Decorate(row);
+            }
+        }
+
+        // A hidden row never drives the visible inspector or the WDDM rails.
+        var selected = Rows.FirstOrDefault(r => r.Instance == selectedInstance)
+            ?? (JumpMessage.Length == 0 ? Rows.FirstOrDefault() : null);
+        if (resetList && selected is not null && ReferenceEquals(selected, Selected))
+        {
+            // The WPF selector lost its reference on Reset, even if the process instance survived.
+            OnPropertyChanged(nameof(ListSelection));
+        }
+        Selected = selected;
         if (selected is not null && _histories.TryGetValue(selected.HistoryKey, out var history))
         {
             SelectedHistory = history.Snapshot(_now);
         }
 
-        foreach (var row in OverviewRows.Concat(Rows))
-        {
-            Decorate(row);
-        }
-
+        ListMessage = full.Count > 0 ? "" : EmptyText.Length > 0 ? EmptyText
+            : search.Length > 0 ? "일치하는 프로세스가 없습니다." : "이 조건에 맞는 프로세스가 없습니다.";
         HiddenCount = Math.Max(0, byAdapter.Count(p => !p.IsSoftwareAdapter) - OverviewRows.Count);
         TopProcess = OverviewRows.FirstOrDefault();
         var hidden = byAdapter.Count(p => p.IsSoftwareAdapter && !ShowSoftwareAdapter);
@@ -400,22 +446,15 @@ public sealed partial class ProcessListViewModel : ObservableObject
     private static void Sync(ObservableCollection<ProcessRowViewModel> rows, List<ProcessReading> wanted, Dictionary<(int, long), ProcessRowViewModel> shared,
         IProcessIdentityProvider identities)
     {
-        var same = rows.Count == wanted.Count && rows.Select(r => r.Instance).SequenceEqual(wanted.Select(p => p.Instance));
-        if (same)
+        // Preserve containers, keyboard focus and scroll offset when readings change order.
+        if (rows.Count > 0 && (wanted.Count == 0 || Math.Abs(rows.Count - wanted.Count) > 64))
         {
-            for (var i = 0; i < wanted.Count; i++)
-            {
-                rows[i].Update(wanted[i]);
-                rows[i].Identity = identities.Identify(wanted[i]);
-            }
-
-            return;
+            rows.Clear();
         }
 
-        // One row object per process, shared by both lists, so a selection made in one is found in the other.
-        rows.Clear();
-        foreach (var p in wanted)
+        for (var i = 0; i < wanted.Count; i++)
         {
+            var p = wanted[i];
             if (shared.TryGetValue(p.Instance, out var row))
             {
                 row.Update(p);
@@ -426,7 +465,27 @@ public sealed partial class ProcessListViewModel : ObservableObject
             }
 
             row.Identity = identities.Identify(p);
-            rows.Add(row);
+            if (i == rows.Count)
+            {
+                rows.Add(row);
+            }
+            else if (!ReferenceEquals(rows[i], row))
+            {
+                var from = rows.IndexOf(row);
+                if (from >= 0)
+                {
+                    rows.Move(from, i);
+                }
+                else
+                {
+                    rows.Insert(i, row);
+                }
+            }
+        }
+
+        while (rows.Count > wanted.Count)
+        {
+            rows.RemoveAt(rows.Count - 1);
         }
     }
 }

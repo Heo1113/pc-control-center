@@ -144,14 +144,16 @@ internal static class LayoutAudit
     {
         foreach (var list in Walk(root).OfType<ListBox>().Where(l => l.Name == "OverviewList" && l.ActualHeight > 0 && IsShown(l, root)))
         {
-            var bottom = list.TransformToAncestor(root).Transform(new Point(0, list.ActualHeight)).Y;
+            var bounds = list.TransformToAncestor(root).TransformBounds(new Rect(list.RenderSize));
             foreach (var item in Walk(list).OfType<ListBoxItem>().Where(i => i.ActualHeight > 0))
             {
-                var itemBottom = item.TransformToAncestor(root).Transform(new Point(0, item.ActualHeight)).Y;
-                if (itemBottom > bottom + 0.75)
+                // A recycling panel may keep entire containers before and after the scroll viewport.
+                var view = Rect.Intersect(bounds, Viewport(item, root) ?? bounds);
+                var row = item.TransformToAncestor(root).TransformBounds(new Rect(item.RenderSize));
+                if (Iron.App.Presentation.ProcessViewport.IsPartial(row.Top, row.Bottom, view.Top, view.Bottom))
                 {
                     issues.Add(new LayoutIssue("process-row-partial", (item.DataContext as Iron.App.Presentation.ProcessRowViewModel)?.Name ?? "?",
-                        Math.Round(itemBottom, 1), Math.Round(bottom, 1), PathOf(item, root)));
+                        Math.Round(row.Height, 1), Math.Round(Rect.Intersect(view, row).Height, 1), PathOf(item, root)));
                 }
             }
         }

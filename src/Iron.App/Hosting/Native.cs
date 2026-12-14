@@ -69,16 +69,21 @@ internal static partial class Native
     public static RECT? WindowRect(nint hwnd) => GetWindowRect(hwnd, out var r) ? r : null;
 
     /// <summary>Smoke test only: Windows Snap to the left half (Win+←) for the window brought to the front.</summary>
-    public static void SnapLeft(nint hwnd)
+    public static bool SnapLeft(nint hwnd)
     {
         SetForegroundWindow(hwnd);
+        if (GetForegroundWindow() != hwnd) return false;
         const byte VK_LWIN = 0x5B, VK_LEFT = 0x25;
         const uint KEYUP = 0x0002, EXTENDED = 0x0001;
         keybd_event(VK_LWIN, 0, EXTENDED, 0);
         keybd_event(VK_LEFT, 0, EXTENDED, 0);
         keybd_event(VK_LEFT, 0, EXTENDED | KEYUP, 0);
         keybd_event(VK_LWIN, 0, EXTENDED | KEYUP, 0);
+        return true;
     }
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetForegroundWindow();
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

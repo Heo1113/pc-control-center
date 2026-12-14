@@ -142,6 +142,15 @@ public sealed partial class GpuCardViewModel : ObservableObject
         _power.Add(at, r?.PowerW);
     }
 
+    /// <summary>Only observed slots for the cross-device cursor. Do not carry the last value across missing slots.</summary>
+    public double?[] Observations(TrendMetric metric, DateTimeOffset now) => (metric switch
+    {
+        TrendMetric.Load => _load,
+        TrendMetric.Temperature => _temp,
+        TrendMetric.Power => _power,
+        _ => _vram,
+    }).Observed(now);
+
     /// <summary>Refreshes the trend snapshots for the time of the reading.</summary>
     public void Snapshot(DateTimeOffset now)
     {
@@ -283,6 +292,18 @@ public sealed class History(int seconds = 60)
 
     /// <summary>Slots (seconds) of the snapshot.</summary>
     public int Capacity { get; } = seconds;
+
+    public double?[] Observed(DateTimeOffset now)
+    {
+        var result = new double?[Capacity + 1];
+        foreach (var sample in _samples)
+        {
+            double age = (now - sample.At).TotalSeconds;
+            if (age < 0 || age > Capacity) continue;
+            result[Capacity - (int)Math.Round(age, MidpointRounding.AwayFromZero)] = sample.Value;
+        }
+        return result;
+    }
 
     public void Add(DateTimeOffset at, double? value)
     {

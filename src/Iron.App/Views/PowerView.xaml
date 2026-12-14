@@ -36,7 +36,7 @@
             </StackPanel>
             <StackPanel>
               <TextBlock Text="{Binding WireViewTitle}" FontSize="{DynamicResource Iron.FontPanelTitle}" FontWeight="Bold" Foreground="{StaticResource IronInkChassis}" />
-              <TextBlock Text="{Binding WireView.SubtitleText}" FontSize="{DynamicResource Iron.FontSmall}"
+              <TextBlock Text="{Binding WireView.SubtitleText}" TextWrapping="Wrap" FontSize="{DynamicResource Iron.FontSmall}"
                          Foreground="{StaticResource IronInkChassisMuted}" Margin="0,2,0,0" />
             </StackPanel>
           </DockPanel>
@@ -156,25 +156,7 @@
         <!-- handover -->
         <Border Grid.Row="2" Background="{StaticResource IronChassisSurface}" BorderBrush="{StaticResource IronChassisBevel}" BorderThickness="1" Padding="16,10" Margin="{DynamicResource Iron.RowGap}">
           <DockPanel>
-            <Button DockPanel.Dock="Right" Content="{Binding WireView.HandoverButtonText}" Command="{Binding ToggleUsbCommand}" MinWidth="190" Padding="16,9"
-                    IsEnabled="{Binding WireView.IsHandoverBusy, Converter={StaticResource Not}}"
-                    ToolTip="{Binding UsbToolTipPower}" ToolTipService.ShowOnDisabled="True">
-              <Button.Style>
-                <Style TargetType="Button" BasedOn="{StaticResource Iron.Button.Secondary}">
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding WireView.IsReleasedOrBusy}" Value="True">
-                      <Setter Property="Background" Value="{StaticResource IronAccentOrange}" />
-                      <Setter Property="BorderBrush" Value="#A84A16" />
-                      <Setter Property="Foreground" Value="#1A1B19" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </Button.Style>
-            </Button>
-            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-              <TextBlock Text="장치 상태 · 포트 양보" FontSize="{DynamicResource Iron.FontSmall}" Foreground="{StaticResource IronInkChassisMuted}" />
-              <TextBlock Text="{Binding WireView.HandoverText}" Style="{StaticResource Iron.Text.ChassisBody}" FontWeight="Bold" Margin="0,2,0,0" />
-            </StackPanel>
+            <TextBlock Text="읽기 전용   /   기존 WireView2 유지   ·   IRON은 USB 포트를 직접 열지 않습니다." TextWrapping="Wrap" Style="{StaticResource Iron.Text.ChassisBody}" FontWeight="SemiBold"/>
           </DockPanel>
         </Border>
 

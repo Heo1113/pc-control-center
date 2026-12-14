@@ -177,6 +177,7 @@ public class DualGpuTests
         {
             Timestamp = DateTimeOffset.UnixEpoch,
             Phase = Stage2Phase.Ready,
+            ProcessCountersFresh = true, // this fixture explicitly represents a current WDDM snapshot
             Processes = [new Stage2Process(100, "python.exe", "RTX 5080", 6, 0, 40, "Compute", "", false, null,
                 [new AdapterShare("RTX 5060 Ti", 1, 0.2, Luid5060, 12, "Compute")], Luid5080, T1)],
         };

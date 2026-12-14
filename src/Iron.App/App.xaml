@@ -8,6 +8,7 @@
         <!-- tokens → controls → templates (each merges the one before it), then the default layout metrics. -->
         <ResourceDictionary Source="Theme/IronTemplates.xaml" />
         <ResourceDictionary Source="Theme/Metrics.Full.xaml" />
+        <ResourceDictionary Source="Theme/Final.xaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>
