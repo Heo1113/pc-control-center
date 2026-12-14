@@ -36,7 +36,7 @@ internal readonly record struct MemoryScale
 internal readonly record struct InstrumentReading(
     int Index, string Name, MemoryScale Memory, string Load, string Temperature, string Power,
     bool Hot, string NoGauge, bool Mapped, bool Current, string Selection, string Dedicated,
-    double? AllocationRatio, bool Filtered)
+    double? AllocationRatio, bool Filtered, bool CanNavigate)
 {
     public string Pair => $"{Number(Memory.Used)} / {Number(Memory.Total)} GB";
     public string Free => Memory.Free is > 0 and < .05 ? "<0.1" : Number(Memory.Free);
@@ -69,7 +69,8 @@ internal readonly record struct InstrumentReading(
         return new(gpu.Index, gpu.Name, memory, Read(now, gpu.LoadRatio * 100), Read(now, gpu.TemperatureC),
             Read(now, gpu.PowerW), now && gpu.IsHot, missing, mapped, active,
             pid is int id ? $"PID {id}" : "선택 없음", amount,
-            dedicated <= memory.Total ? dedicated / memory.Total : null, vm.Processes.Filter == gpu.Name);
+            dedicated <= memory.Total ? dedicated / memory.Total : null, vm.Processes.Filter == gpu.Name,
+            now && vm.CanOpenAdapter(gpu.Name));
     }
 }
 

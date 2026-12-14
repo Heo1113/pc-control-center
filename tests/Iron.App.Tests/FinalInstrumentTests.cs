@@ -88,6 +88,32 @@ public sealed class FinalInstrumentTests
     }
 
     [Fact]
+    public void StaleDeviceDoesNotLeakIntoHistoryTooltipOrNavigationWhileWddmStillWorks()
+    {
+        var source = new Sample();
+        var clock = new TestScheduler(Rig.T0);
+        var vm = new ShellViewModel(new MockTelemetryProvider(), clock, source);
+        vm.Tick();
+        Assert.True(InstrumentReading.For(vm, vm.Gpus[0]).CanNavigate);
+        source.Nvml = SourceState.Stale;
+        vm.Tick();
+        var device = InstrumentReading.For(vm, vm.Gpus[0]);
+        Assert.False(device.CanNavigate);
+        Assert.True(device.Current && device.Mapped);
+        Assert.NotNull(vm.Processes.LeaderOn("GPU A"));
+        Assert.Null(vm.Gpus[0].Observations(TrendMetric.Vram, vm.Latest!.Timestamp)[60]);
+        Assert.DoesNotContain("45°C", vm.TrayToolTip, StringComparison.Ordinal);
+        Assert.Contains("수집 지연", vm.TrayToolTip, StringComparison.Ordinal);
+        Assert.Equal(StatusKind.Loading, vm.TrayStatus);
+        source.Nvml = SourceState.Live;
+        source.Wddm = SourceState.Offline;
+        vm.Tick();
+        Assert.Equal(StatusKind.Disconnected, vm.TrayStatus);
+        Assert.Contains("읽기 실패", vm.TrayToolTip, StringComparison.Ordinal);
+        Assert.StartsWith("읽기 실패", vm.StatusToolTip, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PopupStaysInWorkAreaEvenOnNegativeOriginAt175Percent()
     {
         var area = InstrumentPopup.Inset(-3840, -80, 3840, 2076, 21);

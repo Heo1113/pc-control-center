@@ -40,6 +40,42 @@ public sealed partial class ShellViewModel
         _ => "연결 중",
     };
 
+    public StatusKind TrayStatus => Status == StatusKind.Alert ? StatusKind.Alert : SignalState switch
+    {
+        SourceState.Offline or SourceState.Unavailable or SourceState.Off => StatusKind.Disconnected,
+        SourceState.Stale or SourceState.Partial or SourceState.Connecting => StatusKind.Loading,
+        _ => Status,
+    };
+
+    private string StatusSummary => Status == StatusKind.Alert ? StatusText : SignalText;
+
+    // Only the presentation copy is filtered. Preserve the independent adapter identity, WDDM stream and system tiles.
+    private TelemetryFrame CurrentValues(TelemetryFrame frame)
+    {
+        foreach (var source in _source.Sources)
+        {
+            if (source.State is SourceState.Live or SourceState.Partial or SourceState.Synthetic) continue;
+            if (source.Name.StartsWith("NVML", StringComparison.OrdinalIgnoreCase) && frame.Gpus.Count != 0)
+            {
+                frame = frame with { Gpus = [.. frame.Gpus.Select(g => new GpuReading { Index = g.Index, Name = g.Name })] };
+            }
+            else if (source.Name.StartsWith("WDDM", StringComparison.OrdinalIgnoreCase))
+            {
+                frame = frame with
+                {
+                    Processes = [], ProcessCountersFresh = false,
+                    ProcessesUnavailableReason = frame.ProcessesUnavailableReason ?? "WDDM · " + SignalName(source.State),
+                };
+            }
+        }
+        return frame;
+    }
+
+    internal bool CanOpenAdapter(string gpuName) => NvmlState is SourceState.Live or SourceState.Synthetic or SourceState.Partial
+        && Latest?.Phase == SensorPhase.Ready
+        && Latest.Gpus.Count(g => string.Equals(g.Name, gpuName, StringComparison.OrdinalIgnoreCase)) == 1
+        && (Gpus.Count == 1 || Processes.ShowGpuFilters) && Processes.CanMap(gpuName);
+
     private void UpdateSignal(TelemetryFrame frame)
     {
         var sources = _source.Sources;
@@ -100,7 +136,7 @@ public sealed partial class ShellViewModel
         IsTrend = false;
         Tab = IronTab.Processes;
         var candidate = instance is { } key ? Latest?.Processes.FirstOrDefault(p => p.Instance == key) : null;
-        var gpuPresent = Latest?.Gpus.Count(g => string.Equals(g.Name, gpuName, StringComparison.OrdinalIgnoreCase)) == 1;
+        var gpuPresent = CanOpenAdapter(gpuName);
         var match = instance is null || (candidate is not null &&
             (IsMockSource || candidate.StartTicks > 0) &&
             candidate.Usages.Any(u => string.Equals(u.Adapter, gpuName, StringComparison.OrdinalIgnoreCase)

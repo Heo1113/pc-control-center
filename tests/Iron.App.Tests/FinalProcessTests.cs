@@ -23,6 +23,26 @@ public class FinalProcessTests
     private static readonly ProcessReading Worker = new(18421, "worker.exe", B, 6.84, .09, 51, "Compute_0", "",
         AdapterLuid: 22, StartTicks: 3);
 
+    [Fact]
+    public void ThirdWddmAdapterKeepsTheTwoIdentifiedGpuColumnsAndSortsSeparately()
+    {
+        var list = Create();
+        var extra = new ProcessReading(103, "desktop.exe", "Integrated", 0.2, 0.3, 42, "3D", "", AdapterLuid: 104);
+        var sw = new ProcessReading(104, "fallback.exe", "Basic Render", 0.4, 0.6, 0, "", "", true, 105);
+        list.Apply([Server, Worker, extra, sw], SensorPhase.Ready);
+        Assert.Equal([0, 1, 4], list.Columns);
+        Assert.Equal("W0", ProcessListViewModel.ColumnLabel(4));
+        list.SortBy(ProcessField.Dedicated, 4);
+        Assert.Equal(103, list.Rows[0].Pid);
+        Assert.Equal("0.20", list.Rows[0].Cells[2].Dedicated);
+        Assert.Null(list.Rows[0].Cells[2].Fraction);
+        Assert.Equal(Fmt.Missing, list.Rows[0].Cells[1].Dedicated);
+        list.ShowSoftwareAdapter = true;
+        Assert.Equal([0, 1, 4, 8], list.Columns);
+        Assert.Equal("0.40", list.Rows.Single(r => r.Pid == 104).Cells[3].Dedicated);
+        Assert.Equal("1.26", list.Rows.Single(r => r.Pid == 18420).Cells[1].Dedicated);
+    }
+
     private static ProcessListViewModel Create()
     {
         var list = new ProcessListViewModel();

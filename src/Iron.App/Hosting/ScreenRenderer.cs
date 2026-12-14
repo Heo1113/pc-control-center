@@ -25,6 +25,8 @@ internal static class ScreenRenderer
     [
         new("overview-normal", IronTab.Overview, MockPreset.Normal),
         new("reference", IronTab.Overview, MockPreset.Normal),
+        new("mixed-adapters", IronTab.Overview, MockPreset.Normal),
+        new("wddm-stale", IronTab.Overview, MockPreset.Normal),
         new("nvml-stale", IronTab.Overview, MockPreset.Normal),
         new("wddm-failure", IronTab.Overview, MockPreset.Normal),
         new("optional-off", IronTab.Overview, MockPreset.Normal),
@@ -94,6 +96,7 @@ internal static class ScreenRenderer
                 {
                     new Scenario("tray-normal", IronTab.Overview, MockPreset.Normal),
                     new Scenario("tray-reference", IronTab.Overview, MockPreset.Normal),
+                    new Scenario("tray-nvml-stale", IronTab.Overview, MockPreset.Normal),
                     new Scenario("tray-external-alert-flux-conflict", IronTab.Overview, MockPreset.Alert, External: true, Extra: vm => vm.Mock.IUnityRunning = true),
                 })
                 {
@@ -126,7 +129,8 @@ internal static class ScreenRenderer
         var clock = new ManualScheduler(new DateTimeOffset(2026, 11, 24, 14, 30, 0, TimeSpan.FromHours(9)));
         var mock = new MockTelemetryProvider(jitter: false);
         mock.State.GpuCount = gpus;
-        var reference = scenario.Name is "reference" or "trend-vram" or "nvml-stale" or "wddm-failure" or "optional-off" or "tray-reference";
+        var reference = scenario.Name is "reference" or "trend-vram" or "nvml-stale" or "wddm-failure" or "optional-off"
+            or "mixed-adapters" or "wddm-stale" or "tray-reference" or "tray-nvml-stale";
         var vm = new ShellViewModel(mock, clock, reference ? new ReferenceFrames(gpus, scenario.Name) : null);
         vm.ShowExternalDevices = scenario.External;
         vm.Tab = scenario.Tab;

@@ -142,7 +142,7 @@ public partial class TrayView : UserControl
             SourceState.Off or SourceState.Unavailable => "muted",
             _ => "marker",
         });
-        StateButton.Foreground = (Brush)FindResource(vm.Status == StatusKind.Alert ? "lag" : vm.SignalState switch
+        StateButton.Foreground = (Brush)FindResource(vm.Status == StatusKind.Alert ? "danger" : vm.SignalState switch
         {
             SourceState.Live or SourceState.Synthetic => "ok",
             SourceState.Off or SourceState.Unavailable => "quiet",
@@ -165,9 +165,9 @@ public partial class TrayView : UserControl
         public void Update(ShellViewModel vm, InstrumentReading state)
         {
             var row = state.Current && state.Mapped ? vm.Processes.LeaderOn(state.Name) : null;
-            var confirmed = row is not null && (vm.IsMockSource || row.StartTicks > 0);
+            var confirmed = state.CanNavigate && row is not null && (vm.IsMockSource || row.StartTicks > 0);
             var message = !state.Current ? vm.WddmLabel + " · 순위 숨김" : !state.Mapped ? "WDDM · 어댑터 매핑 미확인"
-                : row is null ? "WDDM · 전용 할당 기록 없음" : row.Name + (confirmed ? "" : " · 식별 대기");
+                : row is null ? "WDDM · 전용 할당 기록 없음" : row.Name + (confirmed ? "" : !state.CanNavigate ? " · GPU 확인 대기" : " · 식별 대기");
             var icon = row is not null && vm.Processes.IdentityProvider.Identify(row).Icon is { } px
                 ? Icons.Convert(px, typeof(ImageSource), this, CultureInfo.InvariantCulture) as ImageSource : null;
             if (_row?.Instance == row?.Instance && _row?.DedicatedGb == row?.DedicatedGb && _row?.AdapterLuid == row?.AdapterLuid

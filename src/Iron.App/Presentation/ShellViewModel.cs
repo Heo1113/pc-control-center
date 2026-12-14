@@ -727,6 +727,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private void Ingest(TelemetryFrame frame, bool counts)
     {
+        frame = CurrentValues(frame);
         Latest = frame;
         SyncGpus(frame);
         if (counts)
@@ -903,7 +904,6 @@ public sealed partial class ShellViewModel : ObservableObject
         Flux.Apply(frame);
         ApplySources(frame);
         ApplyTray(frame);
-        UpdateSignal(frame);
         FrameUpdated?.Invoke();
         OnPropertyChanged(nameof(MockSummary));
     }
@@ -1027,16 +1027,17 @@ public sealed partial class ShellViewModel : ObservableObject
                                                                             || g.LoadPercentText == Fmt.Unknown || g.VramText == Fmt.Unknown || g.VramTotalGb is null))
                       || SystemTiles.Any(t => t.ValueMissing || t.Value.Contains(Fmt.Unknown, StringComparison.Ordinal) || t.Sub.Contains(Fmt.Unknown, StringComparison.Ordinal));
         HasMissingValues = frame.Phase == SensorPhase.Ready && (counted.Any(s => IsDegraded(s.State)) || naShown);
+        UpdateSignal(frame);
         var lines = counted.Where(s => s.State != SourceState.Live && !(IsMockSource && s.State == SourceState.Synthetic))
             .Select(s => $"{s.Name}: {RealTelemetrySource.StateText(s.State)}" + (s.Detail is { Length: > 0 } d ? " — " + d : ""));
-        StatusToolTip = string.Join("\n", new[] { StatusText }.Concat(lines).Append("클릭: 설정 › 진단"));
+        StatusToolTip = string.Join("\n", new[] { StatusSummary }.Concat(lines).Append("클릭: 설정 › 진단"));
     }
 
     private void ApplyTray(TelemetryFrame frame)
     {
         TrayWireViewText = WireView.IsReading ? $"{WireView.PowerText} W · {Fmt.Celsius(frame.WireView.ConnectorInC)}" : WireView.StateText;
         var gpus = Gpus.Where(g => !g.IsPlaceholder).Select(g => $"{g.ShortName} {g.TemperatureText} {g.LoadPercentText}");
-        TrayToolTip = Truncate(string.Join(" · ", new[] { "IRON", StatusText }.Concat(gpus)) + (IsMockSource ? " · 모의" : ""), 127);
+        TrayToolTip = Truncate(string.Join(" · ", new[] { "IRON", StatusSummary }.Concat(gpus)) + (IsMockSource ? " · 모의" : ""), 127);
         TraySystemText = $"CPU {Cpu.Value} · RAM " + Ram.Value.Replace(" / ", "/", StringComparison.Ordinal);
         UpdateTrayProcess();
     }

@@ -199,13 +199,44 @@ public sealed partial class ProcessListViewModel
         }
     }
 
+    // Keep WDDM-only devices in their own columns, outside the NVML index range.
+    private const int WddmColumn = 4;
+    private const int SoftwareColumn = 8;
+    private string[] _columnIds = [];
+
+    public static string ColumnLabel(int index) => index switch
+    {
+        SoftwareColumn => "SW",
+        >= WddmColumn => $"W{index - WddmColumn}",
+        _ => $"GPU {index}",
+    };
+
+    private bool InColumn(AdapterUsage usage, int column) => column switch
+    {
+        SoftwareColumn => usage.IsSoftwareAdapter,
+        >= WddmColumn => !usage.IsSoftwareAdapter && _unmapped.TryGetValue(usage.Id, out var i) && i == column - WddmColumn,
+        _ => IndexOf(usage) == column,
+    };
+
     private void PrepareColumns()
     {
-        // With unmatched WDDM adapters, show the representative adapter plus the full
-        // separate per-LUID records in the inspector. Never put one value under another GPU.
-        var compare = Filter == All && ShowGpuFilters && _gpuNames.Count <= 4
-            && _gpuNames.All(CanMap) && _unmapped.Count == 0 && !ShowSoftwareAdapter;
-        int[] columns = compare ? [.. Enumerable.Range(0, _gpuNames.Count)] : [-1];
+        var software = ShowSoftwareAdapter ? _latest.SelectMany(p => p.Usages).Where(u => u.IsSoftwareAdapter)
+            .Select(u => u.Id).Distinct(StringComparer.Ordinal).Take(2).ToArray() : [];
+        var total = _gpuNames.Count + _unmapped.Count + software.Length;
+        var compare = Filter == All && total is >= 2 and <= 4 && software.Length <= 1
+            && (_gpuNames.Count == 1 || ShowGpuFilters) && _gpuNames.All(CanMap);
+        int[] columns = compare ? [.. Enumerable.Range(0, _gpuNames.Count),
+            .. Enumerable.Range(WddmColumn, _unmapped.Count)] : [-1];
+        if (compare && software.Length == 1) columns = [.. columns, SoftwareColumn];
+
+        // Losing or replacing an adapter must not transfer a sort to an unrelated LUID.
+        if (compare && (_unmapped.Count != 0 || software.Length != 0))
+        {
+            var ids = _unmapped.OrderBy(k => k.Value).Select(k => k.Key).Concat(software).ToArray();
+            if (!_columnIds.AsSpan().SequenceEqual(ids) && Sort.Gpu >= WddmColumn) ResetSort();
+            _columnIds = ids;
+        }
+        else _columnIds = [];
         if (!Columns.AsSpan().SequenceEqual(columns))
         {
             ResetSort();
@@ -240,7 +271,7 @@ public sealed partial class ProcessListViewModel
         for (var i = 0; i < Columns.Length; i++)
         {
             var column = Columns[i];
-            var u = column < 0 ? reading.Shown : uses.FirstOrDefault(x => IndexOf(x) == column);
+            var u = column < 0 ? reading.Shown : uses.FirstOrDefault(x => InColumn(x, column));
             var index = u is null ? -1 : IndexOf(u);
             row.Cells[i].Update(u, u is null ? "" : Label(u), index, Ratio(index, u?.DedicatedGb), false);
         }
@@ -275,7 +306,7 @@ public sealed partial class ProcessListViewModel
                 return LoadOf(p);
             }
 
-            var u = Sort.Gpu < 0 ? p.Shown : p.Usages.FirstOrDefault(x => IndexOf(x) == Sort.Gpu);
+            var u = Sort.Gpu < 0 ? p.Shown : p.Usages.FirstOrDefault(x => InColumn(x, Sort.Gpu));
             var value = Sort.Field == ProcessField.Dedicated ? u?.DedicatedGb : u?.SharedGb;
             return value is >= 0 and < double.PositiveInfinity ? value : null;
         }

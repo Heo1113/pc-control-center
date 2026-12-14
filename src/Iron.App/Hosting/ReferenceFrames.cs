@@ -18,8 +18,13 @@ internal sealed class ReferenceFrames(int count, string scenario) : ITelemetrySo
     public TelemetryFrame Next(DateTimeOffset now)
     {
         var step = Math.Min(60, _step++);
-        var nvml = scenario == "nvml-stale" && step > 51 ? SourceState.Stale : SourceState.Live;
-        var wddm = scenario == "wddm-failure" && step > 51 ? SourceState.Offline : SourceState.Live;
+        var nvml = (scenario is "nvml-stale" or "tray-nvml-stale") && step > 51 ? SourceState.Stale : SourceState.Live;
+        var wddm = step <= 51 ? SourceState.Live : scenario switch
+        {
+            "wddm-failure" => SourceState.Offline,
+            "wddm-stale" => SourceState.Stale,
+            _ => SourceState.Live,
+        };
         var partial = scenario == "optional-off";
         Sources = [
             new("NVML (GPU)", nvml, nvml == SourceState.Stale ? "마지막 값 9초 전 — 표시하지 않음" : null),
@@ -60,13 +65,22 @@ internal sealed class ReferenceFrames(int count, string scenario) : ITelemetrySo
         if (count > 1) Add(8956, "msedgewebview2.exe", Use(1, .08, .02, 0, "3D"));
         if (count > 2) Add(5992, "render.exe", Use(2, 1.84, .05, 8));
         if (count > 3) Add(5168, "video.exe", Use(3, .64, .03, 1, "VideoDecode"));
+        if (scenario == "mixed-adapters")
+        {
+            Add(8524, "desktop.exe", new AdapterUsage("Integrated Graphics", 77, .16, .74, 9, "3D"));
+        }
         return new TelemetryFrame
         {
             Timestamp = now, Phase = nvml == SourceState.Live ? SensorPhase.Ready : SensorPhase.NoDevice,
             Gpus = nvml == SourceState.Live ? devices : [], Cpu = new(24, partial ? null : 57, null, null),
             Ssd = new(partial ? null : 46, 120), Ram = new(42.6, 128), HardwareFresh = true,
             Processes = wddm == SourceState.Live ? processes : [], ProcessCountersFresh = wddm == SourceState.Live,
-            ProcessesUnavailableReason = wddm != SourceState.Live ? "WDDM 읽기 실패 · 프로세스별 할당을 표시할 수 없습니다." : null,
+            ProcessesUnavailableReason = wddm switch
+            {
+                SourceState.Offline => "WDDM 읽기 실패 · 프로세스별 할당을 표시할 수 없습니다.",
+                SourceState.Stale => "WDDM 수집 지연 · 새 표본을 기다리고 있습니다.",
+                _ => null,
+            },
         };
     }
 }

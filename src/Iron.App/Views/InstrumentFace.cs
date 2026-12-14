@@ -160,7 +160,7 @@ internal abstract class InstrumentFace : Button
         var value = Type(text, face, size, color);
         if (value.Width > max)
         {
-            var smaller = Math.Max(Math.Min(11, size), Math.Floor(size * max / value.Width * 10) / 10);
+            var smaller = Math.Max(Math.Min(11, size), Math.Floor(size * max / value.Width * 9.9) / 10);
             value = Type(text, face, smaller, color);
             if (value.Width > max)
             {
@@ -193,7 +193,17 @@ internal abstract class InstrumentFace : Button
         var ratio = Math.Min(1, max / width);
         if (ratio < 1)
         {
-            return Text(dc, number + unit, Display, size, color, x, middle, max, right);
+            // Fit both runs together and retain the smaller baseline-aligned unit on half-width displays.
+            var fit = Math.Floor(size * ratio * 9.95) / 10;
+            if (fit < 11 || fit * unitRatio < 8)
+            {
+                return Text(dc, number + unit, Display, size, color, x, middle, max, right);
+            }
+
+            value = Type(number, Display, fit, color);
+            suffix = Type(unit, Unit, fit * unitRatio, color);
+            gap = fit * unitRatio * .13;
+            width = value.Width + gap + suffix.Width;
         }
 
         var left = right ? x - width : x;

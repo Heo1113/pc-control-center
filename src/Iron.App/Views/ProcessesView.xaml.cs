@@ -349,11 +349,11 @@ public partial class ProcessesView : UserControl
         Graph.Visibility = Show(side && ActualHeight >= 255);
         Legend.Visibility = Show(side && ActualHeight >= 335);
         var n = model.Columns.Length;
-        var showIds = shell.GpuCount >= 2 || model.ShowSoftwareAdapter || model.Selected?.GpuSeriesIndex < 0;
+        var showIds = n > 1 || shell.GpuCount >= 2 || model.ShowSoftwareAdapter || model.Selected?.GpuSeriesIndex < 0;
         var showShared = n == 1 || sheet >= Math.Max(360 + n * 184, body * (29 + n * 13.4));
         var showEngine = sheet >= Math.Max(480 + n * (showShared ? 190 : 120), body * (n > 1 ? 40 + n * (showShared ? 13.4 : 8.4) : 54));
         var pid = Round(body * 4.85);
-        var ids = showIds ? Round(body * (shell.GpuCount > 2 ? 5.8 : 4.5)) : 0;
+        var ids = showIds ? Round(body * (n > 2 || shell.GpuCount > 2 ? 6.4 : 4.5)) : 0;
         var shared = showShared ? Round(body * 4.95) : 0;
         var pct = Round(body * 5);
         var engine = showEngine ? Round(body * 8.7) : 0;
@@ -378,7 +378,7 @@ public partial class ProcessesView : UserControl
 
         foreach (var index in model.Columns)
         {
-            var label = index < 0 ? "전용 GB" : $"GPU {index} 전용";
+            var label = index < 0 ? "전용 GB" : $"{ProcessListViewModel.ColumnLabel(index)} 전용";
             AddHeader(label, ded, ProcessField.Dedicated, index);
             if (showShared)
             {
@@ -403,7 +403,8 @@ public partial class ProcessesView : UserControl
             HorizontalContentAlignment = left ? HorizontalAlignment.Left : center ? HorizontalAlignment.Center : HorizontalAlignment.Right,
             BorderThickness = new Thickness(field == ProcessField.Dedicated ? 1 : 0, 0, 0, 0),
             Padding = new Thickness(3, 0, center ? 3 : 8, 0),
-            ToolTip = (index >= 0 ? $"GPU {index} · " : "") + label + " 정렬",
+            ToolTip = (index >= 0 ? ProcessListViewModel.ColumnLabel(index) + " · " : "") + label + " 정렬"
+                + (index >= 4 ? "\nW는 WDDM에서만 확인된 어댑터, SW는 소프트웨어 어댑터입니다." : ""),
             FontSize = width is > 0 and < 96 ? 12 : (double)Resources["Process.Meta"],
         };
         button.Click += (_, _) =>

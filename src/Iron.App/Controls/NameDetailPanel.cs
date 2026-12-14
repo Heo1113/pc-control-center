@@ -58,7 +58,9 @@ public sealed class NameDetailPanel : Panel
         {
             detail.Measure(new Size(double.PositiveInfinity, availableSize.Height));
             var withDetail = width + Gap + detail.DesiredSize.Width;
-            if (detail.DesiredSize.Width > 0 && withDetail <= availableSize.Width)
+            var duplicate = name is Decorator { Child: TextBlock shown } && detail is TextBlock extra
+                && string.Equals(shown.Text, extra.Text, StringComparison.OrdinalIgnoreCase);
+            if (!duplicate && detail.DesiredSize.Width > 0 && withDetail <= availableSize.Width)
             {
                 _detailFits = true;
                 width = withDetail;

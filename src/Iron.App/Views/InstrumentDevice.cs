@@ -21,7 +21,7 @@ internal sealed class InstrumentDevice(bool popup = false) : InstrumentFace
 
         _layout = layout;
         _data = value;
-        IsEnabled = value.Mapped;
+        IsEnabled = value.CanNavigate;
         var caption = $"GPU {value.Index:00} · {value.Name} · NVML 사용 {value.Pair} · VRAM 여유 {value.FreeLabel}"
             + $" · 사용률 {With(value.Load, "%")} · 온도 {With(value.Temperature, "°C")} · 전력 {With(value.Power, " W")}"
             + (value.Hot ? " · 온도 주의" : "");
@@ -197,7 +197,7 @@ internal sealed class InstrumentDevice(bool popup = false) : InstrumentFace
     private void Compact(DrawingContext dc, double x, double width, double mid, bool showName)
     {
         var size = Math.Clamp(width * .034, 14, showName ? 23 : 19);
-        var first = showName ? .37 : 0;
+        var first = showName ? .345 : 0;
         if (showName)
         {
             Text(dc, $"{_data.Index:00} {_data.Name}", Display, size, Bright, x, mid, width * first - 5);
@@ -205,14 +205,9 @@ internal sealed class InstrumentDevice(bool popup = false) : InstrumentFace
 
         var room = width * (1 - first);
         x += width * first;
-        if (room < 280)
-        {
-            Value(dc, _data.Free, "GB", size * 1.15, Bright, x, mid, room * .36);
-        }
-        else
-        {
-            Text(dc, "여유 " + _data.FreeLabel, Display, size * 1.13, Bright, x, mid, room * .36);
-        }
+        var available = room * .36;
+        var labelWidth = Text(dc, "여유", Ui, Math.Clamp(size * .84, 11, 15), Secondary, x, mid, available * .38) + 4;
+        Value(dc, _data.Free, "GB", size * 1.13, Bright, x + labelWidth, mid, available - labelWidth);
         Text(dc, With(_data.Load, "%"), Display, size, Bright, x + room * .54, mid, room * .17, true);
         Text(dc, With(_data.Temperature, "°C"), Display, size, _data.Hot ? Caution : Temperature,
             x + room * .76, mid, room * .20, true);

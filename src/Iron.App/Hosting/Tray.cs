@@ -74,7 +74,7 @@ internal sealed class TrayIcon : IDisposable
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ShellViewModel.Status) or nameof(ShellViewModel.TrayToolTip))
+        if (e.PropertyName == nameof(ShellViewModel.TrayToolTip))
         {
             Update();
         }
@@ -82,7 +82,7 @@ internal sealed class TrayIcon : IDisposable
 
     private void Update()
     {
-        _icon.Icon = IconFor(_vm.Status);
+        _icon.Icon = IconFor(_vm.TrayStatus);
         var tip = _vm.TrayToolTip;
         _icon.Text = tip.Length <= 127 ? tip : tip[..127];
     }
