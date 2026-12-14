@@ -97,15 +97,15 @@ public sealed partial class ProcessListViewModel : ObservableObject
     public const string All = "전체";
 
     /// <summary>
-    /// One filter chip per GPU of the reading (NVML names and order; IRON-06), shown only when there are two or more GPUs with
-    /// distinct names (UI_SPEC §4.4): with one GPU a filter is pointless, with two cards of one model a name cannot tell them apart.
+    /// One chip per identifiable NVML adapter when multiple adapters are present. On hybrid laptops
+    /// the chip filters to the discrete GPU, while All also includes the WDDM-only integrated device.
     /// </summary>
     public ObservableCollection<GpuFilterSlot> GpuFilters { get; } = [];
 
     /// <summary>The filters that can be chosen now: 전체 and the GPU chips that are shown.</summary>
     public IReadOnlyList<string> Filters => ShowGpuFilters ? [All, .. GpuFilters.Select(f => f.Value)] : [All];
 
-    /// <summary>Two or more GPUs with distinct names.</summary>
+    /// <summary>Multiple adapters and an unambiguous NVML filter.</summary>
     [ObservableProperty] public partial bool ShowGpuFilters { get; private set; }
 
     /// <summary>Two or more GPUs (the GPU column and the row chips).</summary>
@@ -127,8 +127,17 @@ public sealed partial class ProcessListViewModel : ObservableObject
         _gpuNames = names;
         _gpuVram = vram;
         RebuildMap();
-        var distinct = names.Count >= 2 && names.All(n => n.Length > 0) && names.Distinct(StringComparer.Ordinal).Count() == names.Count;
-        ShowGpuColumn = names.Count >= 2;
+        UpdateFilterSlots();
+    }
+
+    private bool HybridFilter => _gpuNames.Count == 1 && _unmapped.Count > 0 && CanMap(_gpuNames[0]);
+
+    private void UpdateFilterSlots()
+    {
+        var names = _gpuNames;
+        var distinct = HybridFilter || (names.Count >= 2 && names.All(n => n.Length > 0)
+            && names.Distinct(StringComparer.Ordinal).Count() == names.Count);
+        ShowGpuColumn = names.Count >= 2 || HybridFilter;
         while (GpuFilters.Count > (distinct ? names.Count : 0))
         {
             GpuFilters.RemoveAt(GpuFilters.Count - 1);
@@ -305,7 +314,9 @@ public sealed partial class ProcessListViewModel : ObservableObject
             : unavailable is not null ? unavailable
             : !(countersFresh ?? phase != SensorPhase.Initializing) ? OpeningText
             : NoProcessText;
-        Refresh();
+        // The integrated adapter may appear or disappear without any change in NVML names or capacity.
+        if (_gpuNames.Count == 1 && ShowGpuFilters != HybridFilter) UpdateFilterSlots();
+        else Refresh();
     }
 
     partial void OnFilterChanged(string value)

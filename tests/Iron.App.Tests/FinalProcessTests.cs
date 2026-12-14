@@ -43,6 +43,27 @@ public class FinalProcessTests
         Assert.Equal("1.26", list.Rows.Single(r => r.Pid == 18420).Cells[1].Dedicated);
     }
 
+    [Fact]
+    public void HybridTrayJumpSelectsDiscreteEngineEvenIfIntegratedAllocationIsLarger()
+    {
+        var list = new ProcessListViewModel();
+        list.SetGpus([A], [16]);
+        var app = new ProcessReading(104, "hybrid.exe", "Integrated", 3, 0.7, 72, "3D", "", AdapterLuid: 103,
+            StartTicks: 70, OtherAdapters: [new(A, 11, 1.2, .1, 16, "Compute_0")]);
+        list.Apply([app], SensorPhase.Ready);
+        Assert.Equal([ProcessListViewModel.All, A], list.Filters);
+        Assert.Equal([0, 4], list.Columns);
+        Assert.True(list.TryJump(A, app.Instance));
+        Assert.Equal(A, list.Filter);
+        Assert.Equal("Compute_0", list.Selected!.Engine);
+        Assert.Equal(1.2, list.Selected.Reading.DedicatedGb);
+        Assert.Equal(11, list.Selected.Reading.AdapterLuid);
+        list.Apply([Server with { OtherAdapters = null }], SensorPhase.Ready);
+        Assert.False(list.ShowGpuFilters);
+        Assert.Equal(ProcessListViewModel.All, list.Filter);
+        Assert.Null(list.Selected);
+    }
+
     private static ProcessListViewModel Create()
     {
         var list = new ProcessListViewModel();
