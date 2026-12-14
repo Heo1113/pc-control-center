@@ -5,6 +5,15 @@ namespace Iron.App.Tests;
 public class FinalProcessTests
 {
     [Theory]
+    [InlineData(295, 295, 743, false)]
+    [InlineData(295, 295.57, 743, false)]
+    [InlineData(295, 401, 743, true)]
+    [InlineData(295, 284, 743, true)]
+    [InlineData(849, 849, 743, true)]
+    public void ProcessColumnsStayUnderTheirHeadersAndInsideTheViewport(double header, double cell, double viewport, bool shifted)
+        => Assert.Equal(shifted, ProcessViewport.IsMisaligned(header, cell, viewport));
+
+    [Theory]
     [InlineData(42, 84, false)]   // fully visible
     [InlineData(84, 126, false)]  // recycled beyond the bottom
     [InlineData(-42, 0, false)]   // recycled before the top

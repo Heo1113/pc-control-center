@@ -14,6 +14,7 @@ public partial class ProcessesView : UserControl
     private ProcessListViewModel? Model => (DataContext as ShellViewModel)?.Processes;
     private double _row = 32;
     private double _reserved = -1;
+    private double _viewportWidth;
     private bool _pending;
     private readonly List<(Button Button, string Text, ProcessField Field, int Index)> _buttons = [];
 
@@ -255,6 +256,14 @@ public partial class ProcessesView : UserControl
     {
         if (e.OriginalSource is ScrollViewer scroller && scroller.ViewportWidth > 0)
         {
+            // Item scrolling is vertical. Horizontal viewport units are DIP, excluding
+            // the scrollbar. Share this width with recycled rows even if the reserved
+            // space did not change when crossing a responsive breakpoint.
+            if (Math.Abs(_viewportWidth - scroller.ViewportWidth) > .01)
+            {
+                _viewportWidth = scroller.ViewportWidth;
+                Resources["Process.ViewportWidth"] = _viewportWidth;
+            }
             var reserved = Math.Max(0, scroller.ActualWidth - scroller.ViewportWidth);
             if (Math.Abs(_reserved - reserved) > .5)
             {
@@ -400,6 +409,7 @@ public partial class ProcessesView : UserControl
         var button = new Button
         {
             Style = (Style)FindResource("LedgerButton"),
+            Tag = field,
             HorizontalContentAlignment = left ? HorizontalAlignment.Left : center ? HorizontalAlignment.Center : HorizontalAlignment.Right,
             BorderThickness = new Thickness(field == ProcessField.Dedicated ? 1 : 0, 0, 0, 0),
             Padding = new Thickness(3, 0, center ? 3 : 8, 0),

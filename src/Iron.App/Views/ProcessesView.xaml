@@ -85,6 +85,10 @@
       </StackPanel>
     </DataTemplate>
     <Style x:Key="LedgerItem" TargetType="ListBoxItem">
+      <!-- A virtualizing panel can retain its widest cross-axis extent after a
+           resize. Align realized containers to the current viewport instead. -->
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Width" Value="{DynamicResource Process.ViewportWidth}" />
       <Setter Property="AutomationProperties.Name" Value="{Binding Accessibility}" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="VerticalContentAlignment" Value="Stretch" />
@@ -150,7 +154,7 @@
           </c:NameDetailPanel>
         </DockPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" ToolTip="{Binding AdapterToolTip}">
-          <TextBlock Style="{StaticResource Reading}" Text="{Binding PidText}" Width="{DynamicResource Process.Pid}" />
+          <TextBlock x:Name="PidCell" Style="{StaticResource Reading}" Text="{Binding PidText}" Width="{DynamicResource Process.Pid}" />
           <TextBlock Style="{StaticResource Highlight}" Text="{Binding DeviceIds}" TextAlignment="Center" Width="{DynamicResource Process.Ids}" />
           <ItemsControl ItemsSource="{Binding Cells}" ItemTemplate="{StaticResource AllocationTemplate}" Focusable="False">
             <ItemsControl.ItemsPanel>
@@ -159,7 +163,7 @@
               </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
           </ItemsControl>
-          <TextBlock Text="{Binding Peak}" Width="{DynamicResource Process.Pct}" Style="{StaticResource AllocationCell}" Padding="2,0,8,0" />
+          <TextBlock x:Name="LoadCell" Text="{Binding Peak}" Width="{DynamicResource Process.Pct}" Style="{StaticResource AllocationCell}" Padding="2,0,8,0" />
           <TextBlock Text="{Binding Engine}" Width="{DynamicResource Process.Engine}" Style="{StaticResource Reading}" TextAlignment="Left" />
         </StackPanel>
       </Grid>

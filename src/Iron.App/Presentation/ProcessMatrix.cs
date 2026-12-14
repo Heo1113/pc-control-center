@@ -7,6 +7,9 @@ public enum ProcessField { Dedicated, Shared, Name, Pid, Gpu, Load, Engine }
 
 internal static class ProcessViewport
 {
+    public static bool IsMisaligned(double headerRight, double cellRight, double viewportRight)
+        => Math.Abs(headerRight - cellRight) > 1 || cellRight > viewportRight + 1;
+
     public static bool IsPartial(double top, double bottom, double viewTop, double viewBottom)
     {
         const double rounding = .75;

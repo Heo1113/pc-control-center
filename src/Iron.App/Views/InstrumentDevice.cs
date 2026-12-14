@@ -122,9 +122,11 @@ internal sealed class InstrumentDevice(bool popup = false) : InstrumentFace
     {
         var small = Math.Clamp(width * .023, 10.5, 15);
         var prefix = Text(dc, $"GPU {_data.Index:00}", Mono, small, Quiet, x, y + 1) + (width < 400 ? 6 : 10);
-        var pair = (width >= 310 ? "NVML  " : "") + "사용 " + _data.Pair;
+        // Tighten separators before reducing type. Keep the source and GB unit together
+        // even when both the used and total amounts have two digits before the decimal.
+        var pair = width < 380 ? "NVML 사용 " + _data.Pair.Replace(" / ", "/") : "NVML  사용 " + _data.Pair;
         var taken = Text(dc, pair, Mono, Math.Clamp(width * .025, 11, 16), Secondary,
-            x + width, y + 1, width * .49, right: true);
+            x + width, y + 1, width * (width < 380 ? .54 : .49), right: true);
         Text(dc, _data.Name, Display, size, Bright, x + prefix, y, width - prefix - taken - 6);
     }
 

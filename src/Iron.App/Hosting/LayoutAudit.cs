@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
+using Iron.App.Presentation;
 
 namespace Iron.App.Hosting;
 
@@ -145,15 +146,41 @@ internal static class LayoutAudit
         foreach (var list in Walk(root).OfType<ListBox>().Where(l => l.Name == "OverviewList" && l.ActualHeight > 0 && IsShown(l, root)))
         {
             var bounds = list.TransformToAncestor(root).TransformBounds(new Rect(list.RenderSize));
+            var headers = (list.FindName("Head") as Grid)?.Children.OfType<Button>()
+                .Where(b => b.Tag is ProcessField.Pid or ProcessField.Load)
+                .ToDictionary(b => (ProcessField)b.Tag, b => b.TransformToAncestor(root).TransformBounds(new Rect(b.RenderSize)));
             foreach (var item in Walk(list).OfType<ListBoxItem>().Where(i => i.ActualHeight > 0))
             {
                 // A recycling panel may keep entire containers before and after the scroll viewport.
                 var view = Rect.Intersect(bounds, Viewport(item, root) ?? bounds);
                 var row = item.TransformToAncestor(root).TransformBounds(new Rect(item.RenderSize));
-                if (Iron.App.Presentation.ProcessViewport.IsPartial(row.Top, row.Bottom, view.Top, view.Bottom))
+                if (ProcessViewport.IsPartial(row.Top, row.Bottom, view.Top, view.Bottom))
                 {
-                    issues.Add(new LayoutIssue("process-row-partial", (item.DataContext as Iron.App.Presentation.ProcessRowViewModel)?.Name ?? "?",
+                    issues.Add(new LayoutIssue("process-row-partial", (item.DataContext as ProcessRowViewModel)?.Name ?? "?",
                         Math.Round(row.Height, 1), Math.Round(Rect.Intersect(view, row).Height, 1), PathOf(item, root)));
+                }
+                if (Rect.Intersect(view, row).Height <= .75 || item.DataContext is not ProcessRowViewModel)
+                {
+                    continue;
+                }
+
+                // A recycled row can be wider than its scroll presenter after a resize. Inspect
+                // column boundaries before clipping, including cells outside the visible area.
+                var cells = Walk(item).OfType<TextBlock>().Where(t => t.Name is "PidCell" or "LoadCell").ToList();
+                if (headers?.Count != 2 || cells.Count != 2)
+                {
+                    issues.Add(new LayoutIssue("process-columns-missing", "PID / %", 2, cells.Count, PathOf(item, root)));
+                    continue;
+                }
+                foreach (var cell in cells)
+                {
+                    var column = headers[cell.Name == "PidCell" ? ProcessField.Pid : ProcessField.Load];
+                    var box = cell.TransformToAncestor(root).TransformBounds(new Rect(cell.RenderSize));
+                    if (ProcessViewport.IsMisaligned(column.Right, box.Right, view.Right))
+                    {
+                        issues.Add(new LayoutIssue("process-column-offset", cell.Name, Math.Round(column.Right, 2),
+                            Math.Round(box.Right, 2), $"row {row.Width:0.##} / viewport {view.Width:0.##}"));
+                    }
                 }
             }
         }
