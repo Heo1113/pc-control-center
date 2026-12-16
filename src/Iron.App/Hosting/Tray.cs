@@ -9,7 +9,7 @@ using Forms = System.Windows.Forms;
 namespace Iron.App.Hosting;
 
 /// <summary>
-/// The notification area icon (its LED dot follows the status), its tooltip, and the menu (open, popup, exit). Left click toggles the popup, double click opens the window.
+/// The notification area icon, its tooltip and menu. The left click follows the main window's taskbar presence.
 /// </summary>
 internal sealed class TrayIcon : IDisposable
 {
@@ -32,11 +32,11 @@ internal sealed class TrayIcon : IDisposable
         _icon.ShowBalloonTip(4000, "IRON", HintText, Forms.ToolTipIcon.None);
     }
 
-    public TrayIcon(ShellViewModel vm, Action open, Action togglePopup, Action exit)
+    public TrayIcon(ShellViewModel vm, MainWindow window, Action togglePopup, Action exit)
     {
         _vm = vm;
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("IRON 열기", null, (_, _) => open());
+        menu.Items.Add("IRON 열기", null, (_, _) => window.ShowFromTray());
         menu.Items.Add("트레이 팝업", null, (_, _) => togglePopup());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("완전 종료", null, (_, _) => exit());
@@ -45,14 +45,14 @@ internal sealed class TrayIcon : IDisposable
         {
             if (e.Button == Forms.MouseButtons.Left)
             {
-                togglePopup();
+                window.OnTrayClick(togglePopup);
             }
         };
         _icon.MouseDoubleClick += (_, e) =>
         {
             if (e.Button == Forms.MouseButtons.Left)
             {
-                open();
+                window.ShowFromTray();
             }
         };
         vm.PropertyChanged += OnChanged;

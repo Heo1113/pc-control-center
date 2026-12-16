@@ -2,6 +2,7 @@
   <ItemGroup>
     <!-- Runtime dependencies: the union of what projects A, B, C and E pin (same versions). See THIRD-PARTY-NOTICES.md. -->
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageVersion Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageVersion Include="FlaUI.Core" Version="5.0.0" />
     <PackageVersion Include="FlaUI.UIA3" Version="5.0.0" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.14" />

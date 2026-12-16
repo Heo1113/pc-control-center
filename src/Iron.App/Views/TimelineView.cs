@@ -14,6 +14,7 @@ public sealed class TimelineView : DockPanel
     private readonly TracePlot _plot = new();
     private readonly TextBlock _offset = new() { Width = 58, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly Dictionary<TrendMetric, Button> _metrics = [];
+    private readonly Button _thermal;
     private ShellViewModel? _owner;
 
     public TimelineView()
@@ -33,6 +34,9 @@ public sealed class TimelineView : DockPanel
             _metrics[m] = Chip(m == TrendMetric.Vram ? "VRAM 사용" : TrendPanelViewModel.TitleOf(m), () => Select(m));
             metricBar.Children.Add(_metrics[m]);
         }
+        _thermal = Chip("CPU · RAM", ShowTemperatures, "CPU와 DIMM별 온도");
+        _thermal.Visibility = Visibility.Collapsed;
+        metricBar.Children.Add(_thermal);
         seek.Children.Add(Chip("←", () => MoveKey(Key.Left), "이전 1초"));
         seek.Children.Add(_offset);
         seek.Children.Add(Chip("→", () => MoveKey(Key.Right), "다음 1초"));
@@ -52,6 +56,8 @@ public sealed class TimelineView : DockPanel
         SizeChanged += (_, e) =>
         {
             label.Visibility = e.NewSize.Width < 820 ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var button in _metrics.Values.Append(_thermal))
+                button.Padding = new Thickness(e.NewSize.Width < 680 ? 4 : 11, 2, e.NewSize.Width < 680 ? 4 : 11, 2);
             strip.Margin = new Thickness(0, 4, 0, e.NewSize.Height < 500 ? 6 : 14);
         };
         IsVisibleChanged += (_, _) => Refresh();
@@ -70,12 +76,21 @@ public sealed class TimelineView : DockPanel
         return b;
     }
 
-    private void Select(TrendMetric m)
+    internal void ShowTemperatures()
     {
+        Select(TrendMetric.Temperature, true);
+        Move(60);
+    }
+
+    private void Select(TrendMetric m, bool thermal = false)
+    {
+        _plot.Thermal = thermal;
+        _thermal.Background = thermal ? (Brush)FindResource("selected") : Brushes.Transparent;
+        _thermal.Foreground = (Brush)FindResource(thermal ? "ink" : "fg");
         foreach (var (key, b) in _metrics)
         {
-            b.Background = key == m ? (Brush)FindResource("selected") : Brushes.Transparent;
-            b.Foreground = (Brush)FindResource(key == m ? "ink" : "fg");
+            b.Background = !thermal && key == m ? (Brush)FindResource("selected") : Brushes.Transparent;
+            b.Foreground = (Brush)FindResource(!thermal && key == m ? "ink" : "fg");
         }
         _plot.Metric = m;
         Refresh();
@@ -84,6 +99,7 @@ public sealed class TimelineView : DockPanel
     private void Refresh()
     {
         if (_owner is not { IsTrend: true, IsWindowVisible: true } vm) return;
+        _thermal.Visibility = vm.Latest?.Dimms is null ? Visibility.Collapsed : Visibility.Visible;
         _plot.Update(vm);
     }
 
@@ -115,7 +131,9 @@ public sealed class TimelineView : DockPanel
         private readonly Brush[] _colors = Enumerable.Range(0, 4).Select(i => Ink("g" + i)).ToArray();
         private readonly Pen _line = new(Ink("rule"), 1);
         private readonly Pen _minor = new(Ink("shade"), .65);
-        private (GpuCardViewModel Card, double?[] Values)[] _rows = [];
+        private sealed record Row(int Index, string Name, string Note, string Info, double?[] Values);
+        private Row[] _rows = [];
+        public bool Thermal { get; set; }
         private double _top = 1;
         private double _left, _span;
         public event Action<int>? TimePicked;
@@ -127,10 +145,30 @@ public sealed class TimelineView : DockPanel
         public void Update(ShellViewModel vm)
         {
             if (vm.Latest is not { } latest) return;
-            _rows = vm.Gpus.Select(g => (g, g.Observations(Metric, latest.Timestamp))).ToArray();
-            _top = Math.Max(TrendPanelViewModel.MaximumOf(Metric, vm.Gpus),
+            if (Thermal && latest.Dimms is { } ram)
+            {
+                var rows = new List<Row> { new(0, "CPU", "Tctl/Tdie", "CPU 온도", vm.CpuHeat.Observed(latest.Timestamp)) };
+                for (int i = 0; i < ram.Values.Count; i++)
+                {
+                    var values = vm.DimmHeat[i].Observed(latest.Timestamp);
+                    var peak = values.Max();
+                    rows.Add(new(i + 1, $"DIMM {i:00}", "60초 최고", peak.HasValue ? $"{peak:0.00} °C" : "N/A", values));
+                }
+                _rows = rows.ToArray();
+            }
+            else
+            {
+                _rows = vm.Gpus.Select(g =>
+                {
+                    var memory = new MemoryScale(g.VramUsedGb, g.VramTotalGb);
+                    var spare = !g.IsPlaceholder && !g.IsStale && memory.Free is double free ? $"{free:0.0} GB" : "N/A";
+                    return new Row(g.Index, $"{g.Index:00}  {g.Name}", "여유   " + spare,
+                        g.LoadPercentText + "     " + g.TemperatureText, g.Observations(Metric, latest.Timestamp));
+                }).ToArray();
+            }
+            _top = Math.Max(Thermal ? 60 : TrendPanelViewModel.MaximumOf(Metric, vm.Gpus),
                 _rows.SelectMany(r => r.Values).OfType<double>().Where(double.IsFinite).DefaultIfEmpty(0).Max());
-            MinHeight = _rows.Length * 104 + 76;
+            MinHeight = _rows.Length * (Thermal ? 87 : 104) + 76;
             InvalidateVisual();
         }
 
@@ -175,7 +213,7 @@ public sealed class TimelineView : DockPanel
             var end = left + span;
             var cursor = left + Index * span / 60;
             var highlights = new List<string>();
-            string Value(double? x) => x is double d && double.IsFinite(d) ? d.ToString(Metric == TrendMetric.Vram ? "0.0" : "0", Culture) + " " + unit : "—";
+            string Value(double? x) => x is double d && double.IsFinite(d) ? d.ToString(Thermal ? "0.00" : Metric == TrendMetric.Vram ? "0.0" : "0", Culture) + " " + unit : Thermal ? "N/A" : "—";
             void Label(string text, double x, double y, double size = 13, Brush? brush = null, bool strong = false,
                 TextAlignment alignment = TextAlignment.Left, double limit = 0)
             {
@@ -197,22 +235,20 @@ public sealed class TimelineView : DockPanel
                 Rule(major ? _line : _minor, x, header, x, h - foot);
             }
             var y = (double)header;
-            foreach (var (gpu, data) in _rows)
+            foreach (var row in _rows)
             {
-                var ink = _colors[gpu.Index % _colors.Length];
+                var data = row.Values;
+                var ink = Thermal && row.Index == 0 ? fg : _colors[(Thermal ? row.Index - 1 : row.Index) % _colors.Length];
                 var pen = new Pen(ink, 2);
                 var mid = y + height / 2;
                 Rule(_line, 5, y, w - 5, y);
                 dc.DrawRectangle(ink, null, new Rect(5, y + 1, 4, height - 1));
-                Label($"{gpu.Index:00}  {gpu.Name}", 16, mid - 21, compact ? 14 : 18, ink, true, limit: left - 21);
-                var memory = new MemoryScale(gpu.VramUsedGb, gpu.VramTotalGb);
-                var spare = !gpu.IsPlaceholder && !gpu.IsStale && memory.Free is double free
-                    ? $"{free:0.0} GB" : "N/A";
-                Label("여유   " + spare, 16, mid + 6);
-                Label(gpu.LoadPercentText + "     " + gpu.TemperatureText, 16, mid + 27);
+                Label(row.Name, 16, mid - 21, compact ? 14 : 18, ink, true, limit: left - 21);
+                Label(row.Note, 16, mid + 6);
+                Label(row.Info, 16, mid + 27);
                 Label(Value(data[Index]), w - 17, mid - 10, compact ? 19 : 30, ink, true, TextAlignment.Right);
                 Label("현재  " + Value(data[60]), w - 17, mid + 18, compact ? 11 : 13, alignment: TextAlignment.Right);
-                highlights.Add($"{gpu.Name} {Value(data[Index])}");
+                highlights.Add($"{row.Name} {Value(data[Index])}");
                 double bottom = y + height - 11;
                 double Y(double v) => bottom - Math.Clamp(v / _top, 0, 1) * (height - 22);
                 double X(int i) => left + i * span / 60;
@@ -248,7 +284,7 @@ public sealed class TimelineView : DockPanel
                 y += height;
             }
             Rule(_line, 5, y, w - 5, y);
-            Label($"0 – {_top:0.#} {unit}   동일 눈금   ·   NVML", 17, h - foot / 2, 12);
+            Label($"0 – {_top:0.#} {unit}   동일 눈금   ·   " + (Thermal ? "PawnIO" : "NVML"), 17, h - foot / 2, 12);
             Label("같은 시점을 클릭하거나 ← → 로 이동", w - 16, h - foot / 2, 12, alignment: TextAlignment.Right);
             AutomationProperties.SetName(this, $"{TrendPanelViewModel.TitleOf(Metric)} {time} · " + string.Join(" · ", highlights));
         }

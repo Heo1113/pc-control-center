@@ -16,6 +16,9 @@ public enum WindowLayout
 
     /// <summary>The left or right half of that work area (4K 175 %: 1097×1186 DIP).</summary>
     Half,
+
+    /// <summary>Centered, resizable monitoring window on the current display.</summary>
+    Viewer,
 }
 
 /// <summary>Command line of Iron.App.exe.</summary>
@@ -26,7 +29,7 @@ public sealed record AppOptions
     /// <summary>--tab was given: it wins over the tab remembered in the settings file.</summary>
     public bool TabGiven { get; init; }
 
-    public WindowLayout Layout { get; init; } = WindowLayout.Full;
+    public WindowLayout Layout { get; init; } = WindowLayout.Viewer;
 
     /// <summary>--layout was given: it wins over the width remembered in the settings file.</summary>
     public bool LayoutGiven { get; init; }
@@ -70,6 +73,8 @@ public sealed record AppOptions
     /// by --smoke-test, --render-screens, --mock-state, --usb-released and --mock-gpus unless --source real is given.
     /// </summary>
     public bool RealData { get; init; } = true;
+    public bool CpuPawnIo { get; init; }
+    public int RamDimms { get; init; }
 
     /// <summary>HWiNFO REST address for the real source (loopback only); "off" = not used.</summary>
     public string HwInfoUrl { get; init; } = "http://127.0.0.1:8764/";
@@ -87,12 +92,14 @@ public sealed record AppOptions
     public const string Usage = """
         Iron.App.exe [옵션]
           --tab overview|processes|settings|power|devices   시작 화면 (power·devices는 이번 실행에서 외부 장치 표시를 켬)
-          --layout full|half                                 작업 영역 전체 / 절반
+          --layout viewer|half|full                          기본 크기 / 반폭 / 최대화
           --tray                                             트레이에서 시작
           --external-devices on|off                          외부 장치(FLUX PRO·WireView) 표시 (이번 실행만, 기본: 저장된 설정 = 꺼짐)
           --settings-dir DIR                                 설정 파일(settings.json) 위치 (기본 %LOCALAPPDATA%\IRON)
           --source real|mock                                 데이터 출처 (기본 real = NVML·Windows 카운터·HWiNFO REST, mock = 개발용 모의 데이터)
           --hwinfo-url URL|off                               HWiNFO REST 주소 (루프백만, 기본 http://127.0.0.1:8764/)
+          --cpu-pawnio                                       Ryzen CPU 온도·패키지 전력 (관리자 권한 필요, HWiNFO·외부 장치 검색 끔)
+          --ram-pawnio 1..4                                  CPU 수집과 함께 DIMM 온도 표시 (장착 개수)
           --probe-real DIR [--probe-seconds 12]               창 없이 실제 읽기 결과(민감정보 제거)를 DIR에 기록하고 종료
           --soak-log FILE                                    1분마다 IRON 자신의 메모리·핸들·GDI·소스 상태를 FILE(CSV)에 추가
         개발용 (모의 데이터를 씀, --source real과 함께 쓰면 오류):
@@ -133,6 +140,7 @@ public sealed record AppOptions
                 case "--layout":
                     options = Next()?.ToLowerInvariant() switch
                     {
+                        "viewer" => options with { Layout = WindowLayout.Viewer, LayoutGiven = true },
                         "full" => options with { Layout = WindowLayout.Full, LayoutGiven = true },
                         "half" => options with { Layout = WindowLayout.Half, LayoutGiven = true },
                         _ => Fail(options, errors, arg),
@@ -211,6 +219,13 @@ public sealed record AppOptions
                     }
 
                     break;
+                case "--ram-pawnio":
+                    options = Next() is { } count && int.TryParse(count, out int modules) && modules is >= 1 and <= 4
+                        ? options with { CpuPawnIo = true, RamDimms = modules } : Fail(options, errors, arg);
+                    break;
+                case "--cpu-pawnio":
+                    options = options with { CpuPawnIo = true };
+                    break;
                 case "--hwinfo-url":
                     options = Next() is { } url && (url.Equals("off", StringComparison.OrdinalIgnoreCase)
                                                     || (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.IsLoopback && u.Port != 8080))
@@ -255,6 +270,14 @@ public sealed record AppOptions
             }
         }
 
+        if (options.CpuPawnIo)
+        {
+            if (!options.RealData || mockImplied || options.ProbeRealTo is not null || options.ExternalDevicesOverride == true)
+            {
+                errors.Add("--cpu-pawnio는 외부 장치 검색을 끈 실측 창에서만 사용할 수 있습니다.");
+            }
+            options = options with { HwInfoUrl = "off", ExternalDevices = false };
+        }
         return options with { Errors = errors };
     }
 

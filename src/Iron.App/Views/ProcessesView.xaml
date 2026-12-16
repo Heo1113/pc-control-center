@@ -430,7 +430,7 @@
             </DockPanel>
           </Grid>
           <TextBlock x:Name="Legend" Grid.Row="3" FontSize="{DynamicResource Process.Meta}" FontFamily="{StaticResource UiFont}"
-                     Margin="0,12,0,0" Foreground="#43503F" TextWrapping="Wrap" Text="WDDM  공유량은 물리 RAM 점유와 다릅니다." />
+                     Margin="0,12,0,0" Foreground="#43503F" TextWrapping="Wrap" Text="WDDM 공유량 ≠ 물리 RAM 점유량" />
         </Grid>
       </Grid>
     </Border>

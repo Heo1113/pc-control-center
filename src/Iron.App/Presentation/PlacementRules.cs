@@ -5,11 +5,29 @@ public readonly record struct WindowPlacement(bool Maximized, int Left, int Top,
 
 /// <summary>
 /// Restoring from the tray keeps the user's placement (real PC check, 2026-12-13: a window resized by hand came back
-/// maximized). The app places the window only for its own layouts (전체 / ◧ 절반); once the window differs from what the app
+/// maximized). The app places the window only for its own layouts. Once the window differs from what the app
 /// set — dragged, resized, Windows Snap, the maximize button — the placement is the user's and is left as it is.
 /// </summary>
 public static class PlacementRules
 {
+    // Outer frame in logical units. At 175% this leaves about 1084 × 780 DIP for the instruments.
+    public const double ViewerWidthDip = 1100;
+    public const double ViewerHeightDip = 820;
+
+    public static WindowPlacement ViewerBounds(int left, int top, int width, int height, double scaleX, double scaleY)
+    {
+        var w = Math.Min(width, (int)Math.Round(ViewerWidthDip * scaleX));
+        var h = Math.Min(height, (int)Math.Round(ViewerHeightDip * scaleY));
+        return new(false, left + (width - w) / 2, top + (height - h) / 2, w, h);
+    }
+
+    public static WindowLayout NextLayout(WindowLayout layout) => layout switch
+    {
+        WindowLayout.Viewer => WindowLayout.Half,
+        WindowLayout.Half => WindowLayout.Full,
+        _ => WindowLayout.Viewer,
+    };
+
     /// <summary>True when the window is no longer where the app last put it.</summary>
     public static bool IsUserPlaced(WindowPlacement? applied, WindowPlacement now)
     {

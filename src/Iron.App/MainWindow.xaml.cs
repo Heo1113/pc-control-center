@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -9,10 +10,8 @@ using Iron.App.Presentation;
 namespace Iron.App;
 
 /// <summary>
-/// The IRON window. Two placements, both taken from the work area of the monitor the window is on at that moment (so
-/// a taskbar, a second monitor or another DPI are followed, and no screen size is assumed): <see cref="WindowLayout.Full"/>
-/// = maximized to exactly the work area (4K 175 %: 2194×1186 DIP), <see cref="WindowLayout.Half"/> = the left or right half
-/// (1097×1186 DIP). Closing hides the window to the tray when the setting says so.
+/// The viewer, half-width and maximized placements follow the current monitor's work area and DPI.
+/// A manual move or resize takes precedence on tray restore.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -82,6 +81,15 @@ public partial class MainWindow : Window
     /// <summary>True once the user moved, resized, snapped or maximized the window away from the app's layout.</summary>
     public bool IsUserPlaced => _userPlaced;
 
+    internal void OnTrayClick(Action togglePopup)
+    {
+        // Unlike the refresh policy, a minimized taskbar window still counts as open.
+        if (IsVisible && ShowInTaskbar)
+            ShowFromTray();
+        else
+            togglePopup();
+    }
+
     public void ShowFromTray()
     {
         Show();
@@ -140,17 +148,31 @@ public partial class MainWindow : Window
 
     public void ToggleLayout()
     {
-        if (_layout == WindowLayout.Full && Native.ForWindow(Handle) is { } m && Native.WindowRect(Handle) is { } r)
+        var next = PlacementRules.NextLayout(_layout);
+        if (next == WindowLayout.Half && Native.ForWindow(Handle) is { } m && Native.WindowRect(Handle) is { } r)
         {
             // Half on the side the window is on now (right by default).
-            _halfOnRight = (r.Left + r.Right) / 2 >= (m.WorkArea.Left + m.WorkArea.Right) / 2 || WindowState == WindowState.Maximized;
+            _halfOnRight = !_userPlaced || (r.Left + r.Right) / 2 >= (m.WorkArea.Left + m.WorkArea.Right) / 2;
         }
 
-        SetLayout(_layout == WindowLayout.Full ? WindowLayout.Half : WindowLayout.Full);
+        SetLayout(next);
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.D0 or Key.NumPad0)
+        {
+            if (!e.IsRepeat) SetLayout(WindowLayout.Viewer);
+            e.Handled = true;
+            return;
+        }
+        base.OnPreviewKeyDown(e);
     }
 
     public void SetLayout(WindowLayout layout, bool? rightHalf = null)
     {
+        // Startup overrides and monitor changes must not rewrite the user's preference.
+        _vm.PreferredLayout = layout;
         _layout = layout;
         if (rightHalf is bool right)
         {
@@ -174,7 +196,6 @@ public partial class MainWindow : Window
 
     private void ApplyLayout()
     {
-        _vm.IsHalfWidth = _layout == WindowLayout.Half;
         if (Handle == 0)
         {
             return;
@@ -195,8 +216,17 @@ public partial class MainWindow : Window
 
         WindowState = WindowState.Normal;
         var work = monitor.WorkArea;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        if (_layout == WindowLayout.Viewer)
+        {
+            var bounds = PlacementRules.ViewerBounds(work.Left, work.Top, work.Width, work.Height, dpi.DpiScaleX, dpi.DpiScaleY);
+            Native.Move(Handle, bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+            RememberApplied();
+            return;
+        }
+
         // Half of the work area, but never narrower than the window's minimum and never past the work area.
-        var minPx = (int)Math.Ceiling(MinWidth * VisualTreeHelper.GetDpi(this).DpiScaleX);
+        var minPx = (int)Math.Ceiling(MinWidth * dpi.DpiScaleX);
         var width = Math.Min(work.Width, Math.Max(work.Width / 2, minPx));
         var x = _halfOnRight ? work.Right - width : work.Left;
         Native.Move(Handle, x, work.Top, width, work.Height);

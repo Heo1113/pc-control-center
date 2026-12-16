@@ -2,8 +2,9 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:Iron.App.Views"
+        xmlns:p="clr-namespace:Iron.App.Presentation"
         Title="{Binding WindowCaption, FallbackValue=IRON}" Icon="pack://application:,,,/Iron.App;component/Assets/iron.ico"
-        MinWidth="720" MinHeight="560" Width="1200" Height="800"
+        MinWidth="720" MinHeight="560" Width="{x:Static p:PlacementRules.ViewerWidthDip}" Height="{x:Static p:PlacementRules.ViewerHeightDip}"
         WindowStyle="SingleBorderWindow" ResizeMode="CanResize"
         Background="{StaticResource bg}"
         UseLayoutRounding="True" SnapsToDevicePixels="True">

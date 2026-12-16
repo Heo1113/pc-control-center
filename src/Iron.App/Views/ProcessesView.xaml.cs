@@ -273,6 +273,13 @@ public partial class ProcessesView : UserControl
         }
     }
 
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        // The logical size can stay exactly the same across displays.
+        if (IsLoaded) ArrangeMatrix();
+    }
+
     private void FitRows()
     {
         if (Viewport.ActualHeight <= 0)
@@ -280,10 +287,12 @@ public partial class ProcessesView : UserControl
             return;
         }
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
-        var rowPx = Math.Max(1, Math.Round(_row * scale));
-        var roomPx = Math.Round(Viewport.ActualHeight * scale);
-        var count = Math.Max(1, Math.Floor(roomPx / rowPx));
-        OverviewList.Height = Math.Min(roomPx, rowPx * count) / scale;
+        var (row, list) = ProcessSizing.FitRows(Viewport.ActualHeight, scale, _row);
+        if (Resources["Process.Row"] is not double current || current != row)
+        {
+            Resources["Process.Row"] = row;
+        }
+        OverviewList.Height = list;
     }
 
     private static Visibility Show(bool display) => display ? Visibility.Visible : Visibility.Collapsed;
@@ -297,22 +306,21 @@ public partial class ProcessesView : UserControl
 
         var model = shell.Processes;
         var width = shell.LayoutWidth > 0 ? shell.LayoutWidth : ActualWidth + 24;
-        var side = width >= 1060;
         var tiny = ActualHeight < 242;
-        var gap = Math.Clamp(ActualHeight * .02, 7, 14);
-        var detail = model.DetailOpen && side ? Math.Clamp(width * .277, 296, 470) + gap : 0;
+        var gap = Math.Clamp(Math.Round(ActualWidth * .0085), 7, 14);
+        var inspectorWidth = ProcessSizing.InspectorWidth(ActualWidth, gap);
+        var side = inspectorWidth > 0;
+        var detail = model.DetailOpen && side ? inspectorWidth + gap : 0;
         var body = Math.Clamp(Math.Round(width * .0112), 13, 17);
         var meta = Math.Clamp(Math.Round(width * .0098), 12, 15);
         var sheet = Math.Max(460, ActualWidth - detail - 2);
         var compact = sheet < 750;
         var scale = VisualTreeHelper.GetDpi(this);
         double Round(double w) => Math.Round(w * scale.DpiScaleX) / scale.DpiScaleX;
-        _row = tiny ? 28 : Math.Clamp(Math.Round(shell.ClientHeight * .047), 32, 42);
-        _row = Math.Round(_row * scale.DpiScaleY) / scale.DpiScaleY;
+        _row = tiny ? 28 : Math.Clamp(Math.Round(shell.ClientHeight * .041), 32, 42);
         var keyHeight = tiny ? 26 : Math.Round(body * 2.12);
-        var toolHeight = tiny ? 34 : Math.Clamp(Math.Round(shell.ClientHeight * .057), 40, 64);
-        var headHeight = tiny ? 26 : Math.Clamp(Math.Round(shell.ClientHeight * .04), 29, 42);
-        Resources["Process.Row"] = _row;
+        var toolHeight = tiny ? 34 : Math.Clamp(Math.Round(shell.ClientHeight * .051), 40, 64);
+        var headHeight = tiny ? 26 : Math.Clamp(Math.Round(shell.ClientHeight * .037), 29, 42);
         Resources["Process.Body"] = body;
         Resources["Process.Meta"] = meta;
         Resources["Process.KeyHeight"] = keyHeight;
@@ -334,7 +342,7 @@ public partial class ProcessesView : UserControl
         Grid.SetColumn(Inspector, side ? 1 : 0);
         Grid.SetRow(Inspector, side ? 0 : 1);
         Inspector.Margin = side ? new Thickness(gap, 0, 0, 0) : new Thickness(0, gap, 0, 0);
-        var margin = !side ? (tiny ? 4 : 7) : Math.Clamp(ActualHeight * .04, 9, 24);
+        var margin = !side ? (tiny ? 4 : 7) : Math.Clamp(Math.Min(ActualHeight * .035, inspectorWidth * .045), 9, 24);
         Inspector.Padding = new Thickness(side ? margin : 13, margin, side ? margin : 13, margin);
         IdentityColumn.Width = new GridLength(side ? 1 : 36, GridUnitType.Star);
         AllocColumn.Width = new GridLength(side ? 0 : 64, GridUnitType.Star);
@@ -345,7 +353,7 @@ public partial class ProcessesView : UserControl
         Grid.SetRow(Allocations, side ? 1 : 0);
         DetailName.FontSize = side ? Math.Clamp(width * .0155, 17, 27) : 15;
         Identification.Margin = side ? new Thickness(0, 0, 0, margin) : new Thickness(0, 0, 12, 0);
-        var rowH = side ? Math.Clamp(ActualHeight * .094, 24, 45) : tiny ? 20 : 22;
+        var rowH = side ? Math.Clamp(ActualHeight * .08, 24, 45) : tiny ? 20 : 22;
         var rowHead = side ? Math.Min(32, rowH * .8) : tiny ? 18 : 20;
         var needed = rowH * Math.Clamp(shell.GpuCount, 2, 4);
         var available = ActualHeight - toolHeight - headHeight - _row - margin * 2 - rowHead - gap - 6;
@@ -359,13 +367,14 @@ public partial class ProcessesView : UserControl
         Legend.Visibility = Show(side && ActualHeight >= 335);
         var n = model.Columns.Length;
         var showIds = n > 1 || shell.GpuCount >= 2 || model.ShowSoftwareAdapter || model.Selected?.GpuSeriesIndex < 0;
-        var showShared = n == 1 || sheet >= Math.Max(360 + n * 184, body * (29 + n * 13.4));
-        var showEngine = sheet >= Math.Max(480 + n * (showShared ? 190 : 120), body * (n > 1 ? 40 + n * (showShared ? 13.4 : 8.4) : 54));
+        var showShared = n == 1 || (n == 2 && sheet >= 670)
+            || sheet >= Math.Max(360 + n * 184, body * (29 + n * 13.4));
+        var showEngine = sheet >= Math.Max(480 + n * (showShared ? 190 : 120), body * (n > 1 ? 40 + n * (showShared ? 13.4 : 8.4) : 51));
         var pid = Round(body * 4.85);
         var ids = showIds ? Round(body * (n > 2 || shell.GpuCount > 2 ? 6.4 : 4.5)) : 0;
-        var shared = showShared ? Round(body * 4.95) : 0;
+        var shared = showShared ? Round(body * (sheet < 728 ? 4.3 : 4.95)) : 0;
         var pct = Round(body * 5);
-        var engine = showEngine ? Round(body * 8.7) : 0;
+        var engine = showEngine ? Round(body * (sheet < 728 ? 7.3 : 8.7)) : 0;
         var remainder = sheet - pid - ids - n * shared - pct - engine - SystemParameters.VerticalScrollBarWidth - 8;
         var ded = Round(Math.Max(74, Math.Min((remainder - 202) / n, remainder / (n + 1.55))));
         Resources["Process.Pid"] = pid;
@@ -387,7 +396,7 @@ public partial class ProcessesView : UserControl
 
         foreach (var index in model.Columns)
         {
-            var label = index < 0 ? "전용 GB" : $"{ProcessListViewModel.ColumnLabel(index)} 전용";
+            var label = index < 0 ? "전용 GB" : index < 4 && ded < 94 ? $"G{index} 전용" : $"{ProcessListViewModel.ColumnLabel(index)} 전용";
             AddHeader(label, ded, ProcessField.Dedicated, index);
             if (showShared)
             {

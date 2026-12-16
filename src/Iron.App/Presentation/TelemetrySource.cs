@@ -29,7 +29,16 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
 
     public bool IsMock => false;
 
-    public TelemetryFrame Next(DateTimeOffset now) => Map(LastFrame = latest(now));
+    internal Func<DimmSample>? ReadDimms { get; init; }
+
+    public TelemetryFrame Next(DateTimeOffset now)
+    {
+        var raw = latest(now);
+        var ram = ReadDimms?.Invoke();
+        LastFrame = ram is null ? raw : raw with { Sources = [.. raw.Sources, ram.Status] };
+        var frame = Map(LastFrame);
+        return ram is null ? frame : frame with { Dimms = ram };
+    }
 
     public string Describe() => Describe(LastFrame?.Sources ?? []);
 

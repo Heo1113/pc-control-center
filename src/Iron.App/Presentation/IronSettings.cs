@@ -22,6 +22,7 @@ public sealed class IronSettings
 
     public double RefreshIntervalMs { get; set; } = 1000;
     public bool HalfWidth { get; set; }
+    public bool StartMaximized { get; set; }
 
     /// <summary>overview | processes | settings (power | devices only with the external devices on).</summary>
     public string LastTab { get; set; } = "overview";

@@ -287,10 +287,18 @@ public sealed partial class ShellViewModel : ObservableObject
     public bool IsCompact => Layout == LayoutMode.Compact;
     public bool IsNarrow => Layout == LayoutMode.Narrow;
 
-    /// <summary>The window fills the work area (true) or its half (false); the title bar button switches.</summary>
-    [ObservableProperty] public partial bool IsHalfWidth { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHalfWidth))]
+    public partial WindowLayout PreferredLayout { get; set; } = WindowLayout.Viewer;
 
-    partial void OnIsHalfWidthChanged(bool value) => NotifySettingsChanged();
+    partial void OnPreferredLayoutChanged(WindowLayout value) => NotifySettingsChanged();
+
+    // Keep the original half-width setting readable by existing kits.
+    public bool IsHalfWidth
+    {
+        get => PreferredLayout == WindowLayout.Half;
+        set => PreferredLayout = value ? WindowLayout.Half : WindowLayout.Viewer;
+    }
 
     // ---- mock badge, status, diagnostics -----------------------------------------------------------------------------
 
@@ -398,6 +406,7 @@ public sealed partial class ShellViewModel : ObservableObject
             TariffKrwPerKwh = Tariff.Current,
             RefreshIntervalMs = IntervalMs.Value,
             HalfWidth = IsHalfWidth,
+            StartMaximized = PreferredLayout == WindowLayout.Full,
             LastTab = tab.ToString().ToLowerInvariant(),
             ProcessFilter = Processes.Filter,
             ShowSoftwareAdapter = Processes.ShowSoftwareAdapter,
@@ -432,7 +441,8 @@ public sealed partial class ShellViewModel : ObservableObject
             }
 
             Restore(IntervalMs, settings.RefreshIntervalMs, notes);
-            IsHalfWidth = settings.HalfWidth;
+            PreferredLayout = settings.HalfWidth ? WindowLayout.Half
+                : settings.StartMaximized ? WindowLayout.Full : WindowLayout.Viewer;
             ShowExternalDevices = settings.ShowExternalDevices;
             _savedExternal = null;
             Processes.ShowSoftwareAdapter = settings.ShowSoftwareAdapter;
@@ -725,6 +735,9 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
+    internal History CpuHeat { get; } = new();
+    internal History[] DimmHeat { get; } = [new(), new(), new(), new()];
+
     private void Ingest(TelemetryFrame frame, bool counts)
     {
         frame = CurrentValues(frame);
@@ -734,6 +747,12 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             var attachedPower = frame.WireView.AttachedGpuIndex is int ai && ai >= 0 && ai < frame.Gpus.Count ? frame.Gpus[ai].PowerW : null;
             _nvmlPower.Add(frame.Timestamp, attachedPower);
+            if (frame.Dimms is { } ram)
+            {
+                CpuHeat.Add(frame.Timestamp, frame.Cpu.TctlC);
+                for (int i = 0; i < ram.Values.Count; i++)
+                    DimmHeat[i].Add(frame.Timestamp, ram.Values[i]);
+            }
             _wireViewPower.Add(frame.Timestamp, frame.WireView.Connected && WireView.Port == PortState.Active ? frame.WireView.PowerW : null);
             foreach (var card in Gpus)
             {
@@ -916,7 +935,8 @@ public sealed partial class ShellViewModel : ObservableObject
         }
 
         // every part of a tile carries its label, so an unknown part reads "온도 N/A", never a bare dash (UI_SPEC §6.3)
-        var cpuPower = frame.Cpu.PackagePowerW is double pkg ? " · " + Fmt.Int(pkg) + " W" : "";
+        var cpuPower = frame.Cpu.PackagePowerW is double pkg ? " · " + Fmt.Int(pkg) + " W"
+            : _source.Sources.Any(s => s.Name == CpuPackageSample.Source) ? " · 전력 N/A" : "";
         Cpu.Set(frame.Cpu.LoadPercent is double load ? Fmt.Percent2(load) : Fmt.Of(null, system, _ => ""),
             "온도 " + Fmt.Of(frame.Cpu.TctlC, system, v => Fmt.Celsius(v)) + cpuPower,
             frame.Cpu.LoadPercent / 100.0, missing: system && frame.Cpu.LoadPercent is null);
@@ -926,7 +946,7 @@ public sealed partial class ShellViewModel : ObservableObject
                 ? ram.TotalGb is double totalRam ? $"{Fmt.Int(used)} / {Fmt.Int(totalRam)} GB" : $"{Fmt.Int(used)} GB / {Fmt.Unknown}"
                 : Fmt.Of(null, system, _ => ""),
             ram.UsedGb is double u && ram.TotalGb is > 0 and double t ? Fmt.Int(u / t * 100) + "%" : "",
-            ram.TotalGb is > 0 ? ram.UsedGb / ram.TotalGb : null, missing: system && ram.UsedGb is null);
+            ram.TotalGb is > 0 ? ram.UsedGb / ram.TotalGb : null, toolTip: frame.Dimms?.Detail, missing: system && ram.UsedGb is null);
 
         var ssd = frame.Ssd;
         Ssd.Set(Fmt.Of(ssd.TemperatureC, system, v => Fmt.Celsius(v)),

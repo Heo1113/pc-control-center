@@ -15,6 +15,7 @@ public sealed class InstrumentPanel : StackPanel
     private readonly UniformGrid _hosts = new() { Columns = 3 };
     private ShellViewModel? _shell;
     private InstrumentLayout? _layout;
+    internal event Action? RamRequested;
 
     public InstrumentPanel()
     {
@@ -32,7 +33,12 @@ public sealed class InstrumentPanel : StackPanel
         for (var index = 0; index < 3; index++)
         {
             var host = new InstrumentHost(index);
-            host.Click += (_, _) => _shell?.OpenDiagnostics();
+            bool isRam = index == 1;
+            host.Click += (_, _) =>
+            {
+                if (isRam && _shell?.Latest?.Dimms is not null) RamRequested?.Invoke();
+                else _shell?.OpenDiagnostics();
+            };
             _hosts.Children.Add(host);
         }
 
@@ -120,7 +126,7 @@ public sealed class InstrumentPanel : StackPanel
     {
         var (columns, gap, height) = (layout.Columns, layout.Gap, layout.SlabHeight);
         _viewport.MaxHeight = 2 * height + gap + 1;
-        _viewport.Margin = new Thickness(0, 0, 0, Math.Clamp(Math.Round((_shell!.ClientHeight + 32) * .011), 5, 14));
+        _viewport.Margin = new Thickness(0, 0, 0, Math.Clamp(Math.Round(layout.HostHeight * .16), 5, 12));
         _deck.ColumnDefinitions.Clear();
         _deck.RowDefinitions.Clear();
         for (var i = 0; i < columns; i++)
@@ -188,9 +194,11 @@ internal sealed class InstrumentHost(int index) : InstrumentFace
         var ram = new MemoryScale(live ? f?.Ram.UsedGb : null, live ? f?.Ram.TotalGb : null);
         var reading = index switch
         {
-            0 => (Of(live ? f?.Cpu.LoadPercent : null), "온도 " + Of(f?.Cpu.TctlC, "°C"),
+            0 => (Of(live ? f?.Cpu.LoadPercent : null), vm.Cpu.Sub,
                 live ? f?.Cpu.LoadPercent / 100 : null, vm.Cpu.Label + " · " + vm.Cpu.Sub),
-            1 => (ram.Used.HasValue ? Fmt.One(ram.Used) : Fmt.Unknown, "/ " + Of(ram.Total, " GB"), ram.Ratio, vm.Ram.Sub),
+            1 => (ram.Used.HasValue ? Fmt.One(ram.Used) : Fmt.Unknown,
+                "/ " + Of(ram.Total, " GB") + (f?.Dimms is { } d ? " · " + d.Summary : ""),
+                ram.Ratio, vm.Ram.ToolTip ?? vm.Ram.Sub),
             _ => (Of(f?.Ssd.TemperatureC), "읽기 " + Of(live ? f?.Ssd.ReadMBps : null, " MB/s"), null, vm.Ssd.ToolTip),
         };
 
@@ -198,7 +206,8 @@ internal sealed class InstrumentHost(int index) : InstrumentFace
         {
             _reading = reading;
             Describe($"{_name}  {_reading.Value}{(_reading.Value == Fmt.Unknown ? "" : _unit)}  {_reading.Note}",
-                (string.IsNullOrEmpty(_reading.Help) ? "" : _reading.Help + "\n") + "수집 상태 열기");
+                (string.IsNullOrEmpty(_reading.Help) ? "" : _reading.Help + "\n") +
+                (index == 1 && f?.Dimms is not null ? "클릭 · CPU와 램 온도 추세" : "수집 상태 열기"));
             InvalidateVisual();
         }
     }
@@ -234,8 +243,14 @@ internal sealed class InstrumentHost(int index) : InstrumentFace
         x += Value(dc, _reading.Value, _unit, Math.Min(h * .63, Math.Clamp(w * .063, 20, 34)),
             Fore, x, y, w * .41, unitRatio: .58) + 8;
         var rest = w - pad - x;
-        x += Text(dc, _reading.Note, Ui, font * .93, Muted, x, y, rest) + 12;
-        if (_reading.Ratio is >= 0 and <= 1 and double fraction && w > 325)
+        var note = _reading.Note;
+        if (index == 1 && rest < 153)
+        {
+            int split = note.IndexOf(" · ", StringComparison.Ordinal);
+            if (split > 0) note = note[(split + 3)..];
+        }
+        x += Text(dc, note, Ui, font * .93, Muted, x, y, rest) + 12;
+        if (_reading.Ratio is >= 0 and <= 1 and double fraction && w > 325 && w - x - pad >= 48)
         {
             var width = Math.Min(.24 * w, w - x - pad);
             Bar(dc, w - width - pad, y - 4, width, 8, fraction, 16, 2, HostFill, HostTrack);

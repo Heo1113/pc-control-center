@@ -87,13 +87,15 @@ internal readonly record struct InstrumentLayout(
         var single = count == 1 && width >= 865;
         var inline = !folded && rows > 1 && (height < 735 || width < 910);
         var gap = rows > 1 || small ? 5 : Math.Clamp(Math.Round(width * .0085), 7, 16);
-        var host = small ? 36 : Math.Clamp(Math.Round((height + 32) * .0615), 42, 72);
+        var host = small ? 36 : Math.Clamp(Math.Round(height * .057), 42, 72);
+        // Bound the full two-GPU scale by available height, including in wide, floating windows.
+        var normal = Math.Min((height + 32) * .174 + width * .060, height * .27 - 30);
         var slab = folded ? (width < 960 ? 54 : 61)
             : inline ? 98
             : rows > 1 ? 162
             : single ? Math.Clamp(Math.Round((height + 32) * .184), 118, 185)
             : small ? 145
-            : Math.Clamp(Math.Round((height + 32) * .174 + width * .060), 177, 283);
+            : Math.Clamp(Math.Round(normal), 174, 283);
         return new(columns, gap, slab, host, inline, folded, single, small);
     }
 }

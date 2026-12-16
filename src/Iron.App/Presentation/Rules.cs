@@ -88,6 +88,8 @@ public enum GpuCardSize
 
 public static class LayoutRules
 {
+    public static double WindowInset(double width) => Math.Clamp(Math.Round(width * .0125), 12, 30);
+
     public const double CompactBelowDip = 1200;
     public const double NarrowBelowDip = 960;
 

@@ -50,7 +50,7 @@
         <Button x:Name="TrayButton" DockPanel.Dock="Right" Style="{StaticResource RailButton}" ToolTip="트레이로 숨기기 · T 팝업" AutomationProperties.Name="트레이로 숨기기" Padding="6,0">
           <Path Stroke="{StaticResource ink}" StrokeThickness="1.4" Data="M0,12 L3,2 H13 L16,12 Z M1,8 H5 L6,10 H10 L11,8 H15"/>
         </Button>
-        <Button x:Name="LayoutButton" DockPanel.Dock="Right" Style="{StaticResource RailButton}" AutomationProperties.Name="전체 폭과 반폭 전환" ToolTip="전체 폭 / 반폭" Padding="6,0">
+        <Button x:Name="LayoutButton" DockPanel.Dock="Right" Style="{StaticResource RailButton}" AutomationProperties.Name="기본 크기, 반폭, 최대화 전환" ToolTip="기본 크기 → 반폭 → 최대화  ·  Ctrl+0 기본 크기로 복귀" Padding="6,0">
           <Path Stroke="{StaticResource quiet}" StrokeThickness="1.4" Data="M0,0 H15 V12 H0 Z M7.5,0 V12"/>
         </Button>
         <Button x:Name="StateButton" DockPanel.Dock="Right" Style="{StaticResource RailButton}" ToolTip="{Binding StatusToolTip}" Padding="5,0"

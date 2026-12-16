@@ -160,6 +160,7 @@ public sealed record TelemetryFrame
     public required IReadOnlyList<GpuReading> Gpus { get; init; }
     public CpuReading Cpu { get; init; } = new(null, null, null, null);
     public RamReading Ram { get; init; } = new(null, null);
+    internal DimmSample? Dimms { get; init; }
     public SsdReading Ssd { get; init; } = new(null, null);
     public WireViewReading WireView { get; init; } = WireViewReading.None;
     public FluxReading Flux { get; init; } = new(false, false);

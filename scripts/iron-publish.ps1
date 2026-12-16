@@ -39,6 +39,7 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 Get-ChildItem $out -Filter *.pdb | Remove-Item -Force
 if (-not (Test-Path (Join-Path $out 'Iron.App.exe'))) { throw 'Iron.App.exe was not produced' }
 Copy-Item (Join-Path $root 'docs/IRON_FINAL_WPF.md') (Join-Path $out 'IRON_실측_사용법.md')
+Copy-Item (Join-Path $root 'scripts/IRON-DIMM.cmd') (Join-Path $out 'IRON-DIMM.cmd')
 $exe = Join-Path $out 'Iron.App.exe'
 "$((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())  Iron.App.exe" | Set-Content "$exe.sha256" -Encoding ascii
 

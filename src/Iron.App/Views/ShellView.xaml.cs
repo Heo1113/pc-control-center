@@ -26,6 +26,12 @@ public partial class ShellView : UserControl
     public ShellView()
     {
         InitializeComponent();
+        Instruments.RamRequested += () =>
+        {
+            if (DataContext is not ShellViewModel vm) return;
+            vm.IsTrend = true;
+            Timeline.ShowTemperatures();
+        };
         ApplyLayout(LayoutMode.Full);
         SizeChanged += (_, e) => ApplyLayout(LayoutRules.For(e.NewSize.Width), width: e.NewSize.Width, height: e.NewSize.Height);
         DataContextChanged += (_, args) =>
@@ -132,7 +138,7 @@ public partial class ShellView : UserControl
         Keys.Text = vm.IsTrend ? "← →  시점     End  현재     G  복귀     T  트레이"
             : vm.IsOverview || vm.IsProcesses
                 ? vm.LayoutWidth < 930 ? "/ 검색   [ ] GPU   ↵ 상세   G 추세   T 트레이"
-                    : "/  검색      [ ]  GPU      ↑↓  이동      ↵  상세      G  추세      T  트레이"
+                    : "/  검색      [ ]  GPU      ↑↓  이동      ↵  상세      G  추세      T  트레이      Ctrl+0  기본 크기"
                 : "Esc  계측      G  추세      T  트레이";
     }
 
@@ -175,10 +181,12 @@ public partial class ShellView : UserControl
     {
         var tight = h is > 0 and < 625;
         var compact = w < 970;
-        double inset = Math.Clamp(Math.Round(w * .014), 12, 30);
-        double gap = tight ? 5 : Math.Clamp(Math.Round(w * .007), 6, 14);
-        Bar.Margin = new Thickness(inset, tight ? 4 : compact ? 5 : 8, inset, tight ? 4 : compact ? 5 : 8);
-        Header.Height = tight ? 39 : compact ? 46 : Math.Clamp(Math.Round(w * .045), 54, 70);
+        double inset = LayoutRules.WindowInset(w);
+        // Keep room for the process list when the window is wide but not full height.
+        double gap = tight ? 5 : Math.Clamp(Math.Round(Math.Min(w * .007, h * .008)), 6, 14);
+        Header.Height = tight ? 39 : compact ? 46 : Math.Min(Math.Clamp(Math.Round(w * .045), 54, 70), Math.Max(46, Math.Round(h * .062)));
+        var padY = tight ? 4 : compact ? 5 : Header.Height < 54 ? 6 : 8;
+        Bar.Margin = new Thickness(inset, padY, inset, padY);
         Logo.Width = compact ? 88 : Math.Clamp(w * .103, 110, 158);
         Logo.Height = Logo.Width / 4.5;
         Signature.Visibility = w >= 1030 ? Visibility.Visible : Visibility.Collapsed;
@@ -194,7 +202,7 @@ public partial class ShellView : UserControl
         }
         ContentArea.Margin = new Thickness(inset, gap, inset, gap);
         Space.Height = new GridLength(gap);
-        Footer.Height = tight ? 22 : compact ? 27 : Math.Clamp(w * .026, 31, 41);
+        Footer.Height = tight ? 22 : compact ? 27 : Math.Min(Math.Clamp(w * .026, 31, 41), Math.Max(26, Math.Round(h * .034)));
         Footer.Margin = new Thickness(inset, 0, inset, 0);
         Footer.SetValue(TextElement.FontSizeProperty, Math.Clamp(w * .0095, 11, 14));
     }

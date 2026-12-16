@@ -23,6 +23,7 @@ public partial class App : Application
     private MainWindow? _window;
     private DispatcherTimer? _timer;
     private Iron.Stage2.Stage2Collector? _collector;
+    private PawnCpuReader? _cpu;
     private SettingsAutoSave? _settingsSave;
 
     public App()
@@ -136,7 +137,13 @@ public partial class App : Application
             // Stage 2: the real readers on their own threads; the UI timer only takes their newest values
             var collector = _collector = new Iron.Stage2.Stage2Collector(RealProbe.OptionsOf(options));
             collector.Start();
-            real = new RealTelemetrySource(collector.Latest);
+            var ram = options.RamDimms > 0 ? new PawnDimmReader(options.RamDimms, () => collector.IsBackground) : null;
+            var cpu = _cpu = options.CpuPawnIo ? new PawnCpuReader(() => collector.Intervals.Hardware, ram) : null;
+            real = new RealTelemetrySource(now =>
+            {
+                var frame = collector.Latest(now);
+                return cpu is null ? frame : cpu.Apply(frame);
+            }) { ReadDimms = ram is null ? null : ram.Latest };
             identities = new RealProcessIdentityProvider(pid => collector.Resolver is { } r && r.TryGetByPid(pid, out var info) ? info : null);
         }
 
@@ -175,18 +182,21 @@ public partial class App : Application
 
         // the collector follows the window: slower periods in the background, the USB scan only with the external devices shown
         vm.BackgroundChanged += background => _collector?.SetBackground(background);
-        vm.ExternalDevicesChanged += on => _collector?.SetDetectExternalDevices(on);
-        _collector?.SetDetectExternalDevices(vm.ShowExternalDevices);
+        if (!options.CpuPawnIo)
+        {
+            vm.ExternalDevicesChanged += on => _collector?.SetDetectExternalDevices(on);
+            _collector?.SetDetectExternalDevices(vm.ShowExternalDevices);
+        }
 
         vm.Tick();
 
-        var layout = options.LayoutGiven ? options.Layout : vm.IsHalfWidth ? WindowLayout.Half : WindowLayout.Full;
+        var layout = options.LayoutGiven ? options.Layout : vm.PreferredLayout;
         _window = new MainWindow(vm, layout);
         MainWindow = _window;
         _window.DevicesOrPowerChanged += reason => _collector?.InvalidateDiskList(reason); // only marks the list; never reads it here
         _popup = new TrayPopup(vm, ShowMain);
         _window.PopupRequested += () => _popup.Toggle();
-        _tray = new TrayIcon(vm, ShowMain, () => _popup.Toggle(), () => ExitApp(0));
+        _tray = new TrayIcon(vm, _window, () => _popup.Toggle(), () => ExitApp(0));
         _window.HiddenToTray += (_, _) => _tray?.ShowHintOnce();
 
         _timer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = vm.EffectiveInterval };
@@ -229,6 +239,7 @@ public partial class App : Application
         _timer?.Stop();
         _settingsSave?.Flush(); // the last change, without waiting for the one-second delay
         _settingsSave?.Dispose();
+        _cpu?.Dispose();
         _collector?.Dispose();
         if (_collector?.ShutdownReport is { } report && report != "정상 종료")
         {
