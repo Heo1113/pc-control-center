@@ -13,9 +13,19 @@ public sealed record PowerTotal(double? TotalW, int Reported, int Expected)
 
     public static PowerTotal Of(IReadOnlyList<GpuReading> gpus)
     {
-        var valid = gpus.Where(g => g.PowerW is double w && double.IsFinite(w) && w >= 0).Select(g => g.PowerW!.Value).ToList();
-        var complete = gpus.Count > 0 && valid.Count == gpus.Count;
-        return new PowerTotal(complete ? valid.Sum() : null, valid.Count, gpus.Count);
+        var sum = 0.0;
+        var reported = 0;
+        for (var i = 0; i < gpus.Count; i++)
+        {
+            if (gpus[i].PowerW is double w && double.IsFinite(w) && w >= 0)
+            {
+                sum += w;
+                reported++;
+            }
+        }
+
+        var complete = gpus.Count > 0 && reported == gpus.Count;
+        return new PowerTotal(complete ? sum : null, reported, gpus.Count);
     }
 
     /// <summary>Board power × rate for one hour (an estimate of GPU board power only). Null unless complete.</summary>

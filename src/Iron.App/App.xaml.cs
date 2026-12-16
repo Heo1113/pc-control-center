@@ -1,4 +1,4 @@
-﻿using System.Threading;
+using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using Iron.App.Hosting;
@@ -226,6 +226,10 @@ public partial class App : Application
         if (!options.StartInTray || options.SmokeTestTo is not null)
         {
             _window.Show();
+        }
+        else
+        {
+            vm.IsWindowVisible = false;
         }
 
         if (options.SmokeTestTo is { } dir)

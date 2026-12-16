@@ -61,6 +61,9 @@ public sealed partial class ProcessRowViewModel
 /// <summary>WDDM projection over the current snapshot. Refiltering does not query any sensors.</summary>
 public sealed partial class ProcessListViewModel
 {
+    private long _projectionVersion;
+    private readonly Dictionary<string, string?> _prevIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _prevUnmapped = new(StringComparer.Ordinal);
     private bool _syncing;
     private bool _resettingFilter;
     private ((int Pid, long StartTicks) Instance, string Device, string AdapterId)? _jump;
@@ -68,6 +71,7 @@ public sealed partial class ProcessListViewModel
     private readonly Dictionary<string, int> _gpuIndices = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ProcessReading> _leaders = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _unmapped = new(StringComparer.Ordinal);
+    private readonly List<string> _unmappedScratch = [];
     private static readonly ProcessSort DefaultOrder = new(ProcessField.Dedicated);
 
     [ObservableProperty] public partial bool DetailOpen { get; set; } = true;
@@ -83,12 +87,16 @@ public sealed partial class ProcessListViewModel
     private int IndexOf(AdapterUsage usage) => !usage.IsSoftwareAdapter && CanMap(usage.Adapter)
         && _ids.GetValueOrDefault(usage.Adapter) == usage.Id ? _gpuIndices[usage.Adapter] : -1;
 
+    private int IndexOf(string adapter, string id, bool isSoftware) => !isSoftware && CanMap(adapter)
+        && _ids.GetValueOrDefault(adapter) == id ? _gpuIndices[adapter] : -1;
+
     private double? Ratio(int index, double? amount) => index >= 0 && index < _gpuVram.Count
         && _gpuVram[index] is > 0 and < double.PositiveInfinity and double capacity
         && amount is >= 0 and double value && value <= capacity ? value / capacity : null;
 
     private void RebuildMap()
     {
+        _mapStale = false;
         _gpuIndices.Clear();
         _leaders.Clear();
         _ids.Clear();
@@ -102,49 +110,140 @@ public sealed partial class ProcessListViewModel
             }
         }
 
-        foreach (var p in _latest)
+        void VisitUsage(ProcessReading p, string adapter, string id, double? dedicatedGb, bool isSoftware, AdapterUsage? explicitUsage)
         {
-            foreach (var u in p.Usages)
+            if (isSoftware)
             {
-                if (u.IsSoftwareAdapter)
-                {
-                    continue;
-                }
+                return;
+            }
 
-                if (_ids.TryGetValue(u.Adapter, out var id) && id != u.Id)
-                {
-                    _ids[u.Adapter] = null;
-                    _leaders.Remove(u.Adapter);
-                }
-                else
-                {
-                    _ids[u.Adapter] = u.Id;
-                }
+            if (_ids.TryGetValue(adapter, out var existingId) && existingId != id)
+            {
+                _ids[adapter] = null;
+                _leaders.Remove(adapter);
+            }
+            else
+            {
+                _ids[adapter] = id;
+            }
 
-                if (!CanMap(u.Adapter) || u.DedicatedGb is not (>= 0 and < double.PositiveInfinity))
-                {
-                    continue;
-                }
+            if (!CanMap(adapter) || dedicatedGb is not (>= 0 and < double.PositiveInfinity))
+            {
+                return;
+            }
 
-                if (!_leaders.TryGetValue(u.Adapter, out var last) || u.DedicatedGb > last.DedicatedGb
-                    || (u.DedicatedGb == last.DedicatedGb && p.Pid < last.Pid))
+            if (!_leaders.TryGetValue(adapter, out var last) || dedicatedGb > last.DedicatedGb
+                || (dedicatedGb == last.DedicatedGb && p.Pid < last.Pid))
+            {
+                _leaders[adapter] = explicitUsage is null ? p : p.On(explicitUsage);
+            }
+        }
+
+        for (var i = 0; i < _latest.Count; i++)
+        {
+            var p = _latest[i];
+            VisitUsage(p, p.Adapter, p.ShownId, p.DedicatedGb, p.IsSoftwareAdapter, null);
+            if (p.OtherAdapters is { Count: > 0 } others)
+            {
+                for (var j = 0; j < others.Count; j++)
                 {
-                    _leaders[u.Adapter] = p.Shown.Id == u.Id ? p : p.On(u);
+                    var u = others[j];
+                    VisitUsage(p, u.Adapter, u.Id, u.DedicatedGb, u.IsSoftwareAdapter, u);
                 }
             }
         }
 
-        foreach (var u in _latest.SelectMany(p => p.Usages).Where(u => !u.IsSoftwareAdapter && IndexOf(u) < 0).OrderBy(u => u.Id, StringComparer.Ordinal))
+        _unmappedScratch.Clear();
+        for (var i = 0; i < _latest.Count; i++)
         {
-            _unmapped.TryAdd(u.Id, _unmapped.Count);
+            var p = _latest[i];
+            if (!p.IsSoftwareAdapter && IndexOf(p.Adapter, p.ShownId, false) < 0)
+            {
+                _unmappedScratch.Add(p.ShownId);
+            }
+
+            if (p.OtherAdapters is { Count: > 0 } others)
+            {
+                for (var j = 0; j < others.Count; j++)
+                {
+                    var u = others[j];
+                    if (!u.IsSoftwareAdapter && IndexOf(u.Adapter, u.Id, false) < 0)
+                    {
+                        _unmappedScratch.Add(u.Id);
+                    }
+                }
+            }
         }
+
+        if (_unmappedScratch.Count > 1)
+        {
+            _unmappedScratch.Sort(StringComparer.Ordinal);
+        }
+
+        for (var i = 0; i < _unmappedScratch.Count; i++)
+        {
+            _unmapped.TryAdd(_unmappedScratch[i], _unmapped.Count);
+        }
+
+        if (!DictEquals(_ids, _prevIds) || !DictEquals(_unmapped, _prevUnmapped))
+        {
+            _prevIds.Clear();
+            foreach (var kv in _ids) _prevIds[kv.Key] = kv.Value;
+            _prevUnmapped.Clear();
+            foreach (var kv in _unmapped) _prevUnmapped[kv.Key] = kv.Value;
+            _projectionVersion++;
+        }
+    }
+
+    private static bool DictEquals<TVal>(Dictionary<string, TVal> a, Dictionary<string, TVal> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        var eq = EqualityComparer<TVal>.Default;
+        foreach (var (k, v) in a)
+        {
+            if (!b.TryGetValue(k, out var bv) || !eq.Equals(v, bv))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public ProcessReading? LeaderOn(string gpuName) => _leaders.GetValueOrDefault(gpuName);
 
-    public AdapterUsage? SelectedOn(string gpuName) => Selected is { } row && CanMap(gpuName)
-        ? row.Reading.Usages.FirstOrDefault(u => !u.IsSoftwareAdapter && u.Id == _ids.GetValueOrDefault(gpuName))
-        : null;
+    public AdapterUsage? SelectedOn(string gpuName)
+    {
+        if (Selected is not { } row || !CanMap(gpuName))
+        {
+            return null;
+        }
+
+        var targetId = _ids.GetValueOrDefault(gpuName);
+        var r = row.Reading;
+        if (!r.IsSoftwareAdapter && r.ShownId == targetId)
+        {
+            return r.Shown;
+        }
+
+        if (r.OtherAdapters is { Count: > 0 } others)
+        {
+            for (var i = 0; i < others.Count; i++)
+            {
+                var u = others[i];
+                if (!u.IsSoftwareAdapter && u.Id == targetId)
+                {
+                    return u;
+                }
+            }
+        }
+
+        return null;
+    }
 
     public bool RejectJump(string message)
     {
@@ -223,14 +322,60 @@ public sealed partial class ProcessListViewModel
 
     private void PrepareColumns()
     {
-        var software = ShowSoftwareAdapter ? _latest.SelectMany(p => p.Usages).Where(u => u.IsSoftwareAdapter)
-            .Select(u => u.Id).Distinct(StringComparer.Ordinal).Take(2).ToArray() : [];
+        string[] software;
+        if (!ShowSoftwareAdapter)
+        {
+            software = [];
+        }
+        else
+        {
+            string? firstSw = null;
+            string? secondSw = null;
+            for (var i = 0; i < _latest.Count && secondSw is null; i++)
+            {
+                var p = _latest[i];
+                if (p.IsSoftwareAdapter)
+                {
+                    var id = p.ShownId;
+                    if (firstSw is null) firstSw = id;
+                    else if (!string.Equals(firstSw, id, StringComparison.Ordinal)) secondSw = id;
+                }
+
+                if (p.OtherAdapters is { Count: > 0 } others)
+                {
+                    for (var j = 0; j < others.Count && secondSw is null; j++)
+                    {
+                        var u = others[j];
+                        if (u.IsSoftwareAdapter)
+                        {
+                            var id = u.Id;
+                            if (firstSw is null) firstSw = id;
+                            else if (!string.Equals(firstSw, id, StringComparison.Ordinal)) secondSw = id;
+                        }
+                    }
+                }
+            }
+
+            software = secondSw is not null ? [firstSw!, secondSw] : firstSw is not null ? [firstSw] : [];
+        }
+
         var total = _gpuNames.Count + _unmapped.Count + software.Length;
         var compare = Filter == All && total is >= 2 and <= 4 && software.Length <= 1
             && (_gpuNames.Count == 1 || ShowGpuFilters) && _gpuNames.All(CanMap);
-        int[] columns = compare ? [.. Enumerable.Range(0, _gpuNames.Count),
-            .. Enumerable.Range(WddmColumn, _unmapped.Count)] : [-1];
-        if (compare && software.Length == 1) columns = [.. columns, SoftwareColumn];
+        int[] columns;
+        if (!compare)
+        {
+            columns = [-1];
+        }
+        else
+        {
+            var len = _gpuNames.Count + _unmapped.Count + (software.Length == 1 ? 1 : 0);
+            columns = new int[len];
+            var k = 0;
+            for (var i = 0; i < _gpuNames.Count; i++) columns[k++] = i;
+            for (var i = 0; i < _unmapped.Count; i++) columns[k++] = WddmColumn + i;
+            if (software.Length == 1) columns[k] = SoftwareColumn;
+        }
 
         // Losing or replacing an adapter must not transfer a sort to an unrelated LUID.
         if (compare && (_unmapped.Count != 0 || software.Length != 0))
@@ -244,15 +389,52 @@ public sealed partial class ProcessListViewModel
         {
             ResetSort();
             Columns = columns;
+            _projectionVersion++;
         }
     }
 
     private void Project(ProcessRowViewModel row)
     {
         var reading = row.Reading;
-        var uses = reading.Usages.Where(u => ShowSoftwareAdapter || !u.IsSoftwareAdapter)
-            .OrderBy(u => IndexOf(u) < 0 ? int.MaxValue : IndexOf(u)).ThenBy(u => u.Id, StringComparer.Ordinal).ToArray();
-        static ProcessAllocation[] Cells(int count) => [.. Enumerable.Range(0, count).Select(_ => new ProcessAllocation())];
+        var shown = reading.Shown;
+        AdapterUsage[] uses;
+        if (reading.OtherAdapters is not { Count: > 0 })
+        {
+            uses = ShowSoftwareAdapter || !shown.IsSoftwareAdapter ? [shown] : [];
+        }
+        else
+        {
+            var list = new List<AdapterUsage>(1 + reading.OtherAdapters.Count);
+            if (ShowSoftwareAdapter || !shown.IsSoftwareAdapter) list.Add(shown);
+            for (var i = 0; i < reading.OtherAdapters.Count; i++)
+            {
+                var u = reading.OtherAdapters[i];
+                if (ShowSoftwareAdapter || !u.IsSoftwareAdapter) list.Add(u);
+            }
+
+            if (list.Count > 1)
+            {
+                list.Sort((a, b) =>
+                {
+                    var ia = IndexOf(a);
+                    var ib = IndexOf(b);
+                    var ca = ia < 0 ? int.MaxValue : ia;
+                    var cb = ib < 0 ? int.MaxValue : ib;
+                    var cmp = ca.CompareTo(cb);
+                    return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Id, b.Id);
+                });
+            }
+
+            uses = [.. list];
+        }
+
+        static ProcessAllocation[] Cells(int count)
+        {
+            var arr = new ProcessAllocation[count];
+            for (var i = 0; i < count; i++) arr[i] = new ProcessAllocation();
+            return arr;
+        }
+
         if (row.Cells.Length != Columns.Length)
         {
             row.Cells = Cells(Columns.Length);
@@ -264,31 +446,84 @@ public sealed partial class ProcessListViewModel
 
         string Label(AdapterUsage u) => u.IsSoftwareAdapter ? "SW" : IndexOf(u) is >= 0 and var index
             ? index.ToString("00", CultureInfo.InvariantCulture) : "W" + _unmapped.GetValueOrDefault(u.Id);
+        var shownId = shown.Id;
         for (var i = 0; i < uses.Length; i++)
         {
             var u = uses[i];
             var index = IndexOf(u);
-            row.Details[i].Update(u, Label(u), index, Ratio(index, u.DedicatedGb), u.Id == reading.Shown.Id);
+            row.Details[i].Update(u, Label(u), index, Ratio(index, u.DedicatedGb), u.Id == shownId);
         }
 
         for (var i = 0; i < Columns.Length; i++)
         {
             var column = Columns[i];
-            var u = column < 0 ? reading.Shown : uses.FirstOrDefault(x => InColumn(x, column));
+            AdapterUsage? u = null;
+            if (column < 0)
+            {
+                u = shown;
+            }
+            else
+            {
+                for (var j = 0; j < uses.Length; j++)
+                {
+                    if (InColumn(uses[j], column))
+                    {
+                        u = uses[j];
+                        break;
+                    }
+                }
+            }
+
             var index = u is null ? -1 : IndexOf(u);
             row.Cells[i].Update(u, u is null ? "" : Label(u), index, Ratio(index, u?.DedicatedGb), false);
         }
 
-        row.DeviceIds = string.Join('·', uses.Select(u => IndexOf(u) >= 0 ? IndexOf(u).ToString(CultureInfo.InvariantCulture) : Label(u)));
-        row.EngineDevice = "GPU " + Label(reading.Shown);
+        if (uses.Length == 1)
+        {
+            var u = uses[0];
+            var idx = IndexOf(u);
+            row.DeviceIds = idx >= 0 ? idx.ToString(CultureInfo.InvariantCulture) : Label(u);
+            var d = row.Details[0];
+            row.Accessibility = $"{row.Identity?.Name ?? row.Name} · PID {row.Pid} · GPU {d.Label}, 전용 {d.Dedicated} GB, 공유 {d.Shared} GB, {d.Load}";
+        }
+        else
+        {
+            row.DeviceIds = string.Join('·', uses.Select(u => IndexOf(u) >= 0 ? IndexOf(u).ToString(CultureInfo.InvariantCulture) : Label(u)));
+            row.Accessibility = $"{row.Identity?.Name ?? row.Name} · PID {row.Pid} · " +
+                string.Join(" · ", row.Details.Select(x => $"GPU {x.Label}, 전용 {x.Dedicated} GB, 공유 {x.Shared} GB, {x.Load}"));
+        }
+
+        row.EngineDevice = "GPU " + Label(shown);
         row.Peak = LoadOf(reading) is { } percent ? ProcessRowViewModel.Percent(percent) : Fmt.Unknown;
-        row.Accessibility = $"{row.Identity?.Name ?? row.Name} · PID {row.Pid} · " +
-            string.Join(" · ", row.Details.Select(x => $"GPU {x.Label}, 전용 {x.Dedicated} GB, 공유 {x.Shared} GB, {x.Load}"));
     }
 
-    private double? LoadOf(ProcessReading p) => Filter == All
-        ? p.Usages.Where(u => (ShowSoftwareAdapter || !u.IsSoftwareAdapter) && u.UtilizationPercent is >= 0 and <= 100).Max(u => u.UtilizationPercent)
-        : p.UtilizationPercent is >= 0 and <= 100 ? p.UtilizationPercent : null;
+    private double? LoadOf(ProcessReading p)
+    {
+        if (Filter != All)
+        {
+            return p.UtilizationPercent is >= 0 and <= 100 ? p.UtilizationPercent : null;
+        }
+
+        double? max = null;
+        if ((ShowSoftwareAdapter || !p.IsSoftwareAdapter) && p.UtilizationPercent is >= 0 and <= 100 and double v0)
+        {
+            max = v0;
+        }
+
+        if (p.OtherAdapters is { Count: > 0 } others)
+        {
+            for (var i = 0; i < others.Count; i++)
+            {
+                var u = others[i];
+                if ((ShowSoftwareAdapter || !u.IsSoftwareAdapter) && u.UtilizationPercent is >= 0 and <= 100 and double v && (max is null || v > max))
+                {
+                    max = v;
+                }
+            }
+        }
+
+        return max;
+    }
 
     private void ResetSort() => Sort = DefaultOrder;
 

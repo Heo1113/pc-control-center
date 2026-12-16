@@ -18,6 +18,8 @@ internal sealed class TrayIcon : IDisposable
     private readonly ShellViewModel _vm;
     private readonly Forms.NotifyIcon _icon;
     private readonly Dictionary<StatusKind, Drawing.Icon> _icons = [];
+    private Drawing.Icon? _currentIcon;
+    private string? _currentTip;
     private bool _hintShown;
 
     /// <summary>The first hide to the tray in a session says once that IRON keeps running there.</summary>
@@ -74,7 +76,7 @@ internal sealed class TrayIcon : IDisposable
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ShellViewModel.TrayToolTip))
+        if (e.PropertyName is nameof(ShellViewModel.TrayToolTip) or nameof(ShellViewModel.Status) or nameof(ShellViewModel.SignalState))
         {
             Update();
         }
@@ -82,9 +84,24 @@ internal sealed class TrayIcon : IDisposable
 
     private void Update()
     {
-        _icon.Icon = IconFor(_vm.TrayStatus);
+        var icon = IconFor(_vm.TrayStatus);
+        if (!ReferenceEquals(_currentIcon, icon))
+        {
+            _currentIcon = icon;
+            _icon.Icon = icon;
+        }
+
         var tip = _vm.TrayToolTip;
-        _icon.Text = tip.Length <= 127 ? tip : tip[..127];
+        if (tip.Length > 127)
+        {
+            tip = tip[..127];
+        }
+
+        if (!string.Equals(_currentTip, tip, StringComparison.Ordinal))
+        {
+            _currentTip = tip;
+            _icon.Text = tip;
+        }
     }
 
     /// <summary>The app icon drawn at the tray's size, with the LED dot in the status color.</summary>

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Iron.ProcessIdentity;
 using LocalAiPerf.Core.Hardware;
 using PcControlCenter.GpuMemory;
@@ -11,27 +12,56 @@ namespace Iron.Stage2;
 /// counters are never mixed, HWiNFO only fills what NVML/Windows cannot read, a process's command line is only ever the
 /// redacted one from the identity module.
 /// </summary>
-public static class Composer
+public static partial class Composer
 {
     private const double Gb = 1024.0 * 1024 * 1024;
+    private static readonly string[] GpuPrefixes = ["NVIDIA GeForce ", "NVIDIA ", "AMD Radeon ", "AMD ", "Intel(R) "];
+
+    [GeneratedRegex(@"\((R|TM)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CpuTrademarkRegex();
+
+    [GeneratedRegex(@"Ryzen(?: Threadripper)?(?: PRO)? \d+ (\w+)|Ryzen(?: Threadripper)? (\w+)|Core (Ultra \d+ \w+|i\d-\w+)|Xeon\S* (\S+)", RegexOptions.CultureInvariant)]
+    private static partial Regex CpuModelRegex();
+
+    [GeneratedRegex(@"\s+\d+-Core Processor$|\s+Processor$|\s+CPU @.*$", RegexOptions.CultureInvariant)]
+    private static partial Regex CpuSuffixRegex();
 
     public static Stage2Frame Compose(DateTimeOffset now, HardwareSnapshot? hardware, bool gpuReaderAvailable, GpuMemorySnapshot? gpuMemory,
         HwInfoValues? hwinfo, double? diskReadBytesPerSec, Func<int, ProcessIdentityInfo?> identityOf, IReadOnlyList<SourceStatus> sources,
         string? processesUnavailable = null, Stage2Devices? devices = null, string? cpuName = null, NvmeTemperatureReading? storageTemperature = null,
-        bool? hardwareFresh = null)
+        bool? hardwareFresh = null, IReadOnlyList<Stage2Process>? precomputedProcesses = null)
     {
         var (ssdC, ssdSource, ssdDetail) = SsdTemperature(storageTemperature, hwinfo);
         var phase = hardware is null ? Stage2Phase.Initializing : gpuReaderAvailable && hardware.Gpus.Count > 0 ? Stage2Phase.Ready : Stage2Phase.NoDevice;
-        var gpus = hardware?.Gpus.OrderBy(g => g.Index).Select(g => new Stage2Gpu(
-            g.Index,
-            ShortGpuName(g.Name) ?? $"GPU {g.Index}",
-            g.TemperatureC,
-            g.PowerW,
-            g.UtilizationPercent,
-            g.MemoryUsedBytes is long used ? Math.Round(used / Gb, 2) : null,
-            g.MemoryTotalBytes is long total ? Math.Round(total / Gb, 1) : null,
-            g.GraphicsClockMhz,
-            g.PowerLimitW)).ToList() ?? [];
+        List<Stage2Gpu> gpus;
+        if (hardware is null || hardware.Gpus.Count == 0)
+        {
+            gpus = [];
+        }
+        else
+        {
+            gpus = new List<Stage2Gpu>(hardware.Gpus.Count);
+            for (var i = 0; i < hardware.Gpus.Count; i++)
+            {
+                var g = hardware.Gpus[i];
+                gpus.Add(new Stage2Gpu(
+                    g.Index,
+                    ShortGpuName(g.Name) ?? $"GPU {g.Index}",
+                    g.TemperatureC,
+                    g.PowerW,
+                    g.UtilizationPercent,
+                    g.MemoryUsedBytes is long used ? Math.Round(used / Gb, 2) : null,
+                    g.MemoryTotalBytes is long total ? Math.Round(total / Gb, 1) : null,
+                    g.GraphicsClockMhz,
+                    g.PowerLimitW));
+            }
+
+            if (gpus.Count > 1)
+            {
+                gpus.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+            }
+        }
+
         var system = hardware?.System;
         return new Stage2Frame
         {
@@ -48,7 +78,7 @@ public static class Composer
             NvmeDisks = storageTemperature?.Disks ?? [],
             SsdReadMBps = diskReadBytesPerSec is double b ? Math.Round(b / (1024 * 1024), 1) : null,
             WireView = hwinfo is { WireView.Connected: true } h ? h.WireView with { Sequence = h.Sequence } : Stage2WireView.None,
-            Processes = gpuMemory is null ? [] : Processes(gpuMemory, identityOf),
+            Processes = precomputedProcesses ?? (gpuMemory is null ? [] : Processes(gpuMemory, identityOf)),
             ProcessesUnavailable = gpuMemory is null || gpuMemory.Processes.Count == 0 ? processesUnavailable : null,
             Sources = sources,
             // per-source indicators (P1): the GPU cards depend on NVML, CPU/RAM on the hardware loop, the process list on WDDM only
@@ -102,14 +132,20 @@ public static class Composer
             return null;
         }
 
-        var n = System.Text.RegularExpressions.Regex.Replace(name, @"\((R|TM)\)", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
-        var m = System.Text.RegularExpressions.Regex.Match(n, @"Ryzen(?: Threadripper)?(?: PRO)? \d+ (\w+)|Ryzen(?: Threadripper)? (\w+)|Core (Ultra \d+ \w+|i\d-\w+)|Xeon\S* (\S+)");
+        var n = CpuTrademarkRegex().Replace(name, "").Trim();
+        var m = CpuModelRegex().Match(n);
         if (m.Success)
         {
-            return m.Groups.Cast<System.Text.RegularExpressions.Group>().Skip(1).First(g => g.Success).Value;
+            for (var i = 1; i < m.Groups.Count; i++)
+            {
+                if (m.Groups[i].Success)
+                {
+                    return m.Groups[i].Value;
+                }
+            }
         }
 
-        n = System.Text.RegularExpressions.Regex.Replace(n, @"\s+\d+-Core Processor$|\s+Processor$|\s+CPU @.*$", "").Trim();
+        n = CpuSuffixRegex().Replace(n, "").Trim();
         return n.Length > 24 ? n[..24] : n;
     }
 
@@ -122,7 +158,7 @@ public static class Composer
         }
 
         var n = name.Trim();
-        foreach (var prefix in new[] { "NVIDIA GeForce ", "NVIDIA ", "AMD Radeon ", "AMD ", "Intel(R) " })
+        foreach (var prefix in GpuPrefixes)
         {
             if (n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
@@ -139,11 +175,92 @@ public static class Composer
     /// </summary>
     internal static List<Stage2Process> Processes(GpuMemorySnapshot s, Func<int, ProcessIdentityInfo?> identityOf)
     {
-        var adapters = s.Adapters.Where(a => a.Info is not null).ToDictionary(a => a.Luid, a => a.Info!);
-        var rows = new List<Stage2Process>();
-        foreach (var group in s.Processes.Where(GpuMemoryRules.IsListed).GroupBy(p => p.ProcessId))
+        var adapters = new Dictionary<long, GpuAdapterInfo>(s.Adapters.Count);
+        for (var i = 0; i < s.Adapters.Count; i++)
         {
-            var p = group.OrderByDescending(x => x.DedicatedBytes ?? 0).ThenByDescending(x => x.SharedBytes ?? 0).First();
+            var a = s.Adapters[i];
+            if (a.Info is not null)
+            {
+                adapters[a.Luid] = a.Info;
+            }
+        }
+
+        // Most processes use a single GPU: track primary entry inline and only allocate an overflow list for multi-GPU PIDs.
+        var primary = new Dictionary<int, GpuProcessMemory>(s.Processes.Count);
+        Dictionary<int, List<GpuProcessMemory>>? extras = null;
+        var pidOrder = new List<int>(s.Processes.Count);
+        for (var i = 0; i < s.Processes.Count; i++)
+        {
+            var item = s.Processes[i];
+            if (!GpuMemoryRules.IsListed(item))
+            {
+                continue;
+            }
+
+            if (!primary.TryGetValue(item.ProcessId, out var existing))
+            {
+                primary[item.ProcessId] = item;
+                pidOrder.Add(item.ProcessId);
+                continue;
+            }
+
+            extras ??= new Dictionary<int, List<GpuProcessMemory>>();
+            if (!extras.TryGetValue(item.ProcessId, out var list))
+            {
+                extras[item.ProcessId] = list = [existing];
+            }
+
+            list.Add(item);
+        }
+
+        var rows = new List<Stage2Process>(pidOrder.Count);
+        for (var i = 0; i < pidOrder.Count; i++)
+        {
+            var pid = pidOrder[i];
+            GpuProcessMemory p;
+            List<AdapterShare> others;
+            if (extras is not null && extras.TryGetValue(pid, out var group))
+            {
+                // Pick primary by highest DedicatedBytes, then highest SharedBytes (preserve first on ties).
+                p = group[0];
+                for (var j = 1; j < group.Count; j++)
+                {
+                    var candidate = group[j];
+                    var cmp = (candidate.DedicatedBytes ?? 0).CompareTo(p.DedicatedBytes ?? 0);
+                    if (cmp > 0 || (cmp == 0 && (candidate.SharedBytes ?? 0) > (p.SharedBytes ?? 0)))
+                    {
+                        p = candidate;
+                    }
+                }
+
+                var otherRaw = new List<GpuProcessMemory>(group.Count - 1);
+                for (var j = 0; j < group.Count; j++)
+                {
+                    var x = group[j];
+                    if (!ReferenceEquals(x, p) && ((x.DedicatedBytes ?? 0) > 0 || (x.SharedBytes ?? 0) > 0))
+                    {
+                        otherRaw.Add(x);
+                    }
+                }
+
+                if (otherRaw.Count > 1)
+                {
+                    otherRaw.Sort(static (a, b) => (b.DedicatedBytes ?? 0).CompareTo(a.DedicatedBytes ?? 0));
+                }
+
+                others = new List<AdapterShare>(otherRaw.Count);
+                for (var j = 0; j < otherRaw.Count; j++)
+                {
+                    var x = otherRaw[j];
+                    others.Add(Share(x, adapters.GetValueOrDefault(x.Luid), s.EnginesRead));
+                }
+            }
+            else
+            {
+                p = primary[pid];
+                others = [];
+            }
+
             adapters.TryGetValue(p.Luid, out var info);
             var name = s.ProcessTable.TryGetValue(p.ProcessId, out var entry) ? entry.Name : "PID " + p.ProcessId;
             var image = name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || name.StartsWith("PID ", StringComparison.Ordinal) ? name : name + ".exe";
@@ -163,9 +280,7 @@ public static class Composer
                 identity?.RedactedCommandLine ?? "",
                 info?.IsSoftware ?? false,
                 identity,
-                [.. group.Where(x => !ReferenceEquals(x, p) && ((x.DedicatedBytes ?? 0) > 0 || (x.SharedBytes ?? 0) > 0))
-                    .OrderByDescending(x => x.DedicatedBytes ?? 0)
-                    .Select(x => Share(x, adapters.GetValueOrDefault(x.Luid), s.EnginesRead))],
+                others,
                 p.Luid,
                 start));
         }
@@ -212,8 +327,12 @@ public static class Composer
             return (0, "");
         }
 
-        var all = new[] { ("3D", e.ThreeD), ("Compute", e.Compute), ("Copy", e.Copy), ("Video", e.Video), ("기타", e.Other) };
-        var top = all.MaxBy(x => x.Item2);
-        return (Math.Round(top.Item2, 1), top.Item2 > 0 ? top.Item1 : "");
+        var bestName = "3D";
+        var bestVal = e.ThreeD;
+        if (e.Compute > bestVal) { bestVal = e.Compute; bestName = "Compute"; }
+        if (e.Copy > bestVal) { bestVal = e.Copy; bestName = "Copy"; }
+        if (e.Video > bestVal) { bestVal = e.Video; bestName = "Video"; }
+        if (e.Other > bestVal) { bestVal = e.Other; bestName = "기타"; }
+        return (Math.Round(bestVal, 1), bestVal > 0 ? bestName : "");
     }
 }

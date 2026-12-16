@@ -16,7 +16,7 @@ namespace PcControlCenter.GpuMemory.Windows;
 /// The pair is chosen together so both columns always mean the same kind of accounting.
 /// </remarks>
 [SupportedOSPlatform("windows")]
-internal sealed class PdhGpuCounters : IDisposable
+internal sealed unsafe class PdhGpuCounters : IDisposable
 {
     public const string LocalUsage = @"\GPU Process Memory(*)\Local Usage";
     public const string NonLocalUsage = @"\GPU Process Memory(*)\Non Local Usage";
@@ -38,6 +38,8 @@ internal sealed class PdhGpuCounters : IDisposable
     private nint _engineQuery;
     private nint _engine;
     private bool _engineCollected;
+    private void* _buffer;
+    private uint _bufferSize;
 
     private PdhGpuCounters(nint query, TimeProvider time)
     {
@@ -57,7 +59,7 @@ internal sealed class PdhGpuCounters : IDisposable
     public IReadOnlyList<SensorIssue> SetupIssues { get; private set; } = [];
 
     /// <summary>Opens the query and adds the counters that exist on this PC. Returns null only when PDH itself cannot open.</summary>
-    public static PdhGpuCounters? Open(TimeProvider time, out string? error)
+    public static PdhGpuCounters? Open(TimeProvider time, out string? error, bool processMemoryOnly = false)
     {
         var status = PdhOpenQuery(null, 0, out var query);
         if (status != 0)
@@ -67,7 +69,7 @@ internal sealed class PdhGpuCounters : IDisposable
         }
 
         var counters = new PdhGpuCounters(query, time);
-        counters.AddAll();
+        counters.AddAll(processMemoryOnly);
         error = null;
         return counters;
     }
@@ -135,58 +137,88 @@ internal sealed class PdhGpuCounters : IDisposable
             _ = PdhCloseQuery(_engineQuery);
             _engineQuery = 0;
         }
+
+        if (_buffer is not null)
+        {
+            NativeMemory.Free(_buffer);
+            _buffer = null;
+            _bufferSize = 0;
+        }
     }
 
-    private static unsafe List<EngineCounterItem>? ReadDoubles(nint counter, ICollection<SensorIssue> issues)
+    private void EnsureBuffer(uint required)
+    {
+        if (_buffer is not null && _bufferSize >= required)
+        {
+            return;
+        }
+
+        var next = required > uint.MaxValue - 4096u ? required : required + 4096u;
+        var grown = NativeMemory.Alloc(next);
+        if (_buffer is not null)
+        {
+            NativeMemory.Free(_buffer);
+        }
+
+        _buffer = grown;
+        _bufferSize = next;
+    }
+
+    private uint FillBuffer(nint counter, uint format, out uint count)
+    {
+        count = 0;
+        uint status = 0;
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var size = _bufferSize;
+            status = PdhGetFormattedCounterArray(counter, format, ref size, out count, (nint)_buffer);
+            if (status == PdhMoreData)
+            {
+                if (size == 0)
+                {
+                    break;
+                }
+
+                EnsureBuffer(size);
+                continue;
+            }
+
+            break;
+        }
+
+        return status;
+    }
+
+    private List<EngineCounterItem>? ReadDoubles(nint counter, ICollection<SensorIssue> issues)
     {
         const uint format = PdhFmtDouble | PdhFmtNoCap100;
-        uint size = 0;
-        var status = PdhGetFormattedCounterArray(counter, format, ref size, out var count, 0);
+        var status = FillBuffer(counter, format, out var count);
         if (status is PdhNoData or PdhCstatusNoInstance or PdhInvalidData || (status == 0 && count == 0))
         {
             return [];
         }
 
-        for (var attempt = 0; attempt < 3 && status == PdhMoreData; attempt++)
+        if (status == 0)
         {
-            var buffer = NativeMemory.Alloc(size);
-            try
+            var items = new List<EngineCounterItem>((int)count);
+            var rows = (PdhFmtCounterValueItem*)_buffer;
+            for (var i = 0; i < count; i++)
             {
-                status = PdhGetFormattedCounterArray(counter, format, ref size, out count, (nint)buffer);
-                if (status == PdhMoreData)
+                // Instances that appeared since the last collection have no rate yet: skipped, not reported.
+                if (rows[i].Value.CStatus is PdhCstatusValidData or PdhCstatusNewData && Marshal.PtrToStringUni(rows[i].Name) is { } name)
                 {
-                    continue;
+                    items.Add(new EngineCounterItem(name, rows[i].Value.DoubleValue));
                 }
-
-                if (status != 0)
-                {
-                    break;
-                }
-
-                var items = new List<EngineCounterItem>((int)count);
-                var rows = (PdhFmtCounterValueItem*)buffer;
-                for (var i = 0; i < count; i++)
-                {
-                    // Instances that appeared since the last collection have no rate yet: skipped, not reported.
-                    if (rows[i].Value.CStatus is PdhCstatusValidData or PdhCstatusNewData && Marshal.PtrToStringUni(rows[i].Name) is { } name)
-                    {
-                        items.Add(new EngineCounterItem(name, rows[i].Value.DoubleValue));
-                    }
-                }
-
-                return items;
             }
-            finally
-            {
-                NativeMemory.Free(buffer);
-            }
+
+            return items;
         }
 
         issues.Add(new SensorIssue(Source, "engine", SensorStatus.Error, $"GPU 엔진 카운터 값을 읽지 못했습니다 (PDH 0x{status:X8})."));
         return null;
     }
 
-    private void AddAll()
+    private void AddAll(bool processMemoryOnly)
     {
         var issues = new List<SensorIssue>();
         // The preferred pair first; if either half is missing, the fallback pair (never a mix of the two kinds).
@@ -227,22 +259,25 @@ internal sealed class PdhGpuCounters : IDisposable
             }
         }
 
-        _committed = TryAdd(TotalCommitted, out var committedStatus);
-        if (_committed == 0 && Variant != ProcessCounterVariant.Unavailable)
+        if (!processMemoryOnly)
         {
-            issues.Add(Missing("process.committed", TotalCommitted, committedStatus));
-        }
+            _committed = TryAdd(TotalCommitted, out var committedStatus);
+            if (_committed == 0 && Variant != ProcessCounterVariant.Unavailable)
+            {
+                issues.Add(Missing("process.committed", TotalCommitted, committedStatus));
+            }
 
-        _adapterDedicated = TryAdd(AdapterDedicated, out var adapterDedicatedStatus);
-        _adapterShared = TryAdd(AdapterShared, out var adapterSharedStatus);
-        if (_adapterDedicated == 0)
-        {
-            issues.Add(Missing("adapter.dedicated", AdapterDedicated, adapterDedicatedStatus));
-        }
+            _adapterDedicated = TryAdd(AdapterDedicated, out var adapterDedicatedStatus);
+            _adapterShared = TryAdd(AdapterShared, out var adapterSharedStatus);
+            if (_adapterDedicated == 0)
+            {
+                issues.Add(Missing("adapter.dedicated", AdapterDedicated, adapterDedicatedStatus));
+            }
 
-        if (_adapterShared == 0)
-        {
-            issues.Add(Missing("adapter.shared", AdapterShared, adapterSharedStatus));
+            if (_adapterShared == 0)
+            {
+                issues.Add(Missing("adapter.shared", AdapterShared, adapterSharedStatus));
+            }
         }
 
         if (PdhOpenQuery(null, 0, out var engineQuery) == 0)
@@ -280,7 +315,7 @@ internal sealed class PdhGpuCounters : IDisposable
     private static SensorIssue Missing(string scope, string path, uint status)
         => new(Source, scope, SensorStatus.NotSupported, $"카운터 {path}를 추가하지 못했습니다 (PDH 0x{status:X8}). 이 값은 N/A로 표시합니다.");
 
-    private static unsafe List<CounterItem>? ReadArray(nint counter, string scope, ICollection<SensorIssue> issues)
+    private List<CounterItem>? ReadArray(nint counter, string scope, ICollection<SensorIssue> issues)
     {
         if (counter == 0)
         {
@@ -288,8 +323,7 @@ internal sealed class PdhGpuCounters : IDisposable
         }
 
         const uint format = PdhFmtLarge | PdhFmtNoCap100;
-        uint size = 0;
-        var status = PdhGetFormattedCounterArray(counter, format, ref size, out var count, 0);
+        var status = FillBuffer(counter, format, out var count);
         if (status == PdhNoData)
         {
             issues.Add(new SensorIssue(Source, scope, SensorStatus.Error, "이번 표본의 카운터 값이 없습니다."));
@@ -300,49 +334,29 @@ internal sealed class PdhGpuCounters : IDisposable
             return [];
         }
 
-        // The arrays describe the last collection, so the size cannot change between the two calls; the loop only guards it.
-        for (var attempt = 0; attempt < 3 && status == PdhMoreData; attempt++)
+        if (status == 0)
         {
-            var buffer = NativeMemory.Alloc(size);
-            try
+            var items = new List<CounterItem>((int)count);
+            var invalid = 0;
+            var rows = (PdhFmtCounterValueItem*)_buffer;
+            for (var i = 0; i < count; i++)
             {
-                status = PdhGetFormattedCounterArray(counter, format, ref size, out count, (nint)buffer);
-                if (status == PdhMoreData)
+                if (rows[i].Value.CStatus is PdhCstatusValidData or PdhCstatusNewData && Marshal.PtrToStringUni(rows[i].Name) is { } name)
                 {
-                    continue;
+                    items.Add(new CounterItem(name, rows[i].Value.LargeValue));
                 }
-
-                if (status != 0)
+                else
                 {
-                    break;
+                    invalid++;
                 }
-
-                var items = new List<CounterItem>((int)count);
-                var invalid = 0;
-                var rows = (PdhFmtCounterValueItem*)buffer;
-                for (var i = 0; i < count; i++)
-                {
-                    if (rows[i].Value.CStatus is PdhCstatusValidData or PdhCstatusNewData && Marshal.PtrToStringUni(rows[i].Name) is { } name)
-                    {
-                        items.Add(new CounterItem(name, rows[i].Value.LargeValue));
-                    }
-                    else
-                    {
-                        invalid++;
-                    }
-                }
-
-                if (invalid > 0)
-                {
-                    issues.Add(new SensorIssue(Source, scope, SensorStatus.Error, $"카운터 인스턴스 {invalid}개의 값이 유효하지 않아 제외했습니다."));
-                }
-
-                return items;
             }
-            finally
+
+            if (invalid > 0)
             {
-                NativeMemory.Free(buffer);
+                issues.Add(new SensorIssue(Source, scope, SensorStatus.Error, $"카운터 인스턴스 {invalid}개의 값이 유효하지 않아 제외했습니다."));
             }
+
+            return items;
         }
 
         issues.Add(new SensorIssue(Source, scope, SensorStatus.Error, $"카운터 값을 읽지 못했습니다 (PDH 0x{status:X8}). 이 값은 N/A입니다."));

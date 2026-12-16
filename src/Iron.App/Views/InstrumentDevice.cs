@@ -130,6 +130,8 @@ internal sealed class InstrumentDevice(bool popup = false) : InstrumentFace
         Text(dc, _data.Name, Display, size, Bright, x + prefix, y, width - prefix - taken - 6);
     }
 
+    private static readonly Pen TrackHatchPen = FrozenPen(Track, 2);
+
     private void Gauge(DrawingContext dc, double x, double y, double width, double height, bool ticks)
     {
         var scale = _data.Memory;
@@ -140,7 +142,7 @@ internal sealed class InstrumentDevice(bool popup = false) : InstrumentFace
         else
         {
             Fill(dc, Rule, x, y, width, height);
-            var stroke = new Pen(Tone(Track), 2);
+            var stroke = SystemParameters.HighContrast ? new Pen(Tone(Track), 2) : TrackHatchPen;
             for (var left = x; left + height < x + width; left += 12)
             {
                 dc.DrawLine(stroke, new Point(left, y + height), new Point(left + height, y));

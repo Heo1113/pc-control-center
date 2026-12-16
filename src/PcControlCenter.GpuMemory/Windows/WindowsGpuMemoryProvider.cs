@@ -29,11 +29,11 @@ public sealed class WindowsGpuMemoryProvider : IGpuMemoryProvider
     private readonly BackgroundInspection _inspection;
     private DosDevices? _devices;
 
-    public WindowsGpuMemoryProvider(TimeProvider? time = null, IAppLogger? log = null)
+    public WindowsGpuMemoryProvider(TimeProvider? time = null, IAppLogger? log = null, bool processMemoryOnly = false)
     {
         _time = time ?? TimeProvider.System;
         _log = log ?? NullLogger.Instance;
-        _counters = PdhGpuCounters.Open(_time, out var error);
+        _counters = PdhGpuCounters.Open(_time, out var error, processMemoryOnly);
         _adapters = DxgiAdapters.Enumerate(out _adapterError);
         _adaptersReadAt = Stopwatch.GetTimestamp();
         _inspector = new ProcessInspector((pid, budget) => ProcessScanner.Scan(pid, Devices(), budget), _time);
@@ -142,7 +142,12 @@ public sealed class WindowsGpuMemoryProvider : IGpuMemoryProvider
         List<TcpListenerEntry>? all = null;
         List<TcpListenerEntry> AllListeners() => all ??= ProcessQueries.Listeners(issues);
         var listeners = request.WatchedPorts.Count == 0 ? [] : AllListeners().Where(l => request.WatchedPorts.Contains(l.Port)).ToList();
-        var table = ProcessQueries.Table(processes.Select(p => p.ProcessId).Concat(listeners.Select(l => l.ProcessId)), collected.CollectedAt, issues);
+        var wantedPids = listeners.Count == 0
+            ? processes.Select(p => p.ProcessId)
+            : processes.Select(p => p.ProcessId).Concat(listeners.Select(l => l.ProcessId));
+        var table = request.ProcessSnapshot is { } takeSnapshot
+            ? ProcessQueries.TableFromSnapshot(wantedPids, takeSnapshot(), collected.CollectedAt, includeAncestors: request.IncludeDetails || request.WatchedPorts.Count > 0)
+            : ProcessQueries.Table(wantedPids, collected.CollectedAt, issues);
         var details = request.IncludeDetails ? _inspection.Next(processes, table, issues) : new Dictionary<int, ProcessDetail>();
         // Local AI servers among these processes and their parents (an Ollama server holds no GPU memory itself; its runner does).
         var servers = request.IncludeDetails ? table.Values.Where(e => LocalAiServers.IsServerName(e.Name)).Select(e => e.ProcessId).ToHashSet() : [];

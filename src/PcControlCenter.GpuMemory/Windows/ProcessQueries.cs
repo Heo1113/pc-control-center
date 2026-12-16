@@ -99,6 +99,63 @@ internal static unsafe class ProcessQueries
         return table;
     }
 
+    /// <summary>
+    /// Builds the process table directly from a kernel process snapshot (which already includes creation times) without
+    /// calling CreateToolhelp32Snapshot or OpenProcess/GetProcessTimes per process.
+    /// </summary>
+    public static Dictionary<int, ProcessEntry> TableFromSnapshot(
+        IEnumerable<int> pids,
+        IReadOnlyDictionary<int, (int ParentId, string Name, long CreateTimeFileTime)> snapshot,
+        DateTimeOffset sampleTime,
+        bool includeAncestors)
+    {
+        var table = new Dictionary<int, ProcessEntry>();
+        foreach (var pid in pids)
+        {
+            var current = pid;
+            var maxLevel = includeAncestors ? ServerProcessLinker.MaxDepth : 0;
+            for (var level = 0; level <= maxLevel && !table.ContainsKey(current); level++)
+            {
+                var entry = DescribeFromSnapshot(current, snapshot, sampleTime);
+                table[current] = entry;
+                if (entry.State == ProcessIdentityState.Exited || entry.ParentProcessId == current || entry.ParentProcessId <= 4)
+                {
+                    break;
+                }
+
+                current = entry.ParentProcessId;
+            }
+        }
+
+        return table;
+    }
+
+    private static ProcessEntry DescribeFromSnapshot(
+        int pid,
+        IReadOnlyDictionary<int, (int ParentId, string Name, long CreateTimeFileTime)> snapshot,
+        DateTimeOffset sampleTime)
+    {
+        if (pid == 0)
+        {
+            return new ProcessEntry(0, 0, "System Idle Process", null, ProcessIdentityState.StartTimeUnavailable);
+        }
+
+        if (pid == 4)
+        {
+            return new ProcessEntry(4, 0, "System", null, ProcessIdentityState.StartTimeUnavailable);
+        }
+
+        if (!snapshot.TryGetValue(pid, out var known))
+        {
+            return new ProcessEntry(pid, 0, "(종료됨)", null, ProcessIdentityState.Exited);
+        }
+
+        var start = known.CreateTimeFileTime > 0
+            ? new DateTimeOffset(DateTime.FromFileTimeUtc(known.CreateTimeFileTime), TimeSpan.Zero)
+            : (DateTimeOffset?)null;
+        return new ProcessEntry(pid, known.ParentId, known.Name.Length == 0 ? $"PID {pid}" : known.Name, start, StateOf(start, sampleTime));
+    }
+
     private static ProcessEntry Describe(int pid, Dictionary<int, (int ParentId, string Name)>? all, DateTimeOffset sampleTime)
     {
         if (pid == 0)

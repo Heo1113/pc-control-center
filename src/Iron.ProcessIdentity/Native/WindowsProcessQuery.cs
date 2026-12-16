@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using static Iron.ProcessIdentity.Native.NativeProcessInterop;
 
@@ -14,8 +15,11 @@ namespace Iron.ProcessIdentity;
 /// process gives null and a reason ("권한 부족", "종료됨"), never an exception, a UAC prompt or a driver.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class WindowsProcessQuery : INativeProcessQuery, IDisposable
+public sealed partial class WindowsProcessQuery : INativeProcessQuery, IBatchNativeProcessQuery, IDisposable
 {
+    [GeneratedRegex("_[0-9a-fA-F]{4,}$", RegexOptions.CultureInvariant)]
+    private static partial Regex PerUserServiceSuffixRegex();
+
     private const int MaxModules = 2048;
     private readonly Lock _snapLock = new();
     private readonly ConcurrentDictionary<string, string> _indirect = new(StringComparer.Ordinal);
@@ -129,6 +133,28 @@ public sealed class WindowsProcessQuery : INativeProcessQuery, IDisposable
         return h;
     }
 
+    public (string? ImagePath, string? ImageFailure, string? CommandLine, string? CommandLineFailure, string? PackageFullName, string? AppUserModelId) QueryProcessFacts(int pid)
+    {
+        var h = Open(pid, PROCESS_QUERY_LIMITED_INFORMATION, out var openFailure);
+        if (h == IntPtr.Zero)
+        {
+            return (null, openFailure, null, openFailure, null, null);
+        }
+
+        try
+        {
+            var imagePath = QueryImagePathHandle(h, out var imageFailure);
+            var cmd = QueryCommandLineHandle(h, out var cmdFailure);
+            var pkg = Package(h, GetPackageFullName);
+            var aumid = Package(h, GetApplicationUserModelId);
+            return (imagePath, imageFailure, cmd, cmdFailure, pkg, aumid);
+        }
+        finally
+        {
+            CloseHandle(h);
+        }
+    }
+
     public string? QueryImagePath(int pid, out string? failure)
     {
         var h = Open(pid, PROCESS_QUERY_LIMITED_INFORMATION, out failure);
@@ -139,20 +165,26 @@ public sealed class WindowsProcessQuery : INativeProcessQuery, IDisposable
 
         try
         {
-            var sb = new StringBuilder(1024);
-            var size = (uint)sb.Capacity;
-            if (QueryFullProcessImageNameW(h, 0, sb, ref size))
-            {
-                return sb.ToString(0, (int)size);
-            }
-
-            failure = Reason(Marshal.GetLastWin32Error());
-            return null;
+            return QueryImagePathHandle(h, out failure);
         }
         finally
         {
             CloseHandle(h);
         }
+    }
+
+    private static string? QueryImagePathHandle(IntPtr h, out string? failure)
+    {
+        failure = null;
+        var sb = new StringBuilder(1024);
+        var size = (uint)sb.Capacity;
+        if (QueryFullProcessImageNameW(h, 0, sb, ref size))
+        {
+            return sb.ToString(0, (int)size);
+        }
+
+        failure = Reason(Marshal.GetLastWin32Error());
+        return null;
     }
 
     /// <summary>ProcessCommandLineInformation (60): works with PROCESS_QUERY_LIMITED_INFORMATION; the buffer grows to the reported size.</summary>
@@ -166,48 +198,66 @@ public sealed class WindowsProcessQuery : INativeProcessQuery, IDisposable
 
         try
         {
-            var size = 1024;
-            for (var attempt = 0; attempt < 5; attempt++)
-            {
-                var buf = Marshal.AllocHGlobal(size);
-                try
-                {
-                    var st = NtQueryInformationProcess(h, ProcessCommandLineInformation, buf, size, out var ret);
-                    if (st is STATUS_INFO_LENGTH_MISMATCH or STATUS_BUFFER_TOO_SMALL or STATUS_BUFFER_OVERFLOW)
-                    {
-                        size = ret > size ? ret : size * 2;
-                        if (size > 1 << 20)
-                        {
-                            break;
-                        }
-
-                        continue;
-                    }
-
-                    if (st != STATUS_SUCCESS)
-                    {
-                        failure = st == unchecked((int)0xC0000022)
-                            ? (Protection(h) is { } kind ? kind + " — 명령줄·모듈은 읽을 수 없음(정상)" : "권한 부족")
-                            : "NTSTATUS 0x" + st.ToString("X8", CultureInfo.InvariantCulture);
-                        return null;
-                    }
-
-                    var us = Marshal.PtrToStructure<UNICODE_STRING>(buf);
-                    return us.Buffer == IntPtr.Zero || us.Length == 0 ? "" : Marshal.PtrToStringUni(us.Buffer, us.Length / 2);
-                }
-                finally
-                {
-                    Marshal.FreeHGlobal(buf);
-                }
-            }
-
-            failure = "버퍼 한도 초과";
-            return null;
+            return QueryCommandLineHandle(h, out failure);
         }
         finally
         {
             CloseHandle(h);
         }
+    }
+
+    private static unsafe string? QueryCommandLineHandle(IntPtr h, out string? failure)
+    {
+        failure = null;
+        const int stackSize = 1024;
+        var stackBuf = stackalloc byte[stackSize];
+        var st = NtQueryInformationProcess(h, ProcessCommandLineInformation, (IntPtr)stackBuf, stackSize, out var ret);
+        if (st == STATUS_SUCCESS)
+        {
+            var us = *(UNICODE_STRING*)stackBuf;
+            return us.Buffer == IntPtr.Zero || us.Length == 0 ? "" : Marshal.PtrToStringUni(us.Buffer, us.Length / 2);
+        }
+
+        if (st is not (STATUS_INFO_LENGTH_MISMATCH or STATUS_BUFFER_TOO_SMALL or STATUS_BUFFER_OVERFLOW))
+        {
+            failure = st == unchecked((int)0xC0000022)
+                ? (Protection(h) is { } kind ? kind + " — 명령줄·모듈은 읽을 수 없음(정상)" : "권한 부족")
+                : "NTSTATUS 0x" + st.ToString("X8", CultureInfo.InvariantCulture);
+            return null;
+        }
+
+        var size = ret > stackSize ? ret : stackSize * 2;
+        for (var attempt = 0; attempt < 4 && size <= 1 << 20; attempt++)
+        {
+            var buf = Marshal.AllocHGlobal(size);
+            try
+            {
+                st = NtQueryInformationProcess(h, ProcessCommandLineInformation, buf, size, out ret);
+                if (st is STATUS_INFO_LENGTH_MISMATCH or STATUS_BUFFER_TOO_SMALL or STATUS_BUFFER_OVERFLOW)
+                {
+                    size = ret > size ? ret : size * 2;
+                    continue;
+                }
+
+                if (st != STATUS_SUCCESS)
+                {
+                    failure = st == unchecked((int)0xC0000022)
+                        ? (Protection(h) is { } kind ? kind + " — 명령줄·모듈은 읽을 수 없음(정상)" : "권한 부족")
+                        : "NTSTATUS 0x" + st.ToString("X8", CultureInfo.InvariantCulture);
+                    return null;
+                }
+
+                var us = *(UNICODE_STRING*)buf;
+                return us.Buffer == IntPtr.Zero || us.Length == 0 ? "" : Marshal.PtrToStringUni(us.Buffer, us.Length / 2);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buf);
+            }
+        }
+
+        failure = "버퍼 한도 초과";
+        return null;
     }
 
     public (string? PackageFullName, string? AppUserModelId) QueryPackage(int pid)
@@ -557,28 +607,20 @@ public sealed class WindowsProcessQuery : INativeProcessQuery, IDisposable
     }
 
     /// <summary>"보호 프로세스(PPL)" / "보호 프로세스" when Windows protects the process (security software, csrss ...); null otherwise or unknown.</summary>
-    private static string? Protection(IntPtr process)
+    private static unsafe string? Protection(IntPtr process)
     {
-        var buf = Marshal.AllocHGlobal(8);
-        try
+        byte protection = 0;
+        if (NtQueryInformationProcess(process, ProcessProtectionInformation, (IntPtr)(&protection), 1, out _) != STATUS_SUCCESS)
         {
-            Marshal.WriteByte(buf, 0);
-            if (NtQueryInformationProcess(process, ProcessProtectionInformation, buf, 1, out _) != STATUS_SUCCESS)
-            {
-                return null;
-            }
+            return null;
+        }
 
-            return (Marshal.ReadByte(buf) & 0x7) switch
-            {
-                1 => "보호 프로세스(PPL)",
-                2 => "보호 프로세스",
-                _ => null,
-            };
-        }
-        finally
+        return (protection & 0x7) switch
         {
-            Marshal.FreeHGlobal(buf);
-        }
+            1 => "보호 프로세스(PPL)",
+            2 => "보호 프로세스",
+            _ => null,
+        };
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> _serviceDescriptions = new(StringComparer.OrdinalIgnoreCase);
@@ -596,8 +638,15 @@ public sealed class WindowsProcessQuery : INativeProcessQuery, IDisposable
 
         return _serviceDescriptions.GetOrAdd(serviceName, name =>
         {
-            foreach (var candidate in new[] { name, System.Text.RegularExpressions.Regex.Replace(name, "_[0-9a-fA-F]{4,}$", "") }.Distinct(StringComparer.OrdinalIgnoreCase))
+            var template = PerUserServiceSuffixRegex().Replace(name, "");
+            for (var i = 0; i < 2; i++)
             {
+                var candidate = i == 0 ? name : template;
+                if (i == 1 && string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+
                 try
                 {
                     using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + candidate);

@@ -20,6 +20,15 @@ public sealed class ProcessLabel : Decorator
     public string? Fallback { get => (string?)GetValue(FallbackProperty); set => SetValue(FallbackProperty, value); }
     public bool Abbreviated { get => (bool)GetValue(AbbreviatedProperty); private set => SetValue(AbbreviatedProperty, value); }
 
+    private string? _lastFull;
+    private string? _lastShort;
+    private double _lastWidth = double.NaN;
+    private double _lastFontSize = double.NaN;
+    private FontWeight _lastFontWeight;
+    private System.Windows.Media.FontFamily? _lastFontFamily;
+    private string _cachedText = "";
+    private bool _cachedAbbreviated;
+
     protected override Size MeasureOverride(Size constraint)
     {
         if (Child is not TextBlock text)
@@ -28,6 +37,33 @@ public sealed class ProcessLabel : Decorator
         }
 
         var unconstrained = new Size(double.PositiveInfinity, constraint.Height);
+        var full = FullName ?? "";
+        var shortName = string.IsNullOrWhiteSpace(Fallback) ? full : Fallback;
+        var fontSize = text.FontSize;
+        var fontWeight = text.FontWeight;
+        var fontFamily = text.FontFamily;
+
+        if (_lastFull == full && _lastShort == shortName && _lastWidth == constraint.Width
+            && _lastFontSize == fontSize && _lastFontWeight == fontWeight && Equals(_lastFontFamily, fontFamily))
+        {
+            if (!string.Equals(text.Text, _cachedText, StringComparison.Ordinal))
+            {
+                text.Text = _cachedText;
+            }
+
+            if (!text.IsMeasureValid)
+            {
+                text.Measure(unconstrained);
+            }
+
+            if (Abbreviated != _cachedAbbreviated)
+            {
+                Abbreviated = _cachedAbbreviated;
+            }
+
+            return text.DesiredSize;
+        }
+
         bool Fits(string value)
         {
             text.Text = value;
@@ -35,8 +71,6 @@ public sealed class ProcessLabel : Decorator
             return text.DesiredSize.Width + 2 <= constraint.Width;
         }
 
-        var full = FullName ?? "";
-        var shortName = string.IsNullOrWhiteSpace(Fallback) ? full : Fallback;
         if (!Fits(full) && !Fits(shortName))
         {
             var stem = shortName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? shortName[..^4] : shortName;
@@ -64,7 +98,19 @@ public sealed class ProcessLabel : Decorator
             }
         }
 
-        Abbreviated = text.Text != full;
+        _lastFull = full;
+        _lastShort = shortName;
+        _lastWidth = constraint.Width;
+        _lastFontSize = fontSize;
+        _lastFontWeight = fontWeight;
+        _lastFontFamily = fontFamily;
+        _cachedText = text.Text;
+        _cachedAbbreviated = text.Text != full;
+        if (Abbreviated != _cachedAbbreviated)
+        {
+            Abbreviated = _cachedAbbreviated;
+        }
+
         return text.DesiredSize;
     }
 }

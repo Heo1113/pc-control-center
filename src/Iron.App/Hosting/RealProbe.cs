@@ -44,7 +44,7 @@ internal static partial class RealProbe
     {
         var dir = Path.GetFullPath(options.ProbeRealTo!);
         Directory.CreateDirectory(dir);
-        var me = Process.GetCurrentProcess();
+        using var me = Process.GetCurrentProcess();
         var cpu0 = me.TotalProcessorTime;
         var wall = Stopwatch.StartNew();
         var samples = new List<object>();
@@ -204,7 +204,7 @@ internal static partial class RealProbe
     /// <summary>--soak-log: one CSV line (header first) with IRON's own resource use and the state of each source.</summary>
     public static void AppendSoakLine(string file, string sources)
     {
-        var me = Process.GetCurrentProcess();
+        using var me = Process.GetCurrentProcess();
         var line = string.Join(",",
             DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture),
             (me.PrivateMemorySize64 / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),

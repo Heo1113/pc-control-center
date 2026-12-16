@@ -9,6 +9,9 @@ namespace Iron.App.Hosting;
 internal sealed class PawnDimmReader(int count, Func<bool> background)
 {
     private volatile DimmSample _latest = DimmSample.Missing(count, SourceState.Connecting, "첫 측정 대기");
+    private readonly IHardware?[] _dimms = new IHardware?[count];
+    private readonly ISensor?[] _sensors = new ISensor?[count];
+    private int _scannedHardwareCount = -1;
     private long? _last;
     private bool _enabled;
 
@@ -43,26 +46,66 @@ internal sealed class PawnDimmReader(int count, Func<bool> background)
         {
             var values = new double?[count];
             var devices = computer.Hardware;
+            bool rescanHardware = devices.Count != _scannedHardwareCount;
+            if (rescanHardware)
+            {
+                Array.Clear(_dimms);
+                Array.Clear(_sensors);
+            }
+
             for (int i = 0; i < count; ++i)
             {
                 try
                 {
-                    var dimm = devices.SingleOrDefault(h => h.Identifier.ToString() == $"/memory/dimm/{i}");
+                    var dimm = _dimms[i];
+                    if (dimm is null && rescanHardware)
+                    {
+                        dimm = FindDimm(devices, i);
+                        _dimms[i] = dimm;
+                    }
                     if (dimm is null) continue;
                     dimm.Update();
-                    values[i] = dimm.Sensors.SingleOrDefault(s => s.SensorType == SensorType.Temperature &&
-                        DimmSample.Match(i, s.Identifier.ToString(), s.Name))?.Value;
+                    var sensor = _sensors[i] ??= FindTemperatureSensor(dimm, i);
+                    values[i] = sensor?.Value;
                 }
                 catch (Exception ex)
                 {
                     Trace.WriteLine($"DIMM {i} unavailable ({ex.GetType().Name})");
                 }
             }
+            _scannedHardwareCount = devices.Count;
             _latest = new DimmSample(at, values);
         }
         catch (Exception ex)
         {
             _latest = DimmSample.Missing(count, SourceState.Unavailable, $"메모리 센서 읽기 실패 ({ex.GetType().Name})");
         }
+    }
+
+    private static IHardware? FindDimm(IList<IHardware> devices, int index)
+    {
+        var targetId = DimmSample.HardwareId(index);
+        IHardware? match = null;
+        for (int j = 0; j < devices.Count; j++)
+        {
+            var hw = devices[j];
+            if (hw.Identifier.ToString() != targetId) continue;
+            if (match is not null) throw new InvalidOperationException("Duplicate DIMM identifier.");
+            match = hw;
+        }
+        return match;
+    }
+
+    private static ISensor? FindTemperatureSensor(IHardware dimm, int index)
+    {
+        ISensor? match = null;
+        foreach (var sensor in dimm.Sensors)
+        {
+            if (sensor.SensorType != SensorType.Temperature || !DimmSample.Match(index, sensor.Identifier.ToString(), sensor.Name))
+                continue;
+            if (match is not null) throw new InvalidOperationException("Duplicate DIMM temperature sensor.");
+            match = sensor;
+        }
+        return match;
     }
 }

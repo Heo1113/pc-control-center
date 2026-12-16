@@ -70,6 +70,22 @@ internal static partial class DiskInventoryReader
         }
     }
 
+    private sealed record CachedNvmeDevice(string Path, int? DiskNumber, string? Model);
+    private sealed record CachedNvmeDiscovery(List<CachedNvmeDevice> Devices, string? Note, long DiscoveredAt);
+
+    private static readonly TimeSpan NvmeDiscoveryTtl = TimeSpan.FromSeconds(60);
+    private static readonly Lock NvmeCacheLock = new();
+    private static CachedNvmeDiscovery? _nvmeCache;
+
+    /// <summary>Invalidates cached NVMe disk paths (called on WM_DEVICECHANGE or resume from sleep).</summary>
+    public static void InvalidateNvmeCache()
+    {
+        lock (NvmeCacheLock)
+        {
+            _nvmeCache = null;
+        }
+    }
+
     /// <summary>
     /// Every NVMe disk's composite temperature from Windows' storage driver (IOCTL_STORAGE_QUERY_PROPERTY with
     /// StorageDeviceTemperatureProperty, see <see cref="StorageTemperature"/>). Same handles as <see cref="Read"/>: each disk is
@@ -81,6 +97,39 @@ internal static partial class DiskInventoryReader
     {
         try
         {
+            CachedNvmeDiscovery? cached;
+            lock (NvmeCacheLock)
+            {
+                cached = _nvmeCache is { } c && System.Diagnostics.Stopwatch.GetElapsedTime(c.DiscoveredAt) < NvmeDiscoveryTtl ? c : null;
+            }
+
+            if (cached is not null)
+            {
+                var fastDisks = new List<NvmeDiskTemperature>(cached.Devices.Count);
+                var reopened = true;
+                for (var i = 0; i < cached.Devices.Count; i++)
+                {
+                    var dev = cached.Devices[i];
+                    using var h = CreateFileW(dev.Path, 0, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+                    if (h.IsInvalid)
+                    {
+                        reopened = false;
+                        break;
+                    }
+
+                    var (c, reason, count) = Temperature(h);
+                    fastDisks.Add(new NvmeDiskTemperature(dev.DiskNumber, dev.Model, c, reason, count));
+                }
+
+                if (reopened)
+                {
+                    return new NvmeTemperatureReading(fastDisks, Note: cached.Note);
+                }
+
+                InvalidateNvmeCache();
+            }
+
+            var discovered = new List<CachedNvmeDevice>();
             var disks = new List<NvmeDiskTemperature>();
             var interfaces = DiskInterfaces();
             var missed = 0;
@@ -105,13 +154,26 @@ internal static partial class DiskInventoryReader
                     continue;
                 }
 
+                var diskNumber = DeviceNumber(h);
+                var model = product ?? friendly;
                 var (c, reason, count) = Temperature(h);
-                disks.Add(new NvmeDiskTemperature(DeviceNumber(h), product ?? friendly, c, reason, count));
+                discovered.Add(new CachedNvmeDevice(path, diskNumber, model));
+                disks.Add(new NvmeDiskTemperature(diskNumber, model, c, reason, count));
             }
 
             // a disk that could not be asked its bus may be an NVMe drive: the highest value may then be missing one drive
             var note = missed > 0 ? $"디스크 장치 {interfaces.Count}개 중 {missed}개는 질의하지 못함(NVMe 여부 모름)" : null;
-            return new NvmeTemperatureReading(disks.OrderBy(d => d.DiskNumber ?? int.MaxValue).ToList(), Note: note);
+            discovered.Sort(static (a, b) => (a.DiskNumber ?? int.MaxValue).CompareTo(b.DiskNumber ?? int.MaxValue));
+            disks.Sort(static (a, b) => (a.DiskNumber ?? int.MaxValue).CompareTo(b.DiskNumber ?? int.MaxValue));
+            if (missed == 0)
+            {
+                lock (NvmeCacheLock)
+                {
+                    _nvmeCache = new CachedNvmeDiscovery(discovered, note, System.Diagnostics.Stopwatch.GetTimestamp());
+                }
+            }
+
+            return new NvmeTemperatureReading(disks, Note: note);
         }
         catch (Exception e)
         {

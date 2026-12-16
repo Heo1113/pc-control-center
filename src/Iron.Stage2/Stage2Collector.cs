@@ -380,8 +380,18 @@ public sealed class Stage2Collector : IDisposable
     /// <summary>Age, last result, reads and invalidations of the disk list cache.</summary>
     public HwInfo.DiskCacheStatus? DiskCache => _hwinfo?.DiskCache;
 
+    private sealed record ProcessListCache(GpuMemorySnapshot Snapshot, long Resolved, long Evicted, List<Stage2Process> Processes);
+    private volatile ProcessListCache? _processListCache;
+
     /// <summary>Windows device change or resume from sleep (the window's message hook): the disk list is read again.</summary>
-    public void InvalidateDiskList(string reason) => _hwinfo?.InvalidateDiskList(reason);
+    public void InvalidateDiskList(string reason)
+    {
+        _hwinfo?.InvalidateDiskList(reason);
+        if (OperatingSystem.IsWindows())
+        {
+            DiskInventoryReader.InvalidateNvmeCache();
+        }
+    }
 
     /// <summary>The newest values of every source as one frame (cheap; called by the UI timer).</summary>
     public Stage2Frame Latest(DateTimeOffset now)
@@ -389,9 +399,31 @@ public sealed class Stage2Collector : IDisposable
         // HWiNFO values and state come from one snapshot read once: the frame never pairs values with another moment's state
         var (hw, hwStatus) = _hwinfo?.Read() ?? (null, HwInfoOff);
         var f = Snapshot(hwStatus);
+        IReadOnlyList<Stage2Process>? processes = null;
+        if (f.GpuMemory is { } gm)
+        {
+            var resolved = Resolver?.Stats.Resolved ?? 0;
+            var evicted = Resolver?.Cache.Evicted ?? 0;
+            var cached = _processListCache;
+            if (cached is not null && ReferenceEquals(cached.Snapshot, gm) && cached.Resolved == resolved && cached.Evicted == evicted)
+            {
+                processes = cached.Processes;
+            }
+            else
+            {
+                var built = Composer.Processes(gm, pid => Resolver is not null && Resolver.TryGetByPid(pid, out var info) ? info : null);
+                _processListCache = new ProcessListCache(gm, resolved, evicted, built);
+                processes = built;
+            }
+        }
+        else
+        {
+            processes = [];
+        }
+
         return Composer.Compose(now, f.Hardware?.Snapshot, f.Hardware?.GpuAvailable ?? false, f.GpuMemory, hw, f.Hardware?.DiskReadBytesPerSec,
             pid => Resolver is not null && Resolver.TryGetByPid(pid, out var info) ? info : null, f.Sources, f.ProcessesUnavailable, FreshDevices(), _cpuName,
-            f.NvmeTemperature, f.Hardware is not null && !f.HardwareStale);
+            f.NvmeTemperature, f.Hardware is not null && !f.HardwareStale, processes);
     }
 
     /// <summary>The USB presence only while detection is on and its last scan is current (S5); otherwise null (not known).</summary>
@@ -541,7 +573,7 @@ public sealed class Stage2Collector : IDisposable
     /// Waits on the period; returns false when stopping. Missed periods are skipped (counted), never caught up. A signal on
     /// <paramref name="wake"/> (back to the foreground) ends the wait at once; the next period then counts from now.
     /// </summary>
-    private static bool WaitNext(Stopwatch clock, ref TimeSpan due, TimeSpan period, ref long skipped, CancellationToken ct, WaitHandle? wake = null)
+    private static bool WaitNext(Stopwatch clock, ref TimeSpan due, TimeSpan period, ref long skipped, CancellationToken ct, WaitHandle[]? waitHandles = null)
     {
         due += period;
         var now = clock.Elapsed;
@@ -557,12 +589,12 @@ public sealed class Stage2Collector : IDisposable
             return true;
         }
 
-        if (wake is null)
+        if (waitHandles is null)
         {
             return !ct.WaitHandle.WaitOne(due - now);
         }
 
-        var which = WaitHandle.WaitAny([ct.WaitHandle, wake], due - now);
+        var which = WaitHandle.WaitAny(waitHandles, due - now);
         if (which == 0)
         {
             return false;
@@ -582,7 +614,8 @@ public sealed class Stage2Collector : IDisposable
         DiskReadCounter? disk = null;
         try
         {
-            monitor = HardwareMonitor.Create(new SamplingSettings { IntervalMs = (int)_options.HardwareInterval.TotalMilliseconds }, useMock: false, _time);
+            monitor = HardwareMonitor.Create(new SamplingSettings { IntervalMs = (int)_options.HardwareInterval.TotalMilliseconds }, useMock: false, _time,
+                essentialGpuMetricsOnly: true);
             _cpuName = Composer.ShortCpuName(monitor.Info.CpuName ?? CpuNameFromRegistry());
             _nvml = new SourceStatus("NVML (GPU)", monitor.Gpu.IsAvailable ? SourceState.Live : SourceState.Unavailable, monitor.Gpu.UnavailableReason);
             if (OperatingSystem.IsWindows())
@@ -597,7 +630,8 @@ public sealed class Stage2Collector : IDisposable
 
             var clock = Stopwatch.StartNew();
             var due = TimeSpan.Zero - HardwareInterval;
-            while (WaitNext(clock, ref due, HardwareInterval, ref _hwSkipped, ct, _wakeHardware) && !ct.IsCancellationRequested)
+            WaitHandle[] waitHandles = [ct.WaitHandle, _wakeHardware];
+            while (WaitNext(clock, ref due, HardwareInterval, ref _hwSkipped, ct, waitHandles) && !ct.IsCancellationRequested)
             {
                 var t0 = clock.Elapsed;
                 var interval = HardwareInterval;
@@ -659,14 +693,31 @@ public sealed class Stage2Collector : IDisposable
         IGpuMemoryProvider? provider = null;
         try
         {
-            provider = OperatingSystem.IsWindows() ? new WindowsGpuMemoryProvider(_time) : new UnavailableGpuMemoryProvider("Windows 전용", _time);
+            provider = OperatingSystem.IsWindows()
+                ? new WindowsGpuMemoryProvider(_time, processMemoryOnly: true)
+                : new UnavailableGpuMemoryProvider("Windows 전용", _time);
             _wddm = new SourceStatus("WDDM 프로세스 GPU 메모리", provider.UnavailableReason is null ? SourceState.Live : SourceState.Unavailable, provider.UnavailableReason);
+            IReadOnlyList<Iron.ProcessIdentity.ProcessEntry>? takenSnapshot = null;
+            Func<IReadOnlyDictionary<int, (int ParentId, string Name, long CreateTimeFileTime)>>? processSnapshot = Resolver is null ? null : () =>
+            {
+                var snap = Resolver.TakeSnapshot();
+                takenSnapshot = snap;
+                var map = new Dictionary<int, (int ParentId, string Name, long CreateTimeFileTime)>(snap.Count);
+                for (var i = 0; i < snap.Count; i++)
+                {
+                    var e = snap[i];
+                    map.TryAdd(e.Pid, (e.ParentPid, e.ImageName, e.CreateTimeTicks));
+                }
+
+                return map;
+            };
             // engine counters only (C2): never the provider's process details (process scans, model files, listener lookups)
-            var withEngines = new GpuMemoryReadRequest(new HashSet<int>()) { IncludeEngines = _options.GpuEngineDetails };
-            var withoutEngines = new GpuMemoryReadRequest(new HashSet<int>());
+            var withEngines = new GpuMemoryReadRequest(new HashSet<int>()) { IncludeEngines = _options.GpuEngineDetails, ProcessSnapshot = processSnapshot };
+            var withoutEngines = new GpuMemoryReadRequest(new HashSet<int>()) { ProcessSnapshot = processSnapshot };
             var clock = Stopwatch.StartNew();
             var due = TimeSpan.Zero - ProcessInterval;
-            while (WaitNext(clock, ref due, ProcessInterval, ref _procSkipped, ct, _wakeProcess) && !ct.IsCancellationRequested)
+            WaitHandle[] waitHandles = [ct.WaitHandle, _wakeProcess];
+            while (WaitNext(clock, ref due, ProcessInterval, ref _procSkipped, ct, waitHandles) && !ct.IsCancellationRequested)
             {
                 var t0 = clock.Elapsed;
                 var interval = ProcessInterval;
@@ -689,15 +740,7 @@ public sealed class Stage2Collector : IDisposable
                     }
                 }
 
-                if (Resolver is not null)
-                {
-                    // identities for every process (cheap list, no process opened here); resolved on the resolver's own workers
-                    Resolver.Observe(Resolver.TakeSnapshot());
-                    _identity = new SourceStatus("프로세스 식별", SourceState.Live, $"{Resolver.Stats.ProcessCache}개 식별");
-                    Interlocked.Exchange(ref _identityIntervalTicks, interval.Ticks);
-                    Interlocked.Exchange(ref _identityAt, _time.GetTimestamp());
-                }
-
+                takenSnapshot = null;
                 if (provider.UnavailableReason is null)
                 {
                     try
@@ -718,6 +761,15 @@ public sealed class Stage2Collector : IDisposable
                         _wddm = new SourceStatus("WDDM 프로세스 GPU 메모리", SourceState.Offline, "읽기 오류: " + ex.Message);
                         Interlocked.Increment(ref _procErrors);
                     }
+                }
+
+                if (Resolver is not null && !ct.IsCancellationRequested)
+                {
+                    // identities for every process (reuses the NtQuerySystemInformation snapshot taken above); resolved on the resolver's own workers
+                    Resolver.Observe(takenSnapshot ?? Resolver.TakeSnapshot());
+                    _identity = new SourceStatus("프로세스 식별", SourceState.Live, $"{Resolver.Stats.ProcessCache}개 식별");
+                    Interlocked.Exchange(ref _identityIntervalTicks, interval.Ticks);
+                    Interlocked.Exchange(ref _identityAt, _time.GetTimestamp());
                 }
 
                 _procLastMs = (clock.Elapsed - t0).TotalMilliseconds;
@@ -741,12 +793,13 @@ public sealed class Stage2Collector : IDisposable
     /// </summary>
     private void StorageLoop(CancellationToken ct)
     {
+        using var reader = new BoundedRead<NvmeTemperatureReading>(ReadNvme, _options.NvmeTemperatureTimeout);
         try
         {
-            var reader = new BoundedRead<NvmeTemperatureReading>(ReadNvme, _options.NvmeTemperatureTimeout);
             var clock = Stopwatch.StartNew();
             var due = TimeSpan.Zero - StorageInterval;
-            while (WaitNext(clock, ref due, StorageInterval, ref _storageSkipped, ct, _wakeStorage) && !ct.IsCancellationRequested)
+            WaitHandle[] waitHandles = [ct.WaitHandle, _wakeStorage];
+            while (WaitNext(clock, ref due, StorageInterval, ref _storageSkipped, ct, waitHandles) && !ct.IsCancellationRequested)
             {
                 var interval = StorageInterval;
                 var (value, error) = reader.Read(ct);
