@@ -141,7 +141,6 @@ internal sealed class BoundedRead<T>(Func<T> read, TimeSpan timeout) : IDisposab
     private readonly ManualResetEventSlim _done = new(true);
     private Thread? _worker;
     private volatile bool _disposed;
-    private int _inFlight;
     private T? _result;
     private Exception? _error;
 
@@ -155,7 +154,8 @@ internal sealed class BoundedRead<T>(Func<T> read, TimeSpan timeout) : IDisposab
             return (null, "종료 중");
         }
 
-        if (Volatile.Read(ref _inFlight) != 0)
+        // one signal says whether a read runs (no separate flag that could disagree with it, see the worker's finally)
+        if (!_done.IsSet)
         {
             return (null, $"이전 조회가 아직 끝나지 않음 ({timeout.TotalSeconds:0}초 초과) — 새 조회를 시작하지 않음");
         }
@@ -169,7 +169,6 @@ internal sealed class BoundedRead<T>(Func<T> read, TimeSpan timeout) : IDisposab
         _result = null;
         _error = null;
         _done.Reset();
-        Volatile.Write(ref _inFlight, 1);
         _start.Set();
 
         try
@@ -211,7 +210,6 @@ internal sealed class BoundedRead<T>(Func<T> read, TimeSpan timeout) : IDisposab
             }
             finally
             {
-                Volatile.Write(ref _inFlight, 0);
                 _done.Set();
             }
         }

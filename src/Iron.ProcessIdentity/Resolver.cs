@@ -141,13 +141,18 @@ public sealed class ProcessIdentityResolver : IDisposable
         {
             var e = snapshot[i];
             byPid.TryAdd(e.Pid, e);
+        }
+
+        // published before any work is queued: a worker reads the parent from this map (never the previous snapshot's)
+        _byPid = byPid;
+        for (var i = 0; i < snapshot.Count; i++)
+        {
+            var e = snapshot[i];
             if (!Cache.TryGet(e.Key, out _) && _pending.TryAdd(e.Key, 0))
             {
                 Enqueue(new WorkItem(e, 0));
             }
         }
-
-        _byPid = byPid;
 
         if (_time.GetElapsedTime(_lastEvict) >= _options.EvictInterval)
         {

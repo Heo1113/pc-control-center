@@ -138,6 +138,62 @@ public class ResolverTests
         }
     }
 
+    /// <summary>
+    /// A worker may run as soon as a process is queued, before Observe has gone through the whole list: the parent it reads
+    /// must come from this snapshot (a child and its parent that both started since the last one), never the previous one.
+    /// </summary>
+    [Fact]
+    public void Observe_PublishesTheSnapshotBeforeAnyWorkerCanReadIt()
+    {
+        var n = Native();
+        using var r = NewResolver(n);
+        var child = n.Processes.Single(e => e.Pid == 1200); // cmd.exe, parent 900 (explorer.exe)
+        var parent = n.Processes.Single(e => e.Pid == 900);
+        var ordered = new List<ProcessEntry> { child };
+        ordered.AddRange(n.Processes.Where(e => e.Pid is not (1200 or 900)));
+        ordered.Add(parent); // the parent is the last entry Observe reaches
+        var resolvedEarly = false;
+        var snapshot = new CallbackList(ordered, i =>
+        {
+            // reaching the last entry after the child was queued: the "worker" resolves the child right now
+            if (i == ordered.Count - 1 && !resolvedEarly && r.Stats.Enqueued > 0)
+            {
+                resolvedEarly = true;
+                r.Process(new ProcessIdentityResolver.WorkItem(child, 0));
+            }
+        });
+
+        r.Observe(snapshot);
+
+        Assert.True(resolvedEarly);
+        Assert.True(r.TryGet(child.Key, out var cmd));
+        Assert.Equal("배치 파일 deploy.bat · 폴더 work · 부모 explorer.exe", cmd.Executor!.Text);
+    }
+
+    private sealed class CallbackList(List<ProcessEntry> items, Action<int> onRead) : IReadOnlyList<ProcessEntry>
+    {
+        public ProcessEntry this[int index]
+        {
+            get
+            {
+                onRead(index);
+                return items[index];
+            }
+        }
+
+        public int Count => items.Count;
+
+        public IEnumerator<ProcessEntry> GetEnumerator()
+        {
+            for (var i = 0; i < items.Count; i++)
+            {
+                yield return this[i];
+            }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     [Fact]
     public void ResolvesWithParentAndNeverStoresSecrets()
     {

@@ -150,9 +150,10 @@ internal static unsafe class ProcessQueries
             return new ProcessEntry(pid, 0, "(종료됨)", null, ProcessIdentityState.Exited);
         }
 
+        // no creation time in the snapshot (the Toolhelp fallback has none): asked of the process itself, as before
         var start = known.CreateTimeFileTime > 0
             ? new DateTimeOffset(DateTime.FromFileTimeUtc(known.CreateTimeFileTime), TimeSpan.Zero)
-            : (DateTimeOffset?)null;
+            : StartTime(pid);
         return new ProcessEntry(pid, known.ParentId, known.Name.Length == 0 ? $"PID {pid}" : known.Name, start, StateOf(start, sampleTime));
     }
 

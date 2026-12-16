@@ -65,7 +65,7 @@ public sealed class OptimizationRegressionTests
         Volatile.Write(ref mode, 1);
         gate.Set();
 
-        // Wait briefly for the previous call to finish and clear _inFlight.
+        // Wait briefly for the previous call to finish (its completion signal ends the busy state).
         var deadline = DateTime.UtcNow.AddSeconds(2);
         (string? Value, string? Error) recovered = (null, null);
         while (DateTime.UtcNow < deadline)

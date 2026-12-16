@@ -145,8 +145,11 @@ public sealed class WindowsGpuMemoryProvider : IGpuMemoryProvider
         var wantedPids = listeners.Count == 0
             ? processes.Select(p => p.ProcessId)
             : processes.Select(p => p.ProcessId).Concat(listeners.Select(l => l.ProcessId));
-        var table = request.ProcessSnapshot is { } takeSnapshot
-            ? ProcessQueries.TableFromSnapshot(wantedPids, takeSnapshot(), collected.CollectedAt, includeAncestors: request.IncludeDetails || request.WatchedPorts.Count > 0)
+        // the caller's kernel snapshot when it has one; an empty one (both process list calls failed) is not "every process
+        // exited": the table is then built the old way, which reports the failure and keeps the PIDs
+        var shared = request.ProcessSnapshot?.Invoke();
+        var table = shared is { Count: > 0 }
+            ? ProcessQueries.TableFromSnapshot(wantedPids, shared, collected.CollectedAt, includeAncestors: request.IncludeDetails || request.WatchedPorts.Count > 0)
             : ProcessQueries.Table(wantedPids, collected.CollectedAt, issues);
         var details = request.IncludeDetails ? _inspection.Next(processes, table, issues) : new Dictionary<int, ProcessDetail>();
         // Local AI servers among these processes and their parents (an Ollama server holds no GPU memory itself; its runner does).
