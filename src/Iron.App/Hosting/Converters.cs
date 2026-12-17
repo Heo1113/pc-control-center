@@ -135,10 +135,25 @@ public sealed class VisibleWhenConverter : IValueConverter
 /// <summary>Picks one of two brush resource keys ("TrueKey|FalseKey") by a bool.</summary>
 public sealed class BoolBrushConverter : IValueConverter
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string TrueKey, string FalseKey)> KeyPairs = new(StringComparer.Ordinal);
+
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        var keys = (parameter as string ?? "").Split('|');
-        return Res.Brush(value is true ? keys[0] : keys.Length > 1 ? keys[1] : keys[0]);
+        var raw = parameter as string ?? "";
+        var pair = KeyPairs.GetOrAdd(raw, static s =>
+        {
+            var sep = s.IndexOf('|');
+            if (sep < 0)
+            {
+                return (s, s);
+            }
+
+            var trueKey = s[..sep];
+            var rest = s[(sep + 1)..];
+            var nextSep = rest.IndexOf('|');
+            return (trueKey, nextSep < 0 ? rest : rest[..nextSep]);
+        });
+        return Res.Brush(value is true ? pair.TrueKey : pair.FalseKey);
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
@@ -154,8 +169,10 @@ public sealed class NotConverter : IValueConverter
 /// <summary>A GPU's series color (chips, legends): index modulo 4 → IronSeries1..4; null or negative → the muted ink.</summary>
 public sealed class SeriesBrushConverter : IValueConverter
 {
+    private static readonly string[] SeriesKeys = ["IronSeries1", "IronSeries2", "IronSeries3", "IronSeries4"];
+
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => value is int i && i >= 0 ? Res.Brush($"IronSeries{i % 4 + 1}") : Res.Brush("IronInkBezelMuted");
+        => value is int i && i >= 0 ? Res.Brush(SeriesKeys[i % 4]) : Res.Brush("IronInkBezelMuted");
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }

@@ -180,9 +180,14 @@ internal sealed class InstrumentHost(int index) : InstrumentFace
         return data;
     }
 
+    private static readonly Pen IconPen = FrozenPen(Fore, 1.4);
+
     private readonly string _name = index switch { 0 => "CPU", 1 => "RAM", _ => "SSD" };
     private readonly string _unit = index switch { 0 => "%", 1 => "GB", _ => "°C" };
     private (string Value, string Note, double? Ratio, string? Help) _reading;
+    private TranslateTransform? _iconTransform;
+    private double _iconX = double.NaN;
+    private double _iconY = double.NaN;
     protected override bool Light => true;
 
     public void Update(ShellViewModel vm)
@@ -233,8 +238,18 @@ internal sealed class InstrumentHost(int index) : InstrumentFace
         var y = h * .5;
         if (w >= 282)
         {
-            dc.PushTransform(new TranslateTransform(pad, y - 9));
-            dc.DrawGeometry(null, new Pen(Tone(Fore), 1.4), Icons[index]);
+            var iy = y - 9;
+            if (_iconTransform is null || _iconX != pad || _iconY != iy)
+            {
+                var t = new TranslateTransform(pad, iy);
+                t.Freeze();
+                _iconTransform = t;
+                _iconX = pad;
+                _iconY = iy;
+            }
+
+            dc.PushTransform(_iconTransform);
+            dc.DrawGeometry(null, SystemParameters.HighContrast ? new Pen(Tone(Fore), 1.4) : IconPen, Icons[index]);
             dc.Pop();
             x += 28;
         }

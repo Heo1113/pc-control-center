@@ -26,6 +26,12 @@ public interface INativeProcessQuery : IHostContext
     long? FileStamp(string path);
 }
 
+/// <summary>Optional fast path for native implementations that query image path, command line and package from one OpenProcess handle.</summary>
+internal interface IBatchNativeProcessQuery
+{
+    (string? ImagePath, string? ImageFailure, string? CommandLine, string? CommandLineFailure, string? PackageFullName, string? AppUserModelId) QueryProcessFacts(int pid);
+}
+
 public sealed record ResolverOptions
 {
     /// <summary>Worker threads (1 or 2), below-normal priority.</summary>
@@ -130,9 +136,18 @@ public sealed class ProcessIdentityResolver : IDisposable
     /// <summary>Called by the polling loop with the current process list. Never blocks.</summary>
     public void Observe(IReadOnlyList<ProcessEntry> snapshot)
     {
-        _byPid = snapshot.GroupBy(e => e.Pid).ToDictionary(g => g.Key, g => g.First());
-        foreach (var e in snapshot)
+        var byPid = new Dictionary<int, ProcessEntry>(snapshot.Count);
+        for (var i = 0; i < snapshot.Count; i++)
         {
+            var e = snapshot[i];
+            byPid.TryAdd(e.Pid, e);
+        }
+
+        // published before any work is queued: a worker reads the parent from this map (never the previous snapshot's)
+        _byPid = byPid;
+        for (var i = 0; i < snapshot.Count; i++)
+        {
+            var e = snapshot[i];
             if (!Cache.TryGet(e.Key, out _) && _pending.TryAdd(e.Key, 0))
             {
                 Enqueue(new WorkItem(e, 0));
@@ -142,17 +157,34 @@ public sealed class ProcessIdentityResolver : IDisposable
         if (_time.GetElapsedTime(_lastEvict) >= _options.EvictInterval)
         {
             _lastEvict = _time.GetTimestamp();
-            var alive = snapshot.Select(e => e.Key).ToHashSet();
-            Cache.EvictExcept(alive);
-            foreach (var k in _moduleChecks.Keys.Where(k => !alive.Contains(k)).ToList())
+            var alive = new HashSet<ProcessKey>(snapshot.Count);
+            for (var i = 0; i < snapshot.Count; i++)
             {
-                _moduleChecks.TryRemove(k, out _);
-                _scheduled.TryRemove(k, out _);
+                alive.Add(snapshot[i].Key);
             }
 
-            foreach (var k in _pending.Keys.Where(k => !alive.Contains(k)).ToList())
+            Cache.EvictExcept(alive);
+            if (!_moduleChecks.IsEmpty)
             {
-                _pending.TryRemove(k, out _);
+                foreach (var k in _moduleChecks.Keys)
+                {
+                    if (!alive.Contains(k))
+                    {
+                        _moduleChecks.TryRemove(k, out _);
+                        _scheduled.TryRemove(k, out _);
+                    }
+                }
+            }
+
+            if (!_pending.IsEmpty)
+            {
+                foreach (var k in _pending.Keys)
+                {
+                    if (!alive.Contains(k))
+                    {
+                        _pending.TryRemove(k, out _);
+                    }
+                }
             }
         }
     }
@@ -250,9 +282,20 @@ public sealed class ProcessIdentityResolver : IDisposable
         string? imagePath = null, cmd = null, package = null, aumid = null;
         if (pid > 4)
         {
-            imagePath = Safe(() => _native.QueryImagePath(pid, out var f1) is { } p ? p : Note(notes, "실행 파일 경로", f1));
-            cmd = Safe(() => _native.QueryCommandLine(pid, out var f2) is { } c ? c : Note(notes, "명령줄", f2));
-            (package, aumid) = Safe(() => _native.QueryPackage(pid));
+            if (_native is IBatchNativeProcessQuery batch)
+            {
+                var factsBatch = Safe(() => batch.QueryProcessFacts(pid));
+                imagePath = factsBatch.ImagePath ?? Note(notes, "실행 파일 경로", factsBatch.ImageFailure);
+                cmd = factsBatch.CommandLine ?? Note(notes, "명령줄", factsBatch.CommandLineFailure);
+                package = factsBatch.PackageFullName;
+                aumid = factsBatch.AppUserModelId;
+            }
+            else
+            {
+                imagePath = Safe(() => _native.QueryImagePath(pid, out var f1) is { } p ? p : Note(notes, "실행 파일 경로", f1));
+                cmd = Safe(() => _native.QueryCommandLine(pid, out var f2) is { } c ? c : Note(notes, "명령줄", f2));
+                (package, aumid) = Safe(() => _native.QueryPackage(pid));
+            }
         }
 
         var file = imagePath is null ? null : Safe(() => Files.Get(imagePath));

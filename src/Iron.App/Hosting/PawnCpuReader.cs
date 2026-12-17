@@ -67,6 +67,8 @@ internal sealed class PawnCpuReader : IDisposable
                 var cpu = hardware[0];
                 _ram?.Start(computer);
                 _ram?.Poll(computer);
+                ISensor? tctl = null;
+                ISensor? pkg = null;
                 // Package power is a delta. Wait for a full interval and re-prime after sleep.
                 var previous = Stopwatch.GetTimestamp();
                 while (!_stop.WaitOne(_interval()))
@@ -79,10 +81,19 @@ internal sealed class PawnCpuReader : IDisposable
                     }
                     else
                     {
-                        var sensors = cpu.Sensors;
-                        var t = sensors.FirstOrDefault(s => s.SensorType == SensorType.Temperature && s.Name == "Core (Tctl/Tdie)");
-                        var p = sensors.FirstOrDefault(s => s.SensorType == SensorType.Power && s.Name == "Package");
-                        _latest = CpuPackageSample.Read(now, t?.Value, p?.Value);
+                        if (tctl is null || pkg is null)
+                        {
+                            foreach (var sensor in cpu.Sensors)
+                            {
+                                if (tctl is null && sensor.SensorType == SensorType.Temperature && sensor.Name == "Core (Tctl/Tdie)")
+                                    tctl = sensor;
+                                else if (pkg is null && sensor.SensorType == SensorType.Power && sensor.Name == "Package")
+                                    pkg = sensor;
+                                if (tctl is not null && pkg is not null)
+                                    break;
+                            }
+                        }
+                        _latest = CpuPackageSample.Read(now, tctl?.Value, pkg?.Value);
                     }
                     previous = now;
                     _ram?.Poll(computer);

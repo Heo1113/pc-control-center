@@ -9,7 +9,12 @@ namespace Iron.ProcessIdentity;
 public sealed class BoundedCache<TKey, TValue>(int capacity, IEqualityComparer<TKey>? comparer = null)
     where TKey : notnull
 {
-    private sealed record Entry(TValue Value, long Stamp, long LastAccess);
+    private sealed class Entry(TValue value, long stamp, long lastAccess)
+    {
+        public TValue Value { get; } = value;
+        public long Stamp { get; } = stamp;
+        public long LastAccess = lastAccess;
+    }
 
     private readonly ConcurrentDictionary<TKey, Entry> _map = new(comparer);
     private readonly Lock _trimLock = new();
@@ -32,7 +37,7 @@ public sealed class BoundedCache<TKey, TValue>(int capacity, IEqualityComparer<T
         {
             if (e.Stamp == stamp)
             {
-                _map.TryUpdate(key, e with { LastAccess = Interlocked.Increment(ref _clock) }, e);
+                Volatile.Write(ref e.LastAccess, Interlocked.Increment(ref _clock));
                 Interlocked.Increment(ref _hits);
                 value = e.Value;
                 return true;
@@ -87,7 +92,7 @@ public sealed class BoundedCache<TKey, TValue>(int capacity, IEqualityComparer<T
                 return;
             }
 
-            foreach (var kv in _map.OrderBy(kv => kv.Value.LastAccess).Take(excess).ToList())
+            foreach (var kv in _map.OrderBy(kv => Volatile.Read(ref kv.Value.LastAccess)).Take(excess).ToList())
             {
                 if (_map.TryRemove(kv))
                 {

@@ -39,6 +39,13 @@ public sealed record GpuMemoryReadRequest(IReadOnlySet<int> WatchedPorts, bool I
 
     /// <summary>Whether this request reads the engine counters (<see cref="IncludeDetails"/> or <see cref="IncludeEngines"/>).</summary>
     public bool ReadsEngines => IncludeDetails || IncludeEngines;
+
+    /// <summary>
+    /// Optional callback returning a process snapshot (PID → parent PID, executable name, kernel FILETIME creation ticks)
+    /// taken right after counter collection so callers that already query NtQuerySystemInformation avoid a duplicate
+    /// Toolhelp snapshot and per-process OpenProcess/GetProcessTimes syscalls.
+    /// </summary>
+    public Func<IReadOnlyDictionary<int, (int ParentId, string Name, long CreateTimeFileTime)>>? ProcessSnapshot { get; init; }
 }
 
 /// <summary>Where per-process GPU memory is not available (not Windows, or switched off in the settings).</summary>

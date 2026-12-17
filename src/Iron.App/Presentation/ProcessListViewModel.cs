@@ -10,7 +10,7 @@ public sealed partial class ProcessRowViewModel(ProcessReading reading) : Observ
 
     /// <summary>The process instance this row stands for (PID + creation time): a reused PID gets a new row.</summary>
     public (int Pid, long StartTicks) Instance { get; } = reading.Instance;
-    public string PidText => Pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string PidText { get; } = reading.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     [ObservableProperty] public partial string Name { get; private set; } = reading.Name;
     [ObservableProperty] public partial string Adapter { get; private set; } = reading.Adapter;
@@ -50,7 +50,10 @@ public sealed partial class ProcessRowViewModel(ProcessReading reading) : Observ
     [ObservableProperty] public partial bool ShowGpuColumn { get; set; }
 
     /// <summary>Key of the load history this row shows: the process instance on the GPU whose values the row shows.</summary>
-    public ProcessListViewModel.UsageKey HistoryKey => new(Reading.Pid, Reading.StartTicks, Reading.Shown.Id);
+    public ProcessListViewModel.UsageKey HistoryKey => new(Reading.Pid, Reading.StartTicks, Reading.ShownId);
+
+    internal long ProjectedVersion { get; set; } = -1;
+    internal ProcessIdentityView? ProjectedIdentity { get; set; }
 
     public void Update(ProcessReading r)
     {
@@ -64,8 +67,10 @@ public sealed partial class ProcessRowViewModel(ProcessReading reading) : Observ
         Engine = r.Engine;
         IsHeavy = r.DedicatedGb is > 3;
         IsSoftwareAdapter = r.IsSoftwareAdapter;
-        UsageNote = Note(r);
-        AdapterToolTip = AdapterTip(r);
+        var note = Note(r);
+        UsageNote = note;
+        AdapterToolTip = note is null ? r.Adapter : r.Adapter + "\n" + note;
+        ProjectedVersion = -1;
     }
 
     internal static string? Note(ProcessReading r)
@@ -117,27 +122,137 @@ public sealed partial class ProcessListViewModel : ObservableObject
     /// <summary>The GPUs of the reading (NVML order) with their reported VRAM (null = not known: no bar under the value).</summary>
     public void SetGpus(IReadOnlyList<string> gpuNames, IReadOnlyList<double?>? vramTotalsGb = null)
     {
-        var names = gpuNames.ToList();
-        var vram = vramTotalsGb?.ToList() ?? [];
-        if (names.SequenceEqual(_gpuNames, StringComparer.Ordinal) && vram.SequenceEqual(_gpuVram))
+        var vramCount = vramTotalsGb?.Count ?? 0;
+        if (gpuNames.Count == _gpuNames.Count && vramCount == _gpuVram.Count)
         {
-            return;
+            var same = true;
+            for (var i = 0; i < gpuNames.Count; i++)
+            {
+                if (!string.Equals(gpuNames[i], _gpuNames[i], StringComparison.Ordinal))
+                {
+                    same = false;
+                    break;
+                }
+            }
+
+            if (same)
+            {
+                for (var i = 0; i < vramCount; i++)
+                {
+                    if (_gpuVram[i] != vramTotalsGb![i])
+                    {
+                        same = false;
+                        break;
+                    }
+                }
+            }
+
+            if (same)
+            {
+                return;
+            }
+        }
+
+        _gpuNames = [.. gpuNames];
+        _gpuVram = vramTotalsGb is null ? [] : [.. vramTotalsGb];
+        _projectionVersion++;
+        RebuildMap();
+        UpdateFilterSlots();
+    }
+
+    internal void SetGpus(IReadOnlyList<GpuCardViewModel> gpus)
+    {
+        if (gpus.Count == _gpuNames.Count && gpus.Count == _gpuVram.Count)
+        {
+            var same = true;
+            for (var i = 0; i < gpus.Count; i++)
+            {
+                if (!string.Equals(gpus[i].Name, _gpuNames[i], StringComparison.Ordinal) || gpus[i].VramTotalGb != _gpuVram[i])
+                {
+                    same = false;
+                    break;
+                }
+            }
+
+            if (same)
+            {
+                return;
+            }
+        }
+
+        var names = new string[gpus.Count];
+        var vram = new double?[gpus.Count];
+        for (var i = 0; i < gpus.Count; i++)
+        {
+            names[i] = gpus[i].Name;
+            vram[i] = gpus[i].VramTotalGb;
         }
 
         _gpuNames = names;
         _gpuVram = vram;
+        _projectionVersion++;
         RebuildMap();
         UpdateFilterSlots();
     }
 
     private bool HybridFilter => _gpuNames.Count == 1 && _unmapped.Count > 0 && CanMap(_gpuNames[0]);
 
+    private bool ContainsFilter(string filter)
+    {
+        if (filter == All)
+        {
+            return true;
+        }
+
+        if (!ShowGpuFilters)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < GpuFilters.Count; i++)
+        {
+            if (GpuFilters[i].Value == filter)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void UpdateFilterSlots()
     {
         var names = _gpuNames;
-        var distinct = HybridFilter || (names.Count >= 2 && names.All(n => n.Length > 0)
-            && names.Distinct(StringComparer.Ordinal).Count() == names.Count);
-        ShowGpuColumn = names.Count >= 2 || HybridFilter;
+        var distinct = HybridFilter;
+        if (!distinct && names.Count >= 2)
+        {
+            distinct = true;
+            for (var i = 0; i < names.Count && distinct; i++)
+            {
+                if (names[i].Length == 0)
+                {
+                    distinct = false;
+                    break;
+                }
+
+                for (var j = i + 1; j < names.Count; j++)
+                {
+                    if (string.Equals(names[i], names[j], StringComparison.Ordinal))
+                    {
+                        distinct = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        var showGpuColumn = names.Count >= 2 || HybridFilter;
+        if (showGpuColumn != ShowGpuColumn)
+        {
+            ShowGpuColumn = showGpuColumn;
+            _projectionVersion++;
+        }
+
         while (GpuFilters.Count > (distinct ? names.Count : 0))
         {
             GpuFilters.RemoveAt(GpuFilters.Count - 1);
@@ -160,7 +275,7 @@ public sealed partial class ProcessListViewModel : ObservableObject
 
         ShowGpuFilters = distinct;
         OnPropertyChanged(nameof(Filters));
-        if (Filter != All && !Filters.Contains(Filter))
+        if (Filter != All && !ContainsFilter(Filter))
         {
             _resettingFilter = true;
             try
@@ -181,11 +296,18 @@ public sealed partial class ProcessListViewModel : ObservableObject
     /// <summary>The GPU (position) a row's adapter is, by its NVML name; -1 when it is not one GPU (same-model cards, software adapter).</summary>
     private void Decorate(ProcessRowViewModel row)
     {
+        if (row.ProjectedVersion == _projectionVersion && ReferenceEquals(row.ProjectedIdentity, row.Identity))
+        {
+            return;
+        }
+
         var index = IndexOf(row.Reading.Shown);
         row.GpuSeriesIndex = index;
         row.ShowGpuColumn = ShowGpuColumn;
         row.DedicatedRatio = Ratio(index, row.Reading.DedicatedGb);
         Project(row);
+        row.ProjectedVersion = _projectionVersion;
+        row.ProjectedIdentity = row.Identity;
     }
 
     /// <summary>One load history per process instance and GPU: a reused PID, or the same process on another GPU, never shares one.</summary>
@@ -194,7 +316,28 @@ public sealed partial class ProcessListViewModel : ObservableObject
     private readonly Dictionary<UsageKey, History> _histories = [];
     private DateTimeOffset _now = DateTimeOffset.UnixEpoch;
     private readonly Dictionary<(int Pid, long StartTicks), ProcessRowViewModel> _rows = [];
+    private readonly HashSet<UsageKey> _alive = [];
+    private readonly HashSet<(int, long)> _instances = [];
+    private readonly List<UsageKey> _goneHistories = [];
+    private readonly List<(int, long)> _goneRows = [];
+    private readonly List<ProcessReading> _byAdapter = [];
+    private readonly List<ProcessReading> _overviewScratch = [];
+    private readonly List<ProcessReading> _fullScratch = [];
+    private readonly HashSet<string> _filterIds = new(StringComparer.Ordinal);
+    private bool _mapStale;
     private IReadOnlyList<ProcessReading> _latest = [];
+
+    private static readonly Comparison<ProcessReading> DefaultReadingComparison = static (a, b) =>
+    {
+        var cmp = (b.DedicatedGb ?? -1).CompareTo(a.DedicatedGb ?? -1);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        cmp = StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
+        return cmp != 0 ? cmp : a.Pid.CompareTo(b.Pid);
+    };
 
     /// <summary>Identity for the name tooltip. Stage 1 uses mock data only (no real process lookup).</summary>
     public IProcessIdentityProvider IdentityProvider { get; init; } = new MockProcessIdentityProvider();
@@ -262,9 +405,24 @@ public sealed partial class ProcessListViewModel : ObservableObject
         }
     }
 
+    private void RecordUsageHistory(int pid, long startTicks, string adapterId, double? utilizationPercent)
+    {
+        var key = new UsageKey(pid, startTicks, adapterId);
+        if (_alive.Add(key))
+        {
+            if (!_histories.TryGetValue(key, out var history))
+            {
+                _histories[key] = history = new History();
+            }
+
+            history.Add(_now, utilizationPercent);
+        }
+    }
+
     /// <param name="unavailable">Stage 2: why there is no current list (WDDM failed or stale); shown instead of "no process".</param>
     /// <param name="countersFresh">Stage 2: the process counters have a current reading; null = not reported (then the phase decides).</param>
-    public void Apply(IReadOnlyList<ProcessReading> processes, SensorPhase phase, string? unavailable = null, DateTimeOffset? at = null, bool? countersFresh = null)
+    /// <param name="background">True when neither the window nor tray popup is visible: keep histories current and defer visual projection.</param>
+    public void Apply(IReadOnlyList<ProcessReading> processes, SensorPhase phase, string? unavailable = null, DateTimeOffset? at = null, bool? countersFresh = null, bool background = false)
     {
         // histories are kept by time (IRON-07); callers without a time (tests) get one second per reading
         _now = at ?? _now.AddSeconds(1);
@@ -275,37 +433,51 @@ public sealed partial class ProcessListViewModel : ObservableObject
         }
 
         _latest = processes;
-        RebuildMap();
-        var alive = new HashSet<UsageKey>();
-        var instances = new HashSet<(int, long)>();
-        foreach (var p in processes)
+        _alive.Clear();
+        _instances.Clear();
+        for (var i = 0; i < processes.Count; i++)
         {
-            instances.Add(p.Instance);
-            foreach (var u in p.Usages)
+            var p = processes[i];
+            _instances.Add(p.Instance);
+            // every GPU of the process keeps its own history, whichever GPU the row shows now
+            RecordUsageHistory(p.Pid, p.StartTicks, p.ShownId, p.UtilizationPercent);
+            if (p.OtherAdapters is { Count: > 0 } others)
             {
-                // every GPU of the process keeps its own history, whichever GPU the row shows now
-                var key = new UsageKey(p.Pid, p.StartTicks, u.Id);
-                if (alive.Add(key))
+                for (var j = 0; j < others.Count; j++)
                 {
-                    if (!_histories.TryGetValue(key, out var history))
-                    {
-                        _histories[key] = history = new History();
-                    }
-
-                    history.Add(_now, u.UtilizationPercent);
+                    var u = others[j];
+                    RecordUsageHistory(p.Pid, p.StartTicks, u.Id, u.UtilizationPercent);
                 }
             }
         }
 
         // a process (instance) gone, a GPU it stopped using, or no current reading at all: that history ends
-        foreach (var gone in _histories.Keys.Where(k => !alive.Contains(k)).ToList())
+        _goneHistories.Clear();
+        foreach (var k in _histories.Keys)
         {
-            _histories.Remove(gone);
+            if (!_alive.Contains(k))
+            {
+                _goneHistories.Add(k);
+            }
         }
 
-        foreach (var gone in _rows.Keys.Where(k => !instances.Contains(k)).ToList())
+        for (var i = 0; i < _goneHistories.Count; i++)
         {
-            _rows.Remove(gone);
+            _histories.Remove(_goneHistories[i]);
+        }
+
+        _goneRows.Clear();
+        foreach (var k in _rows.Keys)
+        {
+            if (!_instances.Contains(k))
+            {
+                _goneRows.Add(k);
+            }
+        }
+
+        for (var i = 0; i < _goneRows.Count; i++)
+        {
+            _rows.Remove(_goneRows[i]);
         }
 
         // audit P1: the list's state is the process counters' own, not the GPU sensor phase: rows are shown whenever there are
@@ -314,6 +486,14 @@ public sealed partial class ProcessListViewModel : ObservableObject
             : unavailable is not null ? unavailable
             : !(countersFresh ?? phase != SensorPhase.Initializing) ? OpeningText
             : NoProcessText;
+
+        if (background)
+        {
+            _mapStale = true;
+            return;
+        }
+
+        RebuildMap();
         // The integrated adapter may appear or disappear without any change in NVML names or capacity.
         if (_gpuNames.Count == 1 && ShowGpuFilters != HybridFilter) UpdateFilterSlots();
         else Refresh();
@@ -321,6 +501,7 @@ public sealed partial class ProcessListViewModel : ObservableObject
 
     partial void OnFilterChanged(string value)
     {
+        _projectionVersion++;
         ResetSort();
         if (!_resettingFilter)
         {
@@ -341,7 +522,11 @@ public sealed partial class ProcessListViewModel : ObservableObject
         Refresh();
     }
 
-    partial void OnShowSoftwareAdapterChanged(bool value) => Refresh();
+    partial void OnShowSoftwareAdapterChanged(bool value)
+    {
+        _projectionVersion++;
+        Refresh();
+    }
 
     partial void OnSelectedChanged(ProcessRowViewModel? oldValue, ProcessRowViewModel? newValue)
     {
@@ -361,36 +546,64 @@ public sealed partial class ProcessListViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SetFilter(string? filter) => Filter = filter is not null && Filters.Contains(filter) ? filter : All;
+    private void SetFilter(string? filter) => Filter = filter is not null && ContainsFilter(filter) ? filter : All;
 
     [RelayCommand]
     private void Select(ProcessRowViewModel? row) => Selected = row;
 
     private void Refresh()
     {
-        ValidateJump();
-        PrepareColumns();
-        var byAdapter = OnFilter(_latest, Filter).OrderByDescending(p => p.DedicatedGb ?? -1)
-            .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Pid).ToList();
-        var overview = byAdapter.Where(p => !p.IsSoftwareAdapter).Take(OverviewLimit).ToList();
-        var search = Search.Trim();
-        var full = byAdapter.Where(p => ShowSoftwareAdapter || !p.IsSoftwareAdapter)
-            .Where(p => search.Length == 0 || p.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
-                                           || p.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture).Contains(search, StringComparison.Ordinal)
-                                           || IdentityProvider.Identify(p).Matches(search))
-            .ToList();
-
-        var selectedInstance = Selected?.Instance;
-        if (Sort != new ProcessSort(ProcessField.Dedicated))
+        if (_mapStale)
         {
-            full = Sorted(full);
+            RebuildMap();
         }
 
+        ValidateJump();
+        PrepareColumns();
+        FillFiltered(_latest, Filter, _byAdapter, _filterIds);
+        if (_byAdapter.Count > 1)
+        {
+            _byAdapter.Sort(DefaultReadingComparison);
+        }
+
+        var search = Search.Trim();
+        _overviewScratch.Clear();
+        _fullScratch.Clear();
+        var nonSoftwareCount = 0;
+        var hiddenSoftwareCount = 0;
+        for (var i = 0; i < _byAdapter.Count; i++)
+        {
+            var p = _byAdapter[i];
+            if (!p.IsSoftwareAdapter)
+            {
+                nonSoftwareCount++;
+                if (_overviewScratch.Count < OverviewLimit)
+                {
+                    _overviewScratch.Add(p);
+                }
+            }
+            else if (!ShowSoftwareAdapter)
+            {
+                hiddenSoftwareCount++;
+                continue;
+            }
+
+            if (search.Length == 0
+                || p.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || (_rows.TryGetValue(p.Instance, out var existing) ? existing.PidText : p.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture)).Contains(search, StringComparison.Ordinal)
+                || IdentityProvider.Identify(p).Matches(search))
+            {
+                _fullScratch.Add(p);
+            }
+        }
+
+        var full = Sort != DefaultOrder ? Sorted(_fullScratch) : _fullScratch;
+        var selectedInstance = Selected?.Instance;
         var resetList = Rows.Count > 0 && Math.Abs(Rows.Count - full.Count) > 64;
         _syncing = true;
         try
         {
-            Sync(OverviewRows, overview, _rows, IdentityProvider);
+            Sync(OverviewRows, _overviewScratch, _rows, IdentityProvider);
             Sync(Rows, full, _rows, IdentityProvider);
         }
         finally
@@ -398,22 +611,31 @@ public sealed partial class ProcessListViewModel : ObservableObject
             _syncing = false;
         }
 
-        foreach (var row in Rows)
+        for (var i = 0; i < Rows.Count; i++)
         {
-            Decorate(row);
+            Decorate(Rows[i]);
         }
 
-        foreach (var row in OverviewRows)
+        for (var i = 0; i < OverviewRows.Count; i++)
         {
-            if (!Rows.Contains(row))
-            {
-                Decorate(row);
-            }
+            Decorate(OverviewRows[i]);
         }
 
         // A hidden row never drives the visible inspector or the WDDM rails.
-        var selected = Rows.FirstOrDefault(r => r.Instance == selectedInstance)
-            ?? (JumpMessage.Length == 0 ? Rows.FirstOrDefault() : null);
+        ProcessRowViewModel? selected = null;
+        if (selectedInstance is { } wantedInstance)
+        {
+            for (var i = 0; i < Rows.Count; i++)
+            {
+                if (Rows[i].Instance == wantedInstance)
+                {
+                    selected = Rows[i];
+                    break;
+                }
+            }
+        }
+
+        selected ??= JumpMessage.Length == 0 && Rows.Count > 0 ? Rows[0] : null;
         if (resetList && selected is not null && ReferenceEquals(selected, Selected))
         {
             // The WPF selector lost its reference on Reset, even if the process instance survived.
@@ -427,10 +649,85 @@ public sealed partial class ProcessListViewModel : ObservableObject
 
         ListMessage = full.Count > 0 ? "" : EmptyText.Length > 0 ? EmptyText
             : search.Length > 0 ? "일치하는 프로세스가 없습니다." : "이 조건에 맞는 프로세스가 없습니다.";
-        HiddenCount = Math.Max(0, byAdapter.Count(p => !p.IsSoftwareAdapter) - OverviewRows.Count);
-        TopProcess = OverviewRows.FirstOrDefault();
-        var hidden = byAdapter.Count(p => p.IsSoftwareAdapter && !ShowSoftwareAdapter);
-        CountText = $"{full.Count}개 프로세스" + (hidden > 0 ? $" · 소프트웨어 어댑터 {hidden}개 숨김" : "");
+        HiddenCount = Math.Max(0, nonSoftwareCount - OverviewRows.Count);
+        TopProcess = OverviewRows.Count > 0 ? OverviewRows[0] : null;
+        CountText = $"{full.Count}개 프로세스" + (hiddenSoftwareCount > 0 ? $" · 소프트웨어 어댑터 {hiddenSoftwareCount}개 숨김" : "");
+    }
+
+    private static void FillFiltered(IReadOnlyList<ProcessReading> processes, string filter, List<ProcessReading> output, HashSet<string> ids)
+    {
+        output.Clear();
+        if (filter == All)
+        {
+            for (var i = 0; i < processes.Count; i++)
+            {
+                output.Add(processes[i]);
+            }
+
+            return;
+        }
+
+        ids.Clear();
+        for (var i = 0; i < processes.Count; i++)
+        {
+            var p = processes[i];
+            if (p.Adapter == filter)
+            {
+                ids.Add(p.ShownId);
+            }
+
+            if (p.OtherAdapters is { Count: > 0 } others)
+            {
+                for (var j = 0; j < others.Count; j++)
+                {
+                    var u = others[j];
+                    if (u.Adapter == filter)
+                    {
+                        ids.Add(u.Id);
+                    }
+                }
+            }
+        }
+
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        for (var i = 0; i < processes.Count; i++)
+        {
+            var p = processes[i];
+            var shownMatches = ids.Contains(p.ShownId);
+            var bestDedicated = shownMatches ? (p.DedicatedGb ?? -1) : double.NegativeInfinity;
+            AdapterUsage? bestOther = null;
+
+            if (p.OtherAdapters is { Count: > 0 } others)
+            {
+                for (var j = 0; j < others.Count; j++)
+                {
+                    var u = others[j];
+                    if (ids.Contains(u.Id))
+                    {
+                        var dedicated = u.DedicatedGb ?? -1;
+                        if ((!shownMatches && bestOther is null) || dedicated > bestDedicated)
+                        {
+                            bestDedicated = dedicated;
+                            bestOther = u;
+                            shownMatches = false;
+                        }
+                    }
+                }
+            }
+
+            if (bestOther is not null)
+            {
+                output.Add(p.On(bestOther));
+            }
+            else if (shownMatches)
+            {
+                output.Add(p);
+            }
+        }
     }
 
     /// <summary>
@@ -446,11 +743,9 @@ public sealed partial class ProcessListViewModel : ObservableObject
             return processes;
         }
 
-        var ids = processes.SelectMany(p => p.Usages).Where(u => u.Adapter == filter).Select(u => u.Id).ToHashSet();
-        return processes
-            .Select(p => (p, use: p.Usages.Where(u => ids.Contains(u.Id)).OrderByDescending(u => u.DedicatedGb ?? -1).FirstOrDefault()))
-            .Where(x => x.use is not null)
-            .Select(x => x.use!.Id == x.p.Shown.Id ? x.p : x.p.On(x.use!));
+        var result = new List<ProcessReading>(processes.Count);
+        FillFiltered(processes, filter, result, new HashSet<string>(StringComparer.Ordinal));
+        return result;
     }
 
     /// <summary>Keeps row objects (and so selection and scroll position) when the same processes stay in the same order.</summary>
@@ -468,7 +763,10 @@ public sealed partial class ProcessListViewModel : ObservableObject
             var p = wanted[i];
             if (shared.TryGetValue(p.Instance, out var row))
             {
-                row.Update(p);
+                if (!row.Reading.SameValues(p))
+                {
+                    row.Update(p);
+                }
             }
             else
             {

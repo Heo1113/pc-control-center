@@ -89,6 +89,31 @@ public partial class TrayView : UserControl
         base.OnPreviewKeyDown(e);
     }
 
+    private bool? _lastCompact;
+    private Brush? _g1Brush;
+    private Brush? _mutedBrush;
+    private Brush? _markerBrush;
+    private Brush? _dangerBrush;
+    private Brush? _okBrush;
+    private Brush? _quietBrush;
+    private Brush? _lagBrush;
+
+    private Brush DotBrush(SourceState state) => state switch
+    {
+        SourceState.Live or SourceState.Synthetic => _g1Brush ??= (Brush)FindResource("g1"),
+        SourceState.Off or SourceState.Unavailable => _mutedBrush ??= (Brush)FindResource("muted"),
+        _ => _markerBrush ??= (Brush)FindResource("marker"),
+    };
+
+    private Brush StateBrush(StatusKind status, SourceState signal) => status == StatusKind.Alert
+        ? (_dangerBrush ??= (Brush)FindResource("danger"))
+        : signal switch
+        {
+            SourceState.Live or SourceState.Synthetic => _okBrush ??= (Brush)FindResource("ok"),
+            SourceState.Off or SourceState.Unavailable => _quietBrush ??= (Brush)FindResource("quiet"),
+            _ => _lagBrush ??= (Brush)FindResource("lag"),
+        };
+
     private void Refresh()
     {
         if (_shell is not { } vm || (IsLoaded && !IsVisible))
@@ -98,6 +123,7 @@ public partial class TrayView : UserControl
 
         var count = vm.Gpus.Count;
         var compact = count > 2;
+        var compactChanged = _lastCompact != compact;
         while (Devices.Children.Count > count * 2)
         {
             Devices.Children.RemoveAt(Devices.Children.Count - 1);
@@ -105,7 +131,8 @@ public partial class TrayView : UserControl
 
         for (var i = 0; i < count; i++)
         {
-            if (Devices.Children.Count <= i * 2)
+            var created = Devices.Children.Count <= i * 2;
+            if (created)
             {
                 var face = new InstrumentDevice(popup: true);
                 var leader = new InstrumentLeader();
@@ -121,13 +148,19 @@ public partial class TrayView : UserControl
 
             var device = (InstrumentDevice)Devices.Children[i * 2];
             var key = (InstrumentLeader)Devices.Children[i * 2 + 1];
+            if (created || compactChanged)
+            {
+                device.Height = compact ? 68 : 89;
+                device.Margin = new Thickness(0, i == 0 ? 0 : compact ? 5 : 7, 0, 0);
+                key.Height = compact ? 28 : 32;
+            }
+
             var state = InstrumentReading.For(vm, vm.Gpus[i]);
-            device.Height = compact ? 68 : 89;
-            device.Margin = new Thickness(0, i == 0 ? 0 : compact ? 5 : 7, 0, 0);
-            key.Height = compact ? 28 : 32;
             device.Update(state);
             key.Update(vm, state);
         }
+
+        _lastCompact = compact;
 
         static string Reading(string label, double? value, string unit, bool tenths = false) =>
             label + "  " + Fmt.Of(value, true, n => (tenths ? Fmt.One(n) : Fmt.Int(n)) + unit);
@@ -136,20 +169,9 @@ public partial class TrayView : UserControl
         RamLabel.Text = Reading("RAM", frame?.SystemMeasuring == true ? frame.Ram.UsedGb : null, " GB", true);
         SsdLabel.Text = Reading("SSD", frame?.Ssd.TemperatureC, "°C");
 
-        Brush Dot(SourceState state) => (Brush)FindResource(state switch
-        {
-            SourceState.Live or SourceState.Synthetic => "g1",
-            SourceState.Off or SourceState.Unavailable => "muted",
-            _ => "marker",
-        });
-        StateButton.Foreground = (Brush)FindResource(vm.Status == StatusKind.Alert ? "danger" : vm.SignalState switch
-        {
-            SourceState.Live or SourceState.Synthetic => "ok",
-            SourceState.Off or SourceState.Unavailable => "quiet",
-            _ => "lag",
-        });
-        NvmlDot.Fill = Dot(vm.NvmlState);
-        WddmDot.Fill = Dot(vm.WddmState);
+        StateButton.Foreground = StateBrush(vm.Status, vm.SignalState);
+        NvmlDot.Fill = DotBrush(vm.NvmlState);
+        WddmDot.Fill = DotBrush(vm.WddmState);
     }
 
     /// <summary>One ranking link per device. The press captures the exact process instance even across a frame update.</summary>

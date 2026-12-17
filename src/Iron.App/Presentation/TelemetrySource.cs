@@ -25,6 +25,9 @@ public interface ITelemetrySource
 /// </summary>
 public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest) : ITelemetrySource
 {
+    private IReadOnlyList<Stage2Process>? _cachedStage2Processes;
+    private IReadOnlyList<ProcessReading>? _cachedMappedProcesses;
+
     public Stage2Frame? LastFrame { get; private set; }
 
     public bool IsMock => false;
@@ -36,7 +39,19 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
         var raw = latest(now);
         var ram = ReadDimms?.Invoke();
         LastFrame = ram is null ? raw : raw with { Sources = [.. raw.Sources, ram.Status] };
-        var frame = Map(LastFrame);
+        IReadOnlyList<ProcessReading> processes;
+        if (ReferenceEquals(LastFrame.Processes, _cachedStage2Processes) && _cachedMappedProcesses is not null)
+        {
+            processes = _cachedMappedProcesses;
+        }
+        else
+        {
+            processes = MapProcesses(LastFrame.Processes);
+            _cachedStage2Processes = LastFrame.Processes;
+            _cachedMappedProcesses = processes;
+        }
+
+        var frame = Map(LastFrame, processes);
         return ram is null ? frame : frame with { Dimms = ram };
     }
 
@@ -68,57 +83,105 @@ public sealed class RealTelemetrySource(Func<DateTimeOffset, Stage2Frame> latest
         _ => null,
     };
 
-    public static TelemetryFrame Map(Stage2Frame f) => new()
+    public static TelemetryFrame Map(Stage2Frame f) => Map(f, MapProcesses(f.Processes));
+
+    private static IReadOnlyList<ProcessReading> MapProcesses(IReadOnlyList<Stage2Process> source)
     {
-        Timestamp = f.Timestamp,
-        IsMock = false,
-        Phase = f.Phase switch
+        if (source.Count == 0)
         {
-            Stage2Phase.Ready => SensorPhase.Ready,
-            Stage2Phase.NoDevice => SensorPhase.NoDevice,
-            _ => SensorPhase.Initializing,
-        },
-        Gpus = f.Gpus.Select(g => new GpuReading
+            return [];
+        }
+
+        var list = new List<ProcessReading>(source.Count);
+        for (var i = 0; i < source.Count; i++)
         {
-            Index = g.Index,
-            Name = g.Name,
-            TemperatureC = g.TemperatureC,
-            PowerW = g.PowerW,
-            UtilizationPercent = g.UtilizationPercent,
-            VramUsedGb = g.VramUsedGb,
-            VramTotalGb = g.VramTotalGb, // null stays null (N/A): no assumed card size
-            ClockMhz = g.ClockMhz,
-            PowerLimitW = g.PowerLimitW,
-        }).ToList(),
-        Cpu = new CpuReading(f.Cpu.LoadPercent, f.Cpu.TctlC, f.Cpu.PackageC, f.Cpu.CoreMaxC, f.Cpu.Name, f.Cpu.PackagePowerW),
-        Devices = f.Devices is { } d ? new DeviceInventory(d.FluxUsbPresent, d.WireViewUsbPresent) : null,
-        Ram = new RamReading(f.RamUsedGb, f.RamTotalGb), // null stays null (N/A): no assumed RAM size
-        Ssd = new SsdReading(f.SsdTemperatureC, f.SsdReadMBps, SsdSourceText(f.SsdTemperatureSource), f.SsdTemperatureDetail),
-        HardwareFresh = f.HardwareFresh,
-        ProcessCountersFresh = f.ProcessCountersFresh,
-        WireView = f.WireView.Connected
-            ? new WireViewReading
+            var p = source[i];
+            IReadOnlyList<AdapterUsage>? others = null;
+            if (p.OtherAdapters is { Count: > 0 } rawOthers)
             {
-                Connected = true,
-                PowerW = f.WireView.PowerW,
-                VoltageV = f.WireView.VoltageV,
-                ConnectorInC = f.WireView.ConnectorInC,
-                ConnectorOutC = f.WireView.ConnectorOutC,
-                PinCurrentsA = f.WireView.PinCurrentsA,
-                SampleId = f.WireView.Sequence, // HWiNFO's measurement count: a repeated measurement is not a new reading
-                PinRun = f.WireView.PinRun, // consecutive measurements as the provider saw them (pin warning, IRON-02)
-                AttachedGpuIndex = null, // which card the WireView is on is not known from HWiNFO
+                var mapped = new AdapterUsage[rawOthers.Count];
+                for (var j = 0; j < rawOthers.Count; j++)
+                {
+                    var o = rawOthers[j];
+                    mapped[j] = new AdapterUsage(o.Adapter, o.Luid, o.DedicatedGb, o.SharedGb, o.UtilizationPercent, o.Engine, o.IsSoftwareAdapter);
+                }
+
+                others = mapped;
             }
-            : WireViewReading.None,
-        // no send in Stage 2: the display's state is what Windows lists, never "not found" when it is plugged in (IRON-05)
-        Flux = new FluxReading(false, false, SendSupported: false, DevicePresent: f.Devices?.FluxUsbPresent),
-        // the command line is the identity module's redacted text, never the process's own
-        ProcessesUnavailableReason = f.ProcessesUnavailable,
-        Processes = f.Processes.Select(p => new ProcessReading(p.Pid, p.ImageName, p.Adapter, p.DedicatedGb, p.SharedGb, p.UtilizationPercent, p.Engine,
-            p.CommandLine, p.IsSoftwareAdapter, p.AdapterLuid, p.StartTicks,
-            [.. (p.OtherAdapters ?? []).Select(o => new AdapterUsage(o.Adapter, o.Luid, o.DedicatedGb, o.SharedGb, o.UtilizationPercent, o.Engine, o.IsSoftwareAdapter))]))
-            .ToList(),
-    };
+
+            list.Add(new ProcessReading(p.Pid, p.ImageName, p.Adapter, p.DedicatedGb, p.SharedGb, p.UtilizationPercent, p.Engine,
+                p.CommandLine, p.IsSoftwareAdapter, p.AdapterLuid, p.StartTicks, others));
+        }
+
+        return list;
+    }
+
+    private static TelemetryFrame Map(Stage2Frame f, IReadOnlyList<ProcessReading> processes)
+    {
+        List<GpuReading> gpus;
+        if (f.Gpus.Count == 0)
+        {
+            gpus = [];
+        }
+        else
+        {
+            gpus = new List<GpuReading>(f.Gpus.Count);
+            for (var i = 0; i < f.Gpus.Count; i++)
+            {
+                var g = f.Gpus[i];
+                gpus.Add(new GpuReading
+                {
+                    Index = g.Index,
+                    Name = g.Name,
+                    TemperatureC = g.TemperatureC,
+                    PowerW = g.PowerW,
+                    UtilizationPercent = g.UtilizationPercent,
+                    VramUsedGb = g.VramUsedGb,
+                    VramTotalGb = g.VramTotalGb, // null stays null (N/A): no assumed card size
+                    ClockMhz = g.ClockMhz,
+                    PowerLimitW = g.PowerLimitW,
+                });
+            }
+        }
+
+        return new()
+        {
+            Timestamp = f.Timestamp,
+            IsMock = false,
+            Phase = f.Phase switch
+            {
+                Stage2Phase.Ready => SensorPhase.Ready,
+                Stage2Phase.NoDevice => SensorPhase.NoDevice,
+                _ => SensorPhase.Initializing,
+            },
+            Gpus = gpus,
+            Cpu = new CpuReading(f.Cpu.LoadPercent, f.Cpu.TctlC, f.Cpu.PackageC, f.Cpu.CoreMaxC, f.Cpu.Name, f.Cpu.PackagePowerW),
+            Devices = f.Devices is { } d ? new DeviceInventory(d.FluxUsbPresent, d.WireViewUsbPresent) : null,
+            Ram = new RamReading(f.RamUsedGb, f.RamTotalGb), // null stays null (N/A): no assumed RAM size
+            Ssd = new SsdReading(f.SsdTemperatureC, f.SsdReadMBps, SsdSourceText(f.SsdTemperatureSource), f.SsdTemperatureDetail),
+            HardwareFresh = f.HardwareFresh,
+            ProcessCountersFresh = f.ProcessCountersFresh,
+            WireView = f.WireView.Connected
+                ? new WireViewReading
+                {
+                    Connected = true,
+                    PowerW = f.WireView.PowerW,
+                    VoltageV = f.WireView.VoltageV,
+                    ConnectorInC = f.WireView.ConnectorInC,
+                    ConnectorOutC = f.WireView.ConnectorOutC,
+                    PinCurrentsA = f.WireView.PinCurrentsA,
+                    SampleId = f.WireView.Sequence, // HWiNFO's measurement count: a repeated measurement is not a new reading
+                    PinRun = f.WireView.PinRun, // consecutive measurements as the provider saw them (pin warning, IRON-02)
+                    AttachedGpuIndex = null, // which card the WireView is on is not known from HWiNFO
+                }
+                : WireViewReading.None,
+            // no send in Stage 2: the display's state is what Windows lists, never "not found" when it is plugged in (IRON-05)
+            Flux = new FluxReading(false, false, SendSupported: false, DevicePresent: f.Devices?.FluxUsbPresent),
+            // the command line is the identity module's redacted text, never the process's own
+            ProcessesUnavailableReason = f.ProcessesUnavailable,
+            Processes = processes,
+        };
+    }
 }
 
 /// <summary>

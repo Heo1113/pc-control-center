@@ -1,6 +1,8 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using IronPoc;
 
 namespace Iron.Stage2.HwInfo;
@@ -67,8 +69,14 @@ public sealed record HwInfoStats(long Requests, long Ok, long Failed, long Skipp
 /// read.
 /// </para>
 /// </summary>
-public sealed class HwInfoRestSource : IDisposable
+public sealed partial class HwInfoRestSource : IDisposable
 {
+    [GeneratedRegex(@"\b(In|Inlet|Input)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ConnectorInRegex();
+
+    [GeneratedRegex(@"\b(Out|Outlet|Output)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ConnectorOutRegex();
+
     private static readonly string[] AllowedPaths = ["/api/sensors/sdb", "/api/sensors/read"];
     private readonly Uri _base;
     private long _intervalTicks; // the poll period now (SetInterval may change it while the loop runs)
@@ -539,7 +547,18 @@ public sealed class HwInfoRestSource : IDisposable
     internal static string Fingerprint(Dictionary<string, SdbMeta> sdb) =>
         string.Join("\n", sdb.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "\t" + kv.Value.Unit));
 
-    private async Task<JsonDocument> GetJsonAsync(string path, TimeSpan limit, CancellationToken ct)
+    private sealed class PooledJsonDocument(JsonDocument document, byte[] buffer) : IDisposable
+    {
+        public JsonElement RootElement => document.RootElement;
+
+        public void Dispose()
+        {
+            document.Dispose();
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private async Task<PooledJsonDocument> GetJsonAsync(string path, TimeSpan limit, CancellationToken ct)
     {
         if (!AllowedPaths.Contains(path))
         {
@@ -565,22 +584,57 @@ public sealed class HwInfoRestSource : IDisposable
             throw new InvalidDataException($"응답이 너무 큽니다 ({declared} 바이트 > {MaxResponseBytes}).");
         }
 
-        // read with a hard limit (a chunked or lying response cannot grow past it)
+        // read with a hard limit (a chunked or lying response cannot grow past it) using pooled buffers to avoid LOH churn
         await using var stream = await resp.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[64 * 1024];
-        int n;
-        while ((n = await stream.ReadAsync(chunk, cts.Token).ConfigureAwait(false)) > 0)
+        var initialCapacity = resp.Content.Headers.ContentLength is > 0 and <= MaxResponseBytes and long len ? (int)len : 64 * 1024;
+        var data = ArrayPool<byte>.Shared.Rent(initialCapacity);
+        var total = 0;
+        try
         {
-            if (buffer.Length + n > MaxResponseBytes)
+            while (true)
             {
-                throw new InvalidDataException($"응답이 {MaxResponseBytes} 바이트를 넘어 읽기를 중단했습니다.");
+                if (total >= MaxResponseBytes)
+                {
+                    var probe = new byte[1];
+                    if (await stream.ReadAsync(probe, cts.Token).ConfigureAwait(false) > 0)
+                    {
+                        throw new InvalidDataException($"응답이 {MaxResponseBytes} 바이트를 넘어 읽기를 중단했습니다.");
+                    }
+
+                    break;
+                }
+
+                if (total == data.Length)
+                {
+                    var nextSize = (int)Math.Min((long)data.Length * 2, MaxResponseBytes);
+                    var grown = ArrayPool<byte>.Shared.Rent(nextSize);
+                    Buffer.BlockCopy(data, 0, grown, 0, total);
+                    ArrayPool<byte>.Shared.Return(data);
+                    data = grown;
+                }
+
+                var toRead = Math.Min(data.Length - total, MaxResponseBytes - total);
+                var n = await stream.ReadAsync(data.AsMemory(total, toRead), cts.Token).ConfigureAwait(false);
+                if (n == 0)
+                {
+                    break;
+                }
+
+                total += n;
             }
 
-            buffer.Write(chunk, 0, n);
+            var doc = JsonDocument.Parse(new ReadOnlyMemory<byte>(data, 0, total));
+            var owned = data;
+            data = null!;
+            return new PooledJsonDocument(doc, owned);
         }
-
-        return JsonDocument.Parse(buffer.ToArray());
+        finally
+        {
+            if (data is not null)
+            {
+                ArrayPool<byte>.Shared.Return(data);
+            }
+        }
     }
 
     /// <summary>
@@ -687,14 +741,13 @@ public sealed class HwInfoRestSource : IDisposable
             var temps = wv["temperaturesC"]?.AsArray().Select(t => (Name: t?["name"]?.GetValue<string>() ?? "", C: D(t?["valueC"]))).ToList() ?? [];
             // which connector side a temperature is: only when its name says so (In/Inlet/Input, Out/Outlet/Output); the real
             // names come from the user's SDB inventory (G2) — an unnamed single "Connector Temperature" is not guessed
-            double? Temp(string pattern) => temps.FirstOrDefault(t => System.Text.RegularExpressions.Regex.IsMatch(t.Name, pattern,
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant) && t.C is not null).C;
+            double? Temp(Regex regex) => temps.FirstOrDefault(t => regex.IsMatch(t.Name) && t.C is not null).C;
             wire = new Stage2WireView(
                 Connected: true,
                 PowerW: D(wv["totalW"]),
                 VoltageV: volts.Count > 0 ? Math.Round(volts.Average(), 2) : null,
-                ConnectorInC: Temp(@"\b(In|Inlet|Input)\b"),
-                ConnectorOutC: Temp(@"\b(Out|Outlet|Output)\b"),
+                ConnectorInC: Temp(ConnectorInRegex()),
+                ConnectorOutC: Temp(ConnectorOutRegex()),
                 // all six pins or none: a partial set is never shown as pins (Stage 1 rule: no deviation from partial data)
                 PinCurrentsA: completeness == "COMPLETE" ? amps.Select(a => a!.Value).ToList() : [],
                 Completeness: completeness);

@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
 
 namespace PcControlCenter.GpuMemory;
 
@@ -19,16 +19,21 @@ public readonly record struct EngineCounterItem(string Instance, double Value);
 /// (<c>phys_0</c>, <c>phys_1</c>); their values are added for the same process and LUID. A counter that was not available
 /// gives null for everyone; a process missing from one array but present in another gets null for that value, not zero.
 /// </remarks>
-public static partial class CounterInstances
+public static class CounterInstances
 {
     public static bool TryParseProcess(string instance, out int processId, out long luid)
     {
         processId = 0;
         luid = 0;
-        var match = ProcessRegex().Match(instance);
-        if (!match.Success
-            || !uint.TryParse(match.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var pid) || pid > int.MaxValue
-            || !TryLuid(match.Groups[2].ValueSpan, match.Groups[3].ValueSpan, out luid))
+        var span = instance.AsSpan();
+        if (!ConsumeLiteral(ref span, "pid_")
+            || !TryConsumeDigits(ref span, 1, 10, out var pidSpan)
+            || !uint.TryParse(pidSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var pid) || pid > int.MaxValue
+            || !ConsumeLiteral(ref span, "_luid_0x")
+            || !TryConsumeLuid(ref span, out luid)
+            || !ConsumeLiteral(ref span, "_phys_")
+            || !TryConsumeDigits(ref span, 1, 3, out _)
+            || !span.IsEmpty)
         {
             return false;
         }
@@ -40,8 +45,12 @@ public static partial class CounterInstances
     public static bool TryParseAdapter(string instance, out long luid)
     {
         luid = 0;
-        var match = AdapterRegex().Match(instance);
-        return match.Success && TryLuid(match.Groups[1].ValueSpan, match.Groups[2].ValueSpan, out luid);
+        var span = instance.AsSpan();
+        return ConsumeLiteral(ref span, "luid_0x")
+            && TryConsumeLuid(ref span, out luid)
+            && ConsumeLiteral(ref span, "_phys_")
+            && TryConsumeDigits(ref span, 1, 3, out _)
+            && span.IsEmpty;
     }
 
     /// <summary>
@@ -60,43 +69,46 @@ public static partial class CounterInstances
         var dedicated = SumByProcess(processDedicated, ref unrecognized);
         var shared = SumByProcess(processShared, ref unrecognized);
         var committed = SumByProcess(processCommitted, ref unrecognized);
-        var keys = new HashSet<(int Pid, long Luid)>();
-        foreach (var map in new[] { dedicated, shared, committed })
-        {
-            if (map is not null)
-            {
-                keys.UnionWith(map.Keys);
-            }
-        }
+        var initialCapacity = Math.Max(dedicated?.Count ?? 0, Math.Max(shared?.Count ?? 0, committed?.Count ?? 0));
+        var keys = new HashSet<(int Pid, long Luid)>(initialCapacity);
+        if (dedicated is not null) keys.UnionWith(dedicated.Keys);
+        if (shared is not null) keys.UnionWith(shared.Keys);
+        if (committed is not null) keys.UnionWith(committed.Keys);
 
-        var processes = keys
-            .OrderBy(k => k.Luid).ThenBy(k => k.Pid)
-            .Select(k => new GpuProcessMemory
+        var ordered = new List<(int Pid, long Luid)>(keys.Count);
+        foreach (var k in keys) ordered.Add(k);
+        ordered.Sort(static (a, b) =>
+        {
+            var cmp = a.Luid.CompareTo(b.Luid);
+            return cmp != 0 ? cmp : a.Pid.CompareTo(b.Pid);
+        });
+
+        var processes = new List<GpuProcessMemory>(ordered.Count);
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var k = ordered[i];
+            processes.Add(new GpuProcessMemory
             {
                 ProcessId = k.Pid,
                 Luid = k.Luid,
                 DedicatedBytes = Lookup(dedicated, k),
                 SharedBytes = Lookup(shared, k),
                 CommittedBytes = Lookup(committed, k),
-            })
-            .ToList();
+            });
+        }
 
         var adapterDedicatedMap = SumByAdapter(adapterDedicated, ref unrecognized);
         var adapterSharedMap = SumByAdapter(adapterShared, ref unrecognized);
         var adapterKeys = new HashSet<long>();
-        if (adapterDedicatedMap is not null)
+        if (adapterDedicatedMap is not null) adapterKeys.UnionWith(adapterDedicatedMap.Keys);
+        if (adapterSharedMap is not null) adapterKeys.UnionWith(adapterSharedMap.Keys);
+
+        var adapters = new Dictionary<long, (long? Dedicated, long? Shared)>(adapterKeys.Count);
+        foreach (var luid in adapterKeys)
         {
-            adapterKeys.UnionWith(adapterDedicatedMap.Keys);
+            adapters[luid] = (Lookup(adapterDedicatedMap, luid), Lookup(adapterSharedMap, luid));
         }
 
-        if (adapterSharedMap is not null)
-        {
-            adapterKeys.UnionWith(adapterSharedMap.Keys);
-        }
-
-        var adapters = adapterKeys.ToDictionary(
-            luid => luid,
-            luid => (Lookup(adapterDedicatedMap, luid), Lookup(adapterSharedMap, luid)));
         return (processes, adapters);
     }
 
@@ -110,30 +122,67 @@ public static partial class CounterInstances
         physical = 0;
         engine = 0;
         group = EngineGroup.Other;
-        var match = EngineRegex().Match(instance);
-        if (!match.Success
-            || !uint.TryParse(match.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var pid) || pid > int.MaxValue
-            || !TryLuid(match.Groups[2].ValueSpan, match.Groups[3].ValueSpan, out luid)
-            || !int.TryParse(match.Groups[4].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out physical)
-            || !int.TryParse(match.Groups[5].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out engine))
+        var span = instance.AsSpan();
+        if (!ConsumeLiteral(ref span, "pid_")
+            || !TryConsumeDigits(ref span, 1, 10, out var pidSpan)
+            || !uint.TryParse(pidSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var pid) || pid > int.MaxValue
+            || !ConsumeLiteral(ref span, "_luid_0x")
+            || !TryConsumeLuid(ref span, out luid)
+            || !ConsumeLiteral(ref span, "_phys_")
+            || !TryConsumeDigits(ref span, 1, 3, out var physSpan)
+            || !int.TryParse(physSpan, NumberStyles.None, CultureInfo.InvariantCulture, out physical)
+            || !ConsumeLiteral(ref span, "_eng_")
+            || !TryConsumeDigits(ref span, 1, 4, out var engSpan)
+            || !int.TryParse(engSpan, NumberStyles.None, CultureInfo.InvariantCulture, out engine)
+            || !ConsumeLiteral(ref span, "_engtype_")
+            || span.Contains('\n'))
         {
             return false;
         }
 
         processId = (int)pid;
-        group = GroupOf(match.Groups[6].Value);
+        group = GroupOf(span);
         return true;
     }
 
     /// <summary>Engine type names (3D, Copy, VideoDecode, Compute_0, Cuda, ...) grouped like Task Manager's graphs.</summary>
-    public static EngineGroup GroupOf(string engineType)
+    public static EngineGroup GroupOf(string engineType) => GroupOf(engineType.AsSpan());
+
+    private static EngineGroup GroupOf(ReadOnlySpan<char> engineType)
     {
-        var t = engineType.Trim().ToLowerInvariant();
-        return t.StartsWith("3d", StringComparison.Ordinal) || t.StartsWith("graphics", StringComparison.Ordinal) ? EngineGroup.ThreeD
-            : t.StartsWith("compute", StringComparison.Ordinal) || t.StartsWith("cuda", StringComparison.Ordinal) ? EngineGroup.Compute
-            : t.StartsWith("copy", StringComparison.Ordinal) ? EngineGroup.Copy
-            : t.StartsWith("video", StringComparison.Ordinal) ? EngineGroup.Video
+        var t = engineType.Trim();
+        return t.StartsWith("3d", StringComparison.OrdinalIgnoreCase) || t.StartsWith("graphics", StringComparison.OrdinalIgnoreCase) ? EngineGroup.ThreeD
+            : t.StartsWith("compute", StringComparison.OrdinalIgnoreCase) || t.StartsWith("cuda", StringComparison.OrdinalIgnoreCase) ? EngineGroup.Compute
+            : t.StartsWith("copy", StringComparison.OrdinalIgnoreCase) ? EngineGroup.Copy
+            : t.StartsWith("video", StringComparison.OrdinalIgnoreCase) ? EngineGroup.Video
             : EngineGroup.Other;
+    }
+
+    private struct EngineAccum
+    {
+        public double ThreeD;
+        public double Compute;
+        public double Copy;
+        public double Video;
+        public double Other;
+
+        public void MaxIn(EngineGroup group, double value)
+        {
+            switch (group)
+            {
+                case EngineGroup.ThreeD: if (value > ThreeD) ThreeD = value; break;
+                case EngineGroup.Compute: if (value > Compute) Compute = value; break;
+                case EngineGroup.Copy: if (value > Copy) Copy = value; break;
+                case EngineGroup.Video: if (value > Video) Video = value; break;
+                default: if (value > Other) Other = value; break;
+            }
+        }
+
+        public readonly EngineUsage ToUsage()
+        {
+            static double Cap(double v) => Math.Min(100, Math.Round(v, 1));
+            return new EngineUsage(Cap(ThreeD), Cap(Compute), Cap(Copy), Cap(Video), Cap(Other));
+        }
     }
 
     /// <summary>
@@ -145,10 +194,11 @@ public static partial class CounterInstances
         IReadOnlyList<EngineCounterItem> items, out int unrecognized)
     {
         unrecognized = 0;
-        var perProcess = new Dictionary<(int, long), double[]>();
+        var perProcess = new Dictionary<(int, long), EngineAccum>();
         var perEngine = new Dictionary<(long Luid, int Phys, int Engine, EngineGroup Group), double>();
-        foreach (var item in items)
+        for (var i = 0; i < items.Count; i++)
         {
+            var item = items[i];
             if (!TryParseEngine(item.Instance, out var pid, out var luid, out var phys, out var engine, out var group))
             {
                 unrecognized++;
@@ -156,35 +206,32 @@ public static partial class CounterInstances
             }
 
             var value = double.IsFinite(item.Value) ? Math.Max(0, item.Value) : 0;
-            if (!perProcess.TryGetValue((pid, luid), out var groups))
-            {
-                perProcess[(pid, luid)] = groups = new double[5];
-            }
-
-            groups[(int)group] = Math.Max(groups[(int)group], value);
-            perEngine[(luid, phys, engine, group)] = perEngine.GetValueOrDefault((luid, phys, engine, group)) + value;
+            ref var procGroups = ref CollectionsMarshal.GetValueRefOrAddDefault(perProcess, (pid, luid), out _);
+            procGroups.MaxIn(group, value);
+            ref var engTotal = ref CollectionsMarshal.GetValueRefOrAddDefault(perEngine, (luid, phys, engine, group), out _);
+            engTotal += value;
         }
 
-        var processes = perProcess.ToDictionary(p => p.Key, p => Usage(p.Value));
-        var adapters = perEngine
-            .GroupBy(e => e.Key.Luid)
-            .ToDictionary(g => g.Key, g =>
-            {
-                var groups = new double[5];
-                foreach (var (key, value) in g)
-                {
-                    groups[(int)key.Group] = Math.Max(groups[(int)key.Group], value);
-                }
+        var processes = new Dictionary<(int Pid, long Luid), EngineUsage>(perProcess.Count);
+        foreach (var (key, accum) in perProcess)
+        {
+            processes[key] = accum.ToUsage();
+        }
 
-                return Usage(groups);
-            });
+        var adapterAccum = new Dictionary<long, EngineAccum>();
+        foreach (var (key, value) in perEngine)
+        {
+            ref var groups = ref CollectionsMarshal.GetValueRefOrAddDefault(adapterAccum, key.Luid, out _);
+            groups.MaxIn(key.Group, value);
+        }
+
+        var adapters = new Dictionary<long, EngineUsage>(adapterAccum.Count);
+        foreach (var (luid, accum) in adapterAccum)
+        {
+            adapters[luid] = accum.ToUsage();
+        }
+
         return (processes, adapters);
-    }
-
-    private static EngineUsage Usage(double[] g)
-    {
-        static double Cap(double v) => Math.Min(100, Math.Round(v, 1));
-        return new EngineUsage(Cap(g[0]), Cap(g[1]), Cap(g[2]), Cap(g[3]), Cap(g[4]));
     }
 
     private static Dictionary<(int Pid, long Luid), long>? SumByProcess(IReadOnlyList<CounterItem>? items, ref int unrecognized)
@@ -194,16 +241,18 @@ public static partial class CounterInstances
             return null;
         }
 
-        var map = new Dictionary<(int, long), long>();
-        foreach (var item in items)
+        var map = new Dictionary<(int, long), long>(items.Count);
+        for (var i = 0; i < items.Count; i++)
         {
+            var item = items[i];
             if (!TryParseProcess(item.Instance, out var pid, out var luid))
             {
                 unrecognized++;
                 continue;
             }
 
-            map[(pid, luid)] = map.GetValueOrDefault((pid, luid)) + Math.Max(0, item.Value);
+            ref var total = ref CollectionsMarshal.GetValueRefOrAddDefault(map, (pid, luid), out _);
+            total += Math.Max(0, item.Value);
         }
 
         return map;
@@ -216,16 +265,18 @@ public static partial class CounterInstances
             return null;
         }
 
-        var map = new Dictionary<long, long>();
-        foreach (var item in items)
+        var map = new Dictionary<long, long>(items.Count);
+        for (var i = 0; i < items.Count; i++)
         {
+            var item = items[i];
             if (!TryParseAdapter(item.Instance, out var luid))
             {
                 unrecognized++;
                 continue;
             }
 
-            map[luid] = map.GetValueOrDefault(luid) + Math.Max(0, item.Value);
+            ref var total = ref CollectionsMarshal.GetValueRefOrAddDefault(map, luid, out _);
+            total += Math.Max(0, item.Value);
         }
 
         return map;
@@ -233,6 +284,66 @@ public static partial class CounterInstances
 
     private static long? Lookup<TKey>(Dictionary<TKey, long>? map, TKey key) where TKey : notnull
         => map is not null && map.TryGetValue(key, out var value) ? value : null;
+
+    private static bool ConsumeLiteral(ref ReadOnlySpan<char> span, ReadOnlySpan<char> literal)
+    {
+        if (!span.StartsWith(literal, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        span = span[literal.Length..];
+        return true;
+    }
+
+    private static bool TryConsumeDigits(ref ReadOnlySpan<char> span, int min, int max, out ReadOnlySpan<char> digits)
+    {
+        var i = 0;
+        var limit = Math.Min(span.Length, max);
+        while (i < limit && char.IsAsciiDigit(span[i]))
+        {
+            i++;
+        }
+
+        if (i < min || (i < span.Length && char.IsAsciiDigit(span[i])))
+        {
+            digits = default;
+            return false;
+        }
+
+        digits = span[..i];
+        span = span[i..];
+        return true;
+    }
+
+    private static bool TryConsumeHex(ref ReadOnlySpan<char> span, int min, int max, out ReadOnlySpan<char> hex)
+    {
+        var i = 0;
+        var limit = Math.Min(span.Length, max);
+        while (i < limit && char.IsAsciiHexDigit(span[i]))
+        {
+            i++;
+        }
+
+        if (i < min || (i < span.Length && char.IsAsciiHexDigit(span[i])))
+        {
+            hex = default;
+            return false;
+        }
+
+        hex = span[..i];
+        span = span[i..];
+        return true;
+    }
+
+    private static bool TryConsumeLuid(ref ReadOnlySpan<char> span, out long luid)
+    {
+        luid = 0;
+        return TryConsumeHex(ref span, 1, 8, out var high)
+            && ConsumeLiteral(ref span, "_0x")
+            && TryConsumeHex(ref span, 1, 8, out var low)
+            && TryLuid(high, low, out luid);
+    }
 
     private static bool TryLuid(ReadOnlySpan<char> high, ReadOnlySpan<char> low, out long luid)
     {
@@ -246,13 +357,4 @@ public static partial class CounterInstances
         luid = GpuLuid.From(h, l);
         return true;
     }
-
-    [GeneratedRegex(@"^pid_(\d{1,10})_luid_0x([0-9A-Fa-f]{1,8})_0x([0-9A-Fa-f]{1,8})_phys_\d{1,3}$", RegexOptions.CultureInvariant)]
-    private static partial Regex ProcessRegex();
-
-    [GeneratedRegex(@"^luid_0x([0-9A-Fa-f]{1,8})_0x([0-9A-Fa-f]{1,8})_phys_\d{1,3}$", RegexOptions.CultureInvariant)]
-    private static partial Regex AdapterRegex();
-
-    [GeneratedRegex(@"^pid_(\d{1,10})_luid_0x([0-9A-Fa-f]{1,8})_0x([0-9A-Fa-f]{1,8})_phys_(\d{1,3})_eng_(\d{1,4})_engtype_(.*)$", RegexOptions.CultureInvariant)]
-    private static partial Regex EngineRegex();
 }

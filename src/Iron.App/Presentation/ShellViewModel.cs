@@ -738,11 +738,15 @@ public sealed partial class ShellViewModel : ObservableObject
     internal History CpuHeat { get; } = new();
     internal History[] DimmHeat { get; } = [new(), new(), new(), new()];
 
+    private readonly List<GpuReading> _readingsScratch = [];
+    private readonly System.Text.StringBuilder _tipScratch = new(256);
+
     private void Ingest(TelemetryFrame frame, bool counts)
     {
         frame = CurrentValues(frame);
         Latest = frame;
         SyncGpus(frame);
+        var background = IsBackground;
         if (counts)
         {
             var attachedPower = frame.WireView.AttachedGpuIndex is int ai && ai >= 0 && ai < frame.Gpus.Count ? frame.Gpus[ai].PowerW : null;
@@ -754,33 +758,57 @@ public sealed partial class ShellViewModel : ObservableObject
                     DimmHeat[i].Add(frame.Timestamp, ram.Values[i]);
             }
             _wireViewPower.Add(frame.Timestamp, frame.WireView.Connected && WireView.Port == PortState.Active ? frame.WireView.PowerW : null);
-            foreach (var card in Gpus)
+            var byIndex = ByIndex(frame);
+            for (var i = 0; i < Gpus.Count; i++)
             {
+                var card = Gpus[i];
                 // a GPU without a reading (or not measuring) records a gap, never its last value
-                card.Record(frame.Timestamp, frame.Phase == SensorPhase.Ready ? ReadingFor(frame, card.Index) : null);
+                card.Record(frame.Timestamp, frame.Phase == SensorPhase.Ready ? ReadingFor(frame, card.Index, byIndex) : null);
             }
 
-            Processes.Apply(frame.ProcessCountersFresh == false ? [] : frame.Processes, frame.Phase, frame.ProcessesUnavailableReason, frame.Timestamp, frame.ProcessCountersFresh);
+            Processes.Apply(frame.ProcessCountersFresh == false ? [] : frame.Processes, frame.Phase, frame.ProcessesUnavailableReason, frame.Timestamp, frame.ProcessCountersFresh, background);
         }
         else if (frame.Phase != SensorPhase.Ready || frame.ProcessCountersFresh == false || Processes.Rows.Count == 0)
         {
-            Processes.Apply(frame.ProcessCountersFresh == false ? [] : frame.Processes, frame.Phase, frame.ProcessesUnavailableReason, frame.Timestamp, frame.ProcessCountersFresh);
+            Processes.Apply(frame.ProcessCountersFresh == false ? [] : frame.Processes, frame.Phase, frame.ProcessesUnavailableReason, frame.Timestamp, frame.ProcessCountersFresh, background);
         }
 
         Apply(frame, counts);
     }
 
     /// <summary>GPUs are matched by their NVML index when the indices are distinct, else by position.</summary>
-    private static bool ByIndex(TelemetryFrame frame) =>
-        frame.Gpus.All(g => g.Index >= 0) && frame.Gpus.Select(g => g.Index).Distinct().Count() == frame.Gpus.Count;
-
-    private static GpuReading? ReadingFor(TelemetryFrame frame, int card) => ByIndex(frame)
-        ? frame.Gpus.FirstOrDefault(g => g.Index == card)
-        : card < frame.Gpus.Count ? frame.Gpus[card] : null;
-
-    private static int PositionOf(TelemetryFrame frame, int card)
+    private static bool ByIndex(TelemetryFrame frame)
     {
-        if (!ByIndex(frame))
+        var gpus = frame.Gpus;
+        for (var i = 0; i < gpus.Count; i++)
+        {
+            var idx = gpus[i].Index;
+            if (idx < 0)
+            {
+                return false;
+            }
+
+            for (var j = i + 1; j < gpus.Count; j++)
+            {
+                if (gpus[j].Index == idx)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static GpuReading? ReadingFor(TelemetryFrame frame, int card, bool byIndex)
+    {
+        var position = PositionOf(frame, card, byIndex);
+        return position >= 0 ? frame.Gpus[position] : null;
+    }
+
+    private static int PositionOf(TelemetryFrame frame, int card, bool byIndex)
+    {
+        if (!byIndex)
         {
             return card < frame.Gpus.Count ? card : -1;
         }
@@ -802,7 +830,29 @@ public sealed partial class ShellViewModel : ObservableObject
     /// </summary>
     private void SyncGpus(TelemetryFrame frame)
     {
-        var seen = frame.Gpus.Count == 0 ? 0 : ByIndex(frame) ? frame.Gpus.Max(g => g.Index) + 1 : frame.Gpus.Count;
+        int seen;
+        if (frame.Gpus.Count == 0)
+        {
+            seen = 0;
+        }
+        else if (ByIndex(frame))
+        {
+            var max = frame.Gpus[0].Index;
+            for (var i = 1; i < frame.Gpus.Count; i++)
+            {
+                if (frame.Gpus[i].Index > max)
+                {
+                    max = frame.Gpus[i].Index;
+                }
+            }
+
+            seen = max + 1;
+        }
+        else
+        {
+            seen = frame.Gpus.Count;
+        }
+
         var target = Math.Max(seen, _knownGpuCount);
         if (target == 0)
         {
@@ -837,15 +887,19 @@ public sealed partial class ShellViewModel : ObservableObject
         var pinLimit = PinCurrentLimit.Value;
         var measuring = frame.Phase == SensorPhase.Ready; // the GPU cards (NVML)
         var system = frame.SystemMeasuring; // the CPU·RAM·SSD tiles (audit P1: not tied to NVML)
+        var background = IsBackground;
 
         // GPU temperature warning (NVML): independent of WireView.
         _alerts.EvaluateGpus(frame.Gpus, tempLimit);
-        var readings = new List<GpuReading>();
+        var readings = _readingsScratch;
+        readings.Clear();
         if (_knownGpuCount > 0)
         {
-            foreach (var card in Gpus)
+            var byIndex = ByIndex(frame);
+            for (var i = 0; i < Gpus.Count; i++)
             {
-                var position = PositionOf(frame, card.Index);
+                var card = Gpus[i];
+                var position = PositionOf(frame, card.Index, byIndex);
                 if (position >= 0)
                 {
                     var gpu = frame.Gpus[position];
@@ -859,15 +913,24 @@ public sealed partial class ShellViewModel : ObservableObject
                     readings.Add(new GpuReading { Index = card.Index, Name = card.Name });
                 }
 
-                card.Snapshot(frame.Timestamp);
+                if (!background)
+                {
+                    card.Snapshot(frame.Timestamp);
+                }
             }
 
-            Processes.SetGpus([.. Gpus.Select(g => g.Name)], [.. Gpus.Select(g => g.VramTotalGb)]);
+            if (!background)
+            {
+                Processes.SetGpus(Gpus);
+            }
         }
 
-        TrendA.Update(Gpus, tempLimit);
-        TrendB.Update(Gpus, tempLimit);
-        PowerTrend.Update(Gpus, tempLimit);
+        if (!background)
+        {
+            TrendA.Update(Gpus, tempLimit);
+            TrendB.Update(Gpus, tempLimit);
+            PowerTrend.Update(Gpus, tempLimit);
+        }
 
         // WireView pin warning: only while IRON reads the device; a released or missing port clears it at once.
         var reading = frame.WireView.Connected && WireView.Port == PortState.Active;
@@ -909,22 +972,28 @@ public sealed partial class ShellViewModel : ObservableObject
         ApplyTiles(frame, system);
         ApplyPower(frame, measuring, readings);
 
-        // NVML board power next to the WireView, and their difference, only for the GPU the WireView is known to sit on
-        // (IRON-10): Stage 2 does not know it, so nothing is subtracted from another card's power
-        var attached = frame.WireView.AttachedGpuIndex is int ai && ai >= 0 && ai < frame.Gpus.Count ? frame.Gpus[ai] : null;
-        NvmlBoardText = measuring && attached is not null ? Fmt.Watts(attached.PowerW).Replace("W", " W", StringComparison.Ordinal) : Fmt.Missing;
-        SlotDeltaText = measuring && WireView.IsReading && attached?.PowerW is double nv && WireView.PowerW is double wv
-            ? (nv - wv).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " W"
-            : Fmt.Missing;
-        UpdateDeviceLabels(frame);
-        NvmlPowerTrend = _nvmlPower.Snapshot(frame.Timestamp);
-        WireViewPowerTrend = _wireViewPower.Snapshot(frame.Timestamp);
+        if (!background)
+        {
+            // NVML board power next to the WireView, and their difference, only for the GPU the WireView is known to sit on
+            // (IRON-10): Stage 2 does not know it, so nothing is subtracted from another card's power
+            var attached = frame.WireView.AttachedGpuIndex is int ai && ai >= 0 && ai < frame.Gpus.Count ? frame.Gpus[ai] : null;
+            NvmlBoardText = measuring && attached is not null ? Fmt.Watts(attached.PowerW).Replace("W", " W", StringComparison.Ordinal) : Fmt.Missing;
+            SlotDeltaText = measuring && WireView.IsReading && attached?.PowerW is double nv && WireView.PowerW is double wv
+                ? (nv - wv).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " W"
+                : Fmt.Missing;
+            UpdateDeviceLabels(frame);
+            NvmlPowerTrend = _nvmlPower.Snapshot(frame.Timestamp);
+            WireViewPowerTrend = _wireViewPower.Snapshot(frame.Timestamp);
+            Flux.Apply(frame);
+        }
 
-        Flux.Apply(frame);
         ApplySources(frame);
         ApplyTray(frame);
         FrameUpdated?.Invoke();
-        OnPropertyChanged(nameof(MockSummary));
+        if (_source.IsMock)
+        {
+            OnPropertyChanged(nameof(MockSummary));
+        }
     }
 
     private void ApplyTiles(TelemetryFrame frame, bool system)
@@ -935,8 +1004,27 @@ public sealed partial class ShellViewModel : ObservableObject
         }
 
         // every part of a tile carries its label, so an unknown part reads "온도 N/A", never a bare dash (UI_SPEC §6.3)
-        var cpuPower = frame.Cpu.PackagePowerW is double pkg ? " · " + Fmt.Int(pkg) + " W"
-            : _source.Sources.Any(s => s.Name == CpuPackageSample.Source) ? " · 전력 N/A" : "";
+        string cpuPower;
+        if (frame.Cpu.PackagePowerW is double pkg)
+        {
+            cpuPower = " · " + Fmt.Int(pkg) + " W";
+        }
+        else
+        {
+            var hasCpuSource = false;
+            var sources = _source.Sources;
+            for (var i = 0; i < sources.Count; i++)
+            {
+                if (sources[i].Name == CpuPackageSample.Source)
+                {
+                    hasCpuSource = true;
+                    break;
+                }
+            }
+
+            cpuPower = hasCpuSource ? " · 전력 N/A" : "";
+        }
+
         Cpu.Set(frame.Cpu.LoadPercent is double load ? Fmt.Percent2(load) : Fmt.Of(null, system, _ => ""),
             "온도 " + Fmt.Of(frame.Cpu.TctlC, system, v => Fmt.Celsius(v)) + cpuPower,
             frame.Cpu.LoadPercent / 100.0, missing: system && frame.Cpu.LoadPercent is null);
@@ -983,16 +1071,52 @@ public sealed partial class ShellViewModel : ObservableObject
             return;
         }
 
-        var names = string.Join(" + ", readings.Select(g => g.Name));
         if (total.TotalW is double w)
         {
+            string names;
+            if (readings.Count == 1)
+            {
+                names = readings[0].Name;
+            }
+            else if (readings.Count == 2)
+            {
+                names = readings[0].Name + " + " + readings[1].Name;
+            }
+            else
+            {
+                _tipScratch.Clear();
+                for (var i = 0; i < readings.Count; i++)
+                {
+                    if (i > 0) _tipScratch.Append(" + ");
+                    _tipScratch.Append(readings[i].Name);
+                }
+
+                names = _tipScratch.ToString();
+            }
+
             // meter scale: the sum of the GPUs' NVML power limits; no meter without every limit (never a guessed size)
-            var scale = readings.All(g => g.PowerLimitW is > 0) ? readings.Sum(g => g.PowerLimitW!.Value) : (double?)null;
+            double scaleSum = 0;
+            var hasAllLimits = true;
+            for (var i = 0; i < readings.Count; i++)
+            {
+                if (readings[i].PowerLimitW is > 0 and double limit)
+                {
+                    scaleSum += limit;
+                }
+                else
+                {
+                    hasAllLimits = false;
+                    break;
+                }
+            }
+
+            var scale = hasAllLimits ? scaleSum : (double?)null;
             var cost = Tariff.Current is double rate ? total.CostPerHour((decimal)rate) : null;
             CostPerHourText = cost is decimal c ? $"{Fmt.Krw(c)} ₩/h" : TariffUnsetText;
-            Board.Set($"{Fmt.Int(w)} W", cost is decimal c2 ? $"≈ {Fmt.Krw(c2)} ₩/h" : TariffUnsetText, scale is double sc ? w / sc : null,
+            var wattsText = $"{Fmt.Int(w)} W";
+            Board.Set(wattsText, cost is decimal c2 ? $"≈ {Fmt.Krw(c2)} ₩/h" : TariffUnsetText, scale is double sc ? w / sc : null,
                 toolTip: $"NVML 보드 전력 합계 ({names})" + (cost is null ? "\n전기요금 단가를 설정 › 표시 · 주의 기준에서 입력하면 시간당 요금을 추정합니다." : ""));
-            TotalPowerText = $"{Fmt.Int(w)} W";
+            TotalPowerText = wattsText;
             TotalPowerPartial = false;
             PowerNote = cost is null
                 ? "전기요금 단가가 설정되지 않아 시간당 요금을 계산하지 않습니다."
@@ -1016,48 +1140,143 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private static bool IsDegraded(SourceState state) => state is SourceState.Offline or SourceState.Unavailable or SourceState.Stale or SourceState.Partial;
 
+    private static StatusKind SourceLed(SourceState state) => state switch
+    {
+        SourceState.Live => StatusKind.Online,
+        SourceState.Partial or SourceState.Connecting or SourceState.Stale or SourceState.Synthetic => StatusKind.Loading,
+        _ => StatusKind.Disconnected,
+    };
+
     private void ApplySources(TelemetryFrame frame)
     {
-        var description = _source.Describe();
-        if (!string.Equals(description, _sourceDescription, StringComparison.Ordinal))
-        {
-            _sourceDescription = description;
-            OnPropertyChanged(nameof(SourceDescription));
-        }
-
         var sources = _source.Sources;
-        var rows = sources.Select(s => new SourceRowViewModel(s.Name, RealTelemetrySource.StateText(s.State), s.Detail, s.State == SourceState.Live,
-            s.State switch
-            {
-                SourceState.Live => StatusKind.Online,
-                SourceState.Partial or SourceState.Connecting or SourceState.Stale or SourceState.Synthetic => StatusKind.Loading,
-                _ => StatusKind.Disconnected,
-            })).ToList();
-        if (!rows.SequenceEqual(Sources))
+        var sourcesChanged = sources.Count != Sources.Count;
+        if (!sourcesChanged)
         {
-            Sources.Clear();
-            foreach (var row in rows)
+            for (var i = 0; i < sources.Count; i++)
             {
-                Sources.Add(row);
+                var s = sources[i];
+                var existing = Sources[i];
+                var stateText = RealTelemetrySource.StateText(s.State);
+                var led = SourceLed(s.State);
+                if (existing.Led != led
+                    || existing.IsLive != (s.State == SourceState.Live)
+                    || !string.Equals(existing.Name, s.Name, StringComparison.Ordinal)
+                    || !string.Equals(existing.StateText, stateText, StringComparison.Ordinal)
+                    || !string.Equals(existing.Detail, s.Detail, StringComparison.Ordinal))
+                {
+                    sourcesChanged = true;
+                    break;
+                }
             }
         }
 
-        var counted = sources.Where(s => ShowExternalDevices || !IsExternalSource(s.Name)).ToList();
-        var naShown = Gpus.Any(g => !g.IsPlaceholder && !g.IsStale && (g.TemperatureText == Fmt.Unknown || g.PowerText == Fmt.Unknown
-                                                                            || g.LoadPercentText == Fmt.Unknown || g.VramText == Fmt.Unknown || g.VramTotalGb is null))
-                      || SystemTiles.Any(t => t.ValueMissing || t.Value.Contains(Fmt.Unknown, StringComparison.Ordinal) || t.Sub.Contains(Fmt.Unknown, StringComparison.Ordinal));
-        HasMissingValues = frame.Phase == SensorPhase.Ready && (counted.Any(s => IsDegraded(s.State)) || naShown);
+        if (sourcesChanged)
+        {
+            Sources.Clear();
+            for (var i = 0; i < sources.Count; i++)
+            {
+                var s = sources[i];
+                Sources.Add(new SourceRowViewModel(s.Name, RealTelemetrySource.StateText(s.State), s.Detail, s.State == SourceState.Live, SourceLed(s.State)));
+            }
+        }
+
+        if (sourcesChanged || _sourceDescription is null || _source is not RealTelemetrySource)
+        {
+            var description = _source.Describe();
+            if (!string.Equals(description, _sourceDescription, StringComparison.Ordinal))
+            {
+                _sourceDescription = description;
+                OnPropertyChanged(nameof(SourceDescription));
+            }
+        }
+
+        var naShown = false;
+        for (var i = 0; i < Gpus.Count; i++)
+        {
+            var g = Gpus[i];
+            if (!g.IsPlaceholder && !g.IsStale && (g.TemperatureText == Fmt.Unknown || g.PowerText == Fmt.Unknown
+                || g.LoadPercentText == Fmt.Unknown || g.VramText == Fmt.Unknown || g.VramTotalGb is null))
+            {
+                naShown = true;
+                break;
+            }
+        }
+
+        if (!naShown)
+        {
+            for (var i = 0; i < SystemTiles.Count; i++)
+            {
+                var t = SystemTiles[i];
+                if (t.ValueMissing || t.Value.Contains(Fmt.Unknown, StringComparison.Ordinal) || t.Sub.Contains(Fmt.Unknown, StringComparison.Ordinal))
+                {
+                    naShown = true;
+                    break;
+                }
+            }
+        }
+
+        var anyDegraded = false;
+        var showExternal = ShowExternalDevices;
+        for (var i = 0; i < sources.Count; i++)
+        {
+            var s = sources[i];
+            if ((showExternal || !IsExternalSource(s.Name)) && IsDegraded(s.State))
+            {
+                anyDegraded = true;
+                break;
+            }
+        }
+
+        HasMissingValues = frame.Phase == SensorPhase.Ready && (anyDegraded || naShown);
         UpdateSignal(frame);
-        var lines = counted.Where(s => s.State != SourceState.Live && !(IsMockSource && s.State == SourceState.Synthetic))
-            .Select(s => $"{s.Name}: {RealTelemetrySource.StateText(s.State)}" + (s.Detail is { Length: > 0 } d ? " — " + d : ""));
-        StatusToolTip = string.Join("\n", new[] { StatusSummary }.Concat(lines).Append("클릭: 설정 › 진단"));
+
+        var sb = _tipScratch;
+        sb.Clear();
+        sb.Append(StatusSummary);
+        for (var i = 0; i < sources.Count; i++)
+        {
+            var s = sources[i];
+            if (!showExternal && IsExternalSource(s.Name))
+            {
+                continue;
+            }
+
+            if (s.State != SourceState.Live && !(IsMockSource && s.State == SourceState.Synthetic))
+            {
+                sb.Append('\n').Append(s.Name).Append(": ").Append(RealTelemetrySource.StateText(s.State));
+                if (s.Detail is { Length: > 0 } d)
+                {
+                    sb.Append(" — ").Append(d);
+                }
+            }
+        }
+
+        sb.Append("\n클릭: 설정 › 진단");
+        StatusToolTip = sb.ToString();
     }
 
     private void ApplyTray(TelemetryFrame frame)
     {
         TrayWireViewText = WireView.IsReading ? $"{WireView.PowerText} W · {Fmt.Celsius(frame.WireView.ConnectorInC)}" : WireView.StateText;
-        var gpus = Gpus.Where(g => !g.IsPlaceholder).Select(g => $"{g.ShortName} {g.TemperatureText} {g.LoadPercentText}");
-        TrayToolTip = Truncate(string.Join(" · ", new[] { "IRON", StatusSummary }.Concat(gpus)) + (IsMockSource ? " · 모의" : ""), 127);
+        var sb = _tipScratch;
+        sb.Clear();
+        sb.Append("IRON · ").Append(StatusSummary);
+        for (var i = 0; i < Gpus.Count; i++)
+        {
+            var g = Gpus[i];
+            if (!g.IsPlaceholder)
+            {
+                sb.Append(" · ").Append(g.ShortName).Append(' ').Append(g.TemperatureText).Append(' ').Append(g.LoadPercentText);
+            }
+        }
+
+        if (IsMockSource)
+        {
+            sb.Append(" · 모의");
+        }
+
+        TrayToolTip = Truncate(sb.ToString(), 127);
         TraySystemText = $"CPU {Cpu.Value} · RAM " + Ram.Value.Replace(" / ", "/", StringComparison.Ordinal);
         UpdateTrayProcess();
     }

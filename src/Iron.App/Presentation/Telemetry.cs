@@ -101,11 +101,17 @@ public sealed record DeviceInventory(bool? FluxUsbPresent, bool? WireViewUsbPres
 public sealed record AdapterUsage(string Adapter, long Luid, double? DedicatedGb, double? SharedGb, double? UtilizationPercent, string Engine,
     bool IsSoftwareAdapter = false)
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, string> LuidIds = new();
+
     /// <summary>
     /// Internal identity of the GPU: its LUID, never its model name (two cards of the same model stay apart). The name is
     /// used only for mock rows, which have no LUID.
     /// </summary>
-    public string Id => Luid != 0 ? "luid:" + Luid.ToString("X", System.Globalization.CultureInfo.InvariantCulture) : "name:" + Adapter;
+    public string Id => FormatId(Luid, Adapter);
+
+    internal static string FormatId(long luid, string adapter) => luid != 0
+        ? LuidIds.GetOrAdd(luid, static v => "luid:" + v.ToString("X", System.Globalization.CultureInfo.InvariantCulture))
+        : "name:" + adapter;
 }
 
 /// <summary>
@@ -132,11 +138,53 @@ public sealed record ProcessReading(
     /// <summary>The GPU the row values belong to.</summary>
     public AdapterUsage Shown => new(Adapter, AdapterLuid, DedicatedGb, SharedGb, UtilizationPercent, Engine, IsSoftwareAdapter);
 
+    /// <summary>Identity of the representative GPU without allocating an <see cref="AdapterUsage"/>.</summary>
+    internal string ShownId => AdapterUsage.FormatId(AdapterLuid, Adapter);
+
     /// <summary>Every GPU the process uses: the shown one first.</summary>
     public IEnumerable<AdapterUsage> Usages => OtherAdapters is { Count: > 0 } o ? [Shown, .. o] : [Shown];
 
     /// <summary>The process instance: PID plus creation time (a reused PID is another process).</summary>
     public (int Pid, long StartTicks) Instance => (Pid, StartTicks);
+
+    /// <summary>True when two readings carry identical values (including OtherAdapters) so UI row projection can be skipped.</summary>
+    internal bool SameValues(ProcessReading other)
+    {
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        if (Pid != other.Pid || StartTicks != other.StartTicks || AdapterLuid != other.AdapterLuid
+            || IsSoftwareAdapter != other.IsSoftwareAdapter || DedicatedGb != other.DedicatedGb
+            || SharedGb != other.SharedGb || UtilizationPercent != other.UtilizationPercent
+            || !string.Equals(Name, other.Name, StringComparison.Ordinal)
+            || !string.Equals(Adapter, other.Adapter, StringComparison.Ordinal)
+            || !string.Equals(Engine, other.Engine, StringComparison.Ordinal)
+            || !string.Equals(CommandLine, other.CommandLine, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var a = OtherAdapters;
+        var b = other.OtherAdapters;
+        var aCount = a?.Count ?? 0;
+        var bCount = b?.Count ?? 0;
+        if (aCount != bCount)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < aCount; i++)
+        {
+            if (a![i] != b![i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>The same process with the values of one of its GPUs (the others move to <see cref="OtherAdapters"/>).</summary>
     public ProcessReading On(AdapterUsage u) => this with

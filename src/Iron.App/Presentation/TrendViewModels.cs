@@ -87,10 +87,45 @@ public sealed partial class TrendPanelViewModel : ObservableObject
             case TrendMetric.Temperature:
                 return 100;
             case TrendMetric.Vram:
-                return Scale(gpus.Select(g => g.VramTotalGb), Observed(gpus.Select(g => g.VramTrend), gpus.Select(g => g.VramUsedGb)), 4, 4);
+                return ScaleFromGpus(gpus, isVram: true, 4, 4);
             default:
-                return Scale(gpus.Select(g => g.PowerLimitW), Observed(gpus.Select(g => g.PowerTrend), gpus.Select(g => g.PowerW)), 50, 100);
+                return ScaleFromGpus(gpus, isVram: false, 50, 100);
         }
+    }
+
+    private static double ScaleFromGpus(IReadOnlyList<GpuCardViewModel> gpus, bool isVram, double step, double minimum)
+    {
+        var hasKnown = false;
+        var maxKnown = 0.0;
+        var observed = 0.0;
+        for (var i = 0; i < gpus.Count; i++)
+        {
+            var g = gpus[i];
+            var size = isVram ? g.VramTotalGb : g.PowerLimitW;
+            if (size is double s && s > 0 && double.IsFinite(s) && (!hasKnown || s > maxKnown))
+            {
+                hasKnown = true;
+                maxKnown = s;
+            }
+
+            var current = isVram ? g.VramUsedGb : g.PowerW;
+            if (current is double c && double.IsFinite(c) && c > observed)
+            {
+                observed = c;
+            }
+
+            var trend = isVram ? g.VramTrend : g.PowerTrend;
+            for (var j = 0; j < trend.Length; j++)
+            {
+                if (trend[j] is double v && double.IsFinite(v) && v > observed)
+                {
+                    observed = v;
+                }
+            }
+        }
+
+        var nice = LayoutRules.NiceCeiling(observed, step, minimum);
+        return !hasKnown ? nice : Math.Max(Math.Ceiling(maxKnown), observed > maxKnown ? nice : 0);
     }
 
     /// <summary>
@@ -100,28 +135,53 @@ public sealed partial class TrendPanelViewModel : ObservableObject
     /// </summary>
     internal static double Scale(IEnumerable<double?> sizes, double observed, double step, double minimum)
     {
-        var known = sizes.OfType<double>().Where(v => v > 0 && double.IsFinite(v)).ToList();
-        var nice = LayoutRules.NiceCeiling(observed, step, minimum);
-        return known.Count == 0 ? nice : Math.Max(Math.Ceiling(known.Max()), observed > known.Max() ? nice : 0);
-    }
+        var hasKnown = false;
+        var maxKnown = 0.0;
+        foreach (var size in sizes)
+        {
+            if (size is double v && v > 0 && double.IsFinite(v) && (!hasKnown || v > maxKnown))
+            {
+                hasKnown = true;
+                maxKnown = v;
+            }
+        }
 
-    private static double Observed(IEnumerable<double?[]> series, IEnumerable<double?> current)
-        => series.SelectMany(s => s).Concat(current).OfType<double>().Where(double.IsFinite).DefaultIfEmpty(0).Max();
+        var nice = LayoutRules.NiceCeiling(observed, step, minimum);
+        return !hasKnown ? nice : Math.Max(Math.Ceiling(maxKnown), observed > maxKnown ? nice : 0);
+    }
 
     private void Recompute()
     {
         var metric = Metric;
-        var gpus = _gpus.Where(g => !g.IsPlaceholder).ToList();
+        var count = 0;
+        for (var i = 0; i < _gpus.Count; i++)
+        {
+            if (!_gpus[i].IsPlaceholder) count++;
+        }
+
+        var gpus = count == 0 ? [] : new List<GpuCardViewModel>(count);
+        for (var i = 0; i < _gpus.Count; i++)
+        {
+            if (!_gpus[i].IsPlaceholder) gpus.Add(_gpus[i]);
+        }
+
         Title = TitleOf(metric);
         Unit = UnitOf(metric);
         Threshold = metric == TrendMetric.Temperature ? _temperatureLimit : null;
-        Series = gpus.Select(g => new TrendSeries(g.SeriesIndex, g.ShortName, metric switch
+        var series = count == 0 ? [] : new TrendSeries[count];
+        for (var i = 0; i < count; i++)
         {
-            TrendMetric.Load => g.LoadTrend,
-            TrendMetric.Temperature => g.TempTrend,
-            TrendMetric.Vram => g.VramTrend,
-            _ => g.PowerTrend,
-        })).ToList();
+            var g = gpus[i];
+            series[i] = new TrendSeries(g.SeriesIndex, g.ShortName, metric switch
+            {
+                TrendMetric.Load => g.LoadTrend,
+                TrendMetric.Temperature => g.TempTrend,
+                TrendMetric.Vram => g.VramTrend,
+                _ => g.PowerTrend,
+            });
+        }
+
+        Series = series;
         Maximum = MaximumOf(metric, gpus);
 
         // legend: kept in place (no flicker), one entry per GPU

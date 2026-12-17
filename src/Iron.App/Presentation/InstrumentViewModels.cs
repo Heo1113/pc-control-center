@@ -288,7 +288,10 @@ public sealed class History(int seconds = 60)
     /// <summary>How long a value is carried over empty slots (longer than the slowest refresh, 5 s).</summary>
     public static readonly TimeSpan Hold = TimeSpan.FromSeconds(10);
 
+    private static readonly double?[] Empty60 = new double?[60];
+
     private readonly Queue<(DateTimeOffset At, double? Value)> _samples = new();
+    private int _nonNullCount;
 
     /// <summary>Slots (seconds) of the snapshot.</summary>
     public int Capacity { get; } = seconds;
@@ -296,6 +299,11 @@ public sealed class History(int seconds = 60)
     public double?[] Observed(DateTimeOffset now)
     {
         var result = new double?[Capacity + 1];
+        if (_nonNullCount == 0)
+        {
+            return result;
+        }
+
         foreach (var sample in _samples)
         {
             double age = (now - sample.At).TotalSeconds;
@@ -308,27 +316,59 @@ public sealed class History(int seconds = 60)
     public void Add(DateTimeOffset at, double? value)
     {
         _samples.Enqueue((at, value));
+        if (value.HasValue)
+        {
+            _nonNullCount++;
+        }
+
         var oldest = at - TimeSpan.FromSeconds(Capacity) - Hold;
         while (_samples.Count > 0 && _samples.Peek().At < oldest)
         {
-            _samples.Dequeue();
+            if (_samples.Dequeue().Value.HasValue)
+            {
+                _nonNullCount--;
+            }
         }
 
-        while (_samples.Count > 20 * Capacity) // a safety cap (20 samples a second)
+        var cap = 20 * Capacity;
+        while (_samples.Count > cap) // a safety cap (20 samples a second)
         {
-            _samples.Dequeue();
+            if (_samples.Dequeue().Value.HasValue)
+            {
+                _nonNullCount--;
+            }
         }
     }
 
     /// <summary>One value per second for the <see cref="Capacity"/> seconds ending at <paramref name="now"/> (oldest first).</summary>
     public double?[] Snapshot(DateTimeOffset now)
     {
+        if (_nonNullCount == 0)
+        {
+            return Capacity == 60 ? Empty60 : new double?[Capacity];
+        }
+
+        var nowUtcTicks = now.UtcTicks;
+        var windowStartUtcTicks = nowUtcTicks - (Capacity * TimeSpan.TicksPerSecond);
+        var holdTicks = Hold.Ticks;
         var slots = new double?[Capacity];
-        var filled = new bool[Capacity];
-        var lastAt = new DateTimeOffset[Capacity];
+        Span<bool> filled = Capacity <= 256 ? stackalloc bool[Capacity] : new bool[Capacity];
+        Span<long> lastAtTicks = Capacity <= 256 ? stackalloc long[Capacity] : new long[Capacity];
+        var hasHeld = false;
+        long heldAtTicks = 0;
+        double? heldValue = null;
+
         foreach (var (at, value) in _samples)
         {
-            var back = (now - at).Ticks;
+            var atUtc = at.UtcTicks;
+            if (atUtc <= windowStartUtcTicks)
+            {
+                hasHeld = true;
+                heldAtTicks = atUtc;
+                heldValue = value;
+            }
+
+            var back = nowUtcTicks - atUtc;
             if (back < 0)
             {
                 continue;
@@ -339,29 +379,34 @@ public sealed class History(int seconds = 60)
             {
                 slots[slot] = value; // samples come in time order: the newest in a second wins
                 filled[slot] = true;
-                lastAt[slot] = at;
+                lastAtTicks[slot] = atUtc;
             }
         }
 
         // carry a value over empty seconds while its sample is recent enough (slow refresh), never across a long gap
-        (DateTimeOffset At, double? Value)? held = _samples.Where(s => s.At <= now - TimeSpan.FromSeconds(Capacity)).Select(s => ((DateTimeOffset, double?)?)s).LastOrDefault();
         for (var i = 0; i < Capacity; i++)
         {
             if (filled[i])
             {
-                held = (lastAt[i], slots[i]);
+                hasHeld = true;
+                heldAtTicks = lastAtTicks[i];
+                heldValue = slots[i];
                 continue;
             }
 
-            var slotEnd = now - TimeSpan.FromSeconds(Capacity - 1 - i);
-            if (held is { } h && slotEnd - h.At <= Hold)
+            var slotEndTicks = nowUtcTicks - ((Capacity - 1 - i) * TimeSpan.TicksPerSecond);
+            if (hasHeld && slotEndTicks - heldAtTicks <= holdTicks)
             {
-                slots[i] = h.Value;
+                slots[i] = heldValue;
             }
         }
 
         return slots;
     }
 
-    public void Clear() => _samples.Clear();
+    public void Clear()
+    {
+        _samples.Clear();
+        _nonNullCount = 0;
+    }
 }

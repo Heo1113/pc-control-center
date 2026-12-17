@@ -14,6 +14,7 @@ public sealed unsafe class NvmlGpuProvider : IGpuSensorProvider
     private static readonly TimeSpan ReinitInterval = TimeSpan.FromSeconds(30);
 
     private readonly TimeProvider _time;
+    private readonly bool _essentialMetricsOnly;
     private NvmlApi? _api;
     private bool _initialized;
     private IntPtr[] _handles = [];
@@ -22,9 +23,10 @@ public sealed unsafe class NvmlGpuProvider : IGpuSensorProvider
     private List<SensorCapability> _capabilities = [];
     private List<GpuInfo> _devices = [];
 
-    public NvmlGpuProvider(TimeProvider? time = null)
+    public NvmlGpuProvider(TimeProvider? time = null, bool essentialMetricsOnly = false)
     {
         _time = time ?? TimeProvider.System;
+        _essentialMetricsOnly = essentialMetricsOnly;
         TryInitialize();
     }
 
@@ -132,50 +134,53 @@ public sealed unsafe class NvmlGpuProvider : IGpuSensorProvider
                 gfx = mhz;
             }
 
-            if (Check(api.DeviceGetClockInfo(handle, NvmlApi.ClockMemory, &mhz), MetricKeys.GpuClockMemory, index, issues, ref lost))
+            if (!_essentialMetricsOnly && Check(api.DeviceGetClockInfo(handle, NvmlApi.ClockMemory, &mhz), MetricKeys.GpuClockMemory, index, issues, ref lost))
             {
                 memClock = mhz;
             }
         }
 
-        if (api.DeviceGetFanSpeed != null)
+        if (!_essentialMetricsOnly)
         {
-            uint pct;
-            if (Check(api.DeviceGetFanSpeed(handle, &pct), MetricKeys.GpuFan, index, issues, ref lost))
+            if (api.DeviceGetFanSpeed != null)
             {
-                fan = pct;
-            }
-        }
-
-        if (api.DeviceGetPcieThroughput != null)
-        {
-            uint kbps;
-            if (Check(api.DeviceGetPcieThroughput(handle, NvmlApi.PcieTxBytes, &kbps), MetricKeys.GpuPcieTx, index, issues, ref lost))
-            {
-                tx = kbps;
+                uint pct;
+                if (Check(api.DeviceGetFanSpeed(handle, &pct), MetricKeys.GpuFan, index, issues, ref lost))
+                {
+                    fan = pct;
+                }
             }
 
-            if (Check(api.DeviceGetPcieThroughput(handle, NvmlApi.PcieRxBytes, &kbps), MetricKeys.GpuPcieRx, index, issues, ref lost))
+            if (api.DeviceGetPcieThroughput != null)
             {
-                rx = kbps;
-            }
-        }
+                uint kbps;
+                if (Check(api.DeviceGetPcieThroughput(handle, NvmlApi.PcieTxBytes, &kbps), MetricKeys.GpuPcieTx, index, issues, ref lost))
+                {
+                    tx = kbps;
+                }
 
-        if (api.DeviceGetTotalEnergyConsumption != null)
-        {
-            ulong mj;
-            if (Check(api.DeviceGetTotalEnergyConsumption(handle, &mj), "gpu.energy", index, issues, ref lost))
-            {
-                energy = (long)Math.Min(mj, long.MaxValue);
+                if (Check(api.DeviceGetPcieThroughput(handle, NvmlApi.PcieRxBytes, &kbps), MetricKeys.GpuPcieRx, index, issues, ref lost))
+                {
+                    rx = kbps;
+                }
             }
-        }
 
-        if (api.DeviceGetClocksEventReasons != null)
-        {
-            ulong mask;
-            if (Check(api.DeviceGetClocksEventReasons(handle, &mask), "gpu.throttle", index, issues, ref lost))
+            if (api.DeviceGetTotalEnergyConsumption != null)
             {
-                reasons = mask;
+                ulong mj;
+                if (Check(api.DeviceGetTotalEnergyConsumption(handle, &mj), "gpu.energy", index, issues, ref lost))
+                {
+                    energy = (long)Math.Min(mj, long.MaxValue);
+                }
+            }
+
+            if (api.DeviceGetClocksEventReasons != null)
+            {
+                ulong mask;
+                if (Check(api.DeviceGetClocksEventReasons(handle, &mask), "gpu.throttle", index, issues, ref lost))
+                {
+                    reasons = mask;
+                }
             }
         }
 
@@ -366,18 +371,21 @@ public sealed unsafe class NvmlGpuProvider : IGpuSensorProvider
         }
 
         Add(MetricKeys.GpuUtil, "GPU 사용률", api.DeviceGetUtilizationRates != null, h => { NvmlUtilization u; return api.DeviceGetUtilizationRates(h, &u); });
-        Add(MetricKeys.GpuMemUtil, "GPU 메모리 컨트롤러 사용률", api.DeviceGetUtilizationRates != null, h => { NvmlUtilization u; return api.DeviceGetUtilizationRates(h, &u); });
         Add(MetricKeys.GpuTemp, "GPU 온도", api.DeviceGetTemperature != null, h => { uint v; return api.DeviceGetTemperature(h, NvmlApi.TemperatureGpu, &v); });
         Add(MetricKeys.GpuPower, "GPU 전력", api.DeviceGetPowerUsage != null, h => { uint v; return api.DeviceGetPowerUsage(h, &v); });
         Add(MetricKeys.GpuPowerLimit, "GPU 전력 제한", api.DeviceGetEnforcedPowerLimit != null, h => { uint v; return api.DeviceGetEnforcedPowerLimit(h, &v); });
         Add(MetricKeys.GpuVramUsedGiB, "VRAM 사용량/전체", api.DeviceGetMemoryInfo != null, h => { NvmlMemory m; return api.DeviceGetMemoryInfo(h, &m); });
         Add(MetricKeys.GpuClockGraphics, "GPU 그래픽 클럭", api.DeviceGetClockInfo != null, h => { uint v; return api.DeviceGetClockInfo(h, NvmlApi.ClockGraphics, &v); });
-        Add(MetricKeys.GpuClockMemory, "GPU 메모리 클럭", api.DeviceGetClockInfo != null, h => { uint v; return api.DeviceGetClockInfo(h, NvmlApi.ClockMemory, &v); });
-        Add(MetricKeys.GpuFan, "GPU 팬 속도", api.DeviceGetFanSpeed != null, h => { uint v; return api.DeviceGetFanSpeed(h, &v); });
-        Add(MetricKeys.GpuPcieTx, "PCIe 송신", api.DeviceGetPcieThroughput != null, h => { uint v; return api.DeviceGetPcieThroughput(h, NvmlApi.PcieTxBytes, &v); });
-        Add(MetricKeys.GpuPcieRx, "PCIe 수신", api.DeviceGetPcieThroughput != null, h => { uint v; return api.DeviceGetPcieThroughput(h, NvmlApi.PcieRxBytes, &v); });
-        Add("gpu.energy", "GPU 누적 에너지 카운터", api.DeviceGetTotalEnergyConsumption != null, h => { ulong v; return api.DeviceGetTotalEnergyConsumption(h, &v); });
-        Add("gpu.throttle", "클럭 제한(스로틀) 사유", api.DeviceGetClocksEventReasons != null, h => { ulong v; return api.DeviceGetClocksEventReasons(h, &v); });
+        if (!_essentialMetricsOnly)
+        {
+            Add(MetricKeys.GpuMemUtil, "GPU 메모리 컨트롤러 사용률", api.DeviceGetUtilizationRates != null, h => { NvmlUtilization u; return api.DeviceGetUtilizationRates(h, &u); });
+            Add(MetricKeys.GpuClockMemory, "GPU 메모리 클럭", api.DeviceGetClockInfo != null, h => { uint v; return api.DeviceGetClockInfo(h, NvmlApi.ClockMemory, &v); });
+            Add(MetricKeys.GpuFan, "GPU 팬 속도", api.DeviceGetFanSpeed != null, h => { uint v; return api.DeviceGetFanSpeed(h, &v); });
+            Add(MetricKeys.GpuPcieTx, "PCIe 송신", api.DeviceGetPcieThroughput != null, h => { uint v; return api.DeviceGetPcieThroughput(h, NvmlApi.PcieTxBytes, &v); });
+            Add(MetricKeys.GpuPcieRx, "PCIe 수신", api.DeviceGetPcieThroughput != null, h => { uint v; return api.DeviceGetPcieThroughput(h, NvmlApi.PcieRxBytes, &v); });
+            Add("gpu.energy", "GPU 누적 에너지 카운터", api.DeviceGetTotalEnergyConsumption != null, h => { ulong v; return api.DeviceGetTotalEnergyConsumption(h, &v); });
+            Add("gpu.throttle", "클럭 제한(스로틀) 사유", api.DeviceGetClocksEventReasons != null, h => { ulong v; return api.DeviceGetClocksEventReasons(h, &v); });
+        }
         return rows;
     }
 

@@ -131,28 +131,49 @@ internal static class StorageTemperature
 }
 
 /// <summary>
-/// Runs a native read on its own task and waits for it at most <paramref name="timeout"/> (the disk inventory rule): a call
-/// Windows does not return from is left to finish on its own (it cannot be cancelled), no second read starts while it runs,
-/// and its late result is never used.
+/// Runs a native read on a single reusable background worker thread and waits for it at most <paramref name="timeout"/>
+/// (the disk inventory rule): a call Windows does not return from is left to finish on its own (it cannot be cancelled),
+/// no second read starts while it runs, and its late result is never used.
 /// </summary>
-internal sealed class BoundedRead<T>(Func<T> read, TimeSpan timeout) where T : class
+internal sealed class BoundedRead<T>(Func<T> read, TimeSpan timeout) : IDisposable where T : class
 {
-    private Task<T>? _running;
+    private readonly AutoResetEvent _start = new(false);
+    private readonly ManualResetEventSlim _done = new(true);
+    private Thread? _worker;
+    private volatile bool _disposed;
+    private T? _result;
+    private Exception? _error;
 
     public TimeSpan Timeout => timeout;
 
     /// <summary>The value, or null with why (did not finish in time, still running from before, failed, stopping).</summary>
     public (T? Value, string? Error) Read(CancellationToken ct)
     {
-        if (_running is { IsCompleted: false })
+        if (_disposed)
+        {
+            return (null, "종료 중");
+        }
+
+        // one signal says whether a read runs (no separate flag that could disagree with it, see the worker's finally)
+        if (!_done.IsSet)
         {
             return (null, $"이전 조회가 아직 끝나지 않음 ({timeout.TotalSeconds:0}초 초과) — 새 조회를 시작하지 않음");
         }
 
-        var task = _running = Task.Factory.StartNew(read, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        if (_worker is null)
+        {
+            _worker = new Thread(Loop) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "IRON storage io" };
+            _worker.Start();
+        }
+
+        _result = null;
+        _error = null;
+        _done.Reset();
+        _start.Set();
+
         try
         {
-            if (!task.Wait(timeout, ct))
+            if (!_done.Wait(timeout, ct))
             {
                 return (null, $"조회가 {timeout.TotalSeconds:0}초 안에 끝나지 않음 — 결과를 기다리지 않음");
             }
@@ -161,12 +182,59 @@ internal sealed class BoundedRead<T>(Func<T> read, TimeSpan timeout) where T : c
         {
             return (null, "종료 중");
         }
-        catch (AggregateException ex)
+
+        if (_error is { } ex)
         {
-            var inner = ex.InnerException ?? ex;
-            return (null, inner.GetType().Name + ": " + inner.Message);
+            return (null, ex.GetType().Name + ": " + ex.Message);
         }
 
-        return (task.Result, null);
+        return (_result, null);
+    }
+
+    private void Loop()
+    {
+        while (!_disposed && _start.WaitOne())
+        {
+            if (_disposed)
+            {
+                break;
+            }
+
+            try
+            {
+                _result = read();
+            }
+            catch (Exception ex)
+            {
+                _error = ex;
+            }
+            finally
+            {
+                _done.Set();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        try
+        {
+            _start.Set();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        if (_worker is null || _worker.Join(500))
+        {
+            _start.Dispose();
+            _done.Dispose();
+        }
     }
 }

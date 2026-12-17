@@ -52,12 +52,21 @@ public sealed partial class ShellViewModel
     // Only the presentation copy is filtered. Preserve the independent adapter identity, WDDM stream and system tiles.
     private TelemetryFrame CurrentValues(TelemetryFrame frame)
     {
-        foreach (var source in _source.Sources)
+        var sources = _source.Sources;
+        for (var i = 0; i < sources.Count; i++)
         {
+            var source = sources[i];
             if (source.State is SourceState.Live or SourceState.Partial or SourceState.Synthetic) continue;
             if (source.Name.StartsWith("NVML", StringComparison.OrdinalIgnoreCase) && frame.Gpus.Count != 0)
             {
-                frame = frame with { Gpus = [.. frame.Gpus.Select(g => new GpuReading { Index = g.Index, Name = g.Name })] };
+                var cleared = new GpuReading[frame.Gpus.Count];
+                for (var j = 0; j < frame.Gpus.Count; j++)
+                {
+                    var g = frame.Gpus[j];
+                    cleared[j] = new GpuReading { Index = g.Index, Name = g.Name };
+                }
+
+                frame = frame with { Gpus = cleared };
             }
             else if (source.Name.StartsWith("WDDM", StringComparison.OrdinalIgnoreCase))
             {
@@ -71,10 +80,44 @@ public sealed partial class ShellViewModel
         return frame;
     }
 
-    internal bool CanOpenAdapter(string gpuName) => NvmlState is SourceState.Live or SourceState.Synthetic or SourceState.Partial
-        && Latest?.Phase == SensorPhase.Ready
-        && Latest.Gpus.Count(g => string.Equals(g.Name, gpuName, StringComparison.OrdinalIgnoreCase)) == 1
-        && (Gpus.Count == 1 || Processes.ShowGpuFilters) && Processes.CanMap(gpuName);
+    internal bool CanOpenAdapter(string gpuName)
+    {
+        if (NvmlState is not (SourceState.Live or SourceState.Synthetic or SourceState.Partial)
+            || Latest?.Phase != SensorPhase.Ready
+            || (Gpus.Count != 1 && !Processes.ShowGpuFilters)
+            || !Processes.CanMap(gpuName))
+        {
+            return false;
+        }
+
+        var count = 0;
+        var gpus = Latest.Gpus;
+        for (var i = 0; i < gpus.Count; i++)
+        {
+            if (string.Equals(gpus[i].Name, gpuName, StringComparison.OrdinalIgnoreCase))
+            {
+                if (++count > 1)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return count == 1;
+    }
+
+    private static SourceState ResolveSourceState(IReadOnlyList<SourceStatus> sources, string prefix, SourceState fallback)
+    {
+        for (var i = 0; i < sources.Count; i++)
+        {
+            if (sources[i].Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return sources[i].State;
+            }
+        }
+
+        return fallback;
+    }
 
     private void UpdateSignal(TelemetryFrame frame)
     {
@@ -85,10 +128,8 @@ public sealed partial class ShellViewModel
             SensorPhase.NoDevice => SourceState.Offline,
             _ => SourceState.Connecting,
         };
-        SourceState Resolve(string prefix, SourceState fallback) =>
-            sources.FirstOrDefault(s => s.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))?.State ?? fallback;
-        NvmlState = Resolve("NVML", phase);
-        WddmState = Resolve("WDDM", frame.ProcessCountersFresh switch
+        NvmlState = ResolveSourceState(sources, "NVML", phase);
+        WddmState = ResolveSourceState(sources, "WDDM", frame.ProcessCountersFresh switch
         {
             true => SourceState.Live,
             false => SourceState.Offline,
@@ -104,9 +145,11 @@ public sealed partial class ShellViewModel
         NvmlLabel = "NVML " + SignalName(NvmlState);
         WddmLabel = "WDDM " + SignalName(WddmState);
         var state = Rank(NvmlState) >= Rank(WddmState) ? NvmlState : WddmState;
-        foreach (var source in sources)
+        var showExternal = ShowExternalDevices;
+        for (var i = 0; i < sources.Count; i++)
         {
-            if ((ShowExternalDevices || !IsExternalSource(source.Name)) && Rank(source.State) > Rank(state))
+            var source = sources[i];
+            if ((showExternal || !IsExternalSource(source.Name)) && Rank(source.State) > Rank(state))
             {
                 state = source.State;
             }

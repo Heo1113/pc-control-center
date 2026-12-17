@@ -53,6 +53,27 @@ internal abstract class InstrumentFace : Button
         return brush;
     }
 
+    protected static Pen FrozenPen(Brush brush, double thickness, DashStyle? dash = null)
+    {
+        var pen = new Pen(brush, thickness);
+        if (dash is not null)
+        {
+            pen.DashStyle = dash;
+        }
+
+        pen.Freeze();
+        return pen;
+    }
+
+    private static readonly Pen FocusLight1 = FrozenPen(Fore, 1, DashStyles.Dash);
+    private static readonly Pen FocusLight2 = FrozenPen(Fore, 2, DashStyles.Dash);
+    private static readonly Pen FocusDark1 = FrozenPen(Bright, 1, DashStyles.Dash);
+    private static readonly Pen FocusDark2 = FrozenPen(Bright, 2, DashStyles.Dash);
+    private static readonly Pen HoverLight1 = FrozenPen(HostFill, 1);
+    private static readonly Pen HoverLight2 = FrozenPen(HostFill, 2);
+    private static readonly Pen HoverDark1 = FrozenPen(Orange, 1);
+    private static readonly Pen HoverDark2 = FrozenPen(Orange, 2);
+
     private readonly Dictionary<(string, Typeface, double, Brush), FormattedText> _text = [];
     private double _dpi;
     protected virtual bool Chosen => false;
@@ -96,11 +117,23 @@ internal abstract class InstrumentFace : Button
         Paint(dc, width, height);
         if (IsKeyboardFocused || IsMouseOver || Chosen)
         {
-            var color = IsKeyboardFocused ? (Light ? Fore : Bright) : Light ? HostFill : Orange;
-            var pen = new Pen(SystemParameters.HighContrast ? SystemColors.HighlightBrush : color, IsMouseOver && !Chosen ? 1 : 2);
-            if (IsKeyboardFocused)
+            var thin = IsMouseOver && !Chosen;
+            Pen pen;
+            if (SystemParameters.HighContrast)
             {
-                pen.DashStyle = DashStyles.Dash;
+                pen = new Pen(SystemColors.HighlightBrush, thin ? 1 : 2);
+                if (IsKeyboardFocused)
+                {
+                    pen.DashStyle = DashStyles.Dash;
+                }
+            }
+            else if (IsKeyboardFocused)
+            {
+                pen = Light ? (thin ? FocusLight1 : FocusLight2) : (thin ? FocusDark1 : FocusDark2);
+            }
+            else
+            {
+                pen = Light ? (thin ? HoverLight1 : HoverLight2) : (thin ? HoverDark1 : HoverDark2);
             }
 
             dc.DrawRectangle(null, pen, new Rect(1, 1, width - 2, height - 2));

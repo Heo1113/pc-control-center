@@ -71,7 +71,7 @@ public sealed class HardwareMonitor : IDisposable
 
     public IReadOnlyList<SensorCapability> Capabilities => [.. _gpu.Capabilities, .. _system.Capabilities, .. NotCollected];
 
-    public static HardwareMonitor Create(SamplingSettings settings, bool useMock, TimeProvider? time = null, IAppLogger? log = null)
+    public static HardwareMonitor Create(SamplingSettings settings, bool useMock, TimeProvider? time = null, IAppLogger? log = null, bool essentialGpuMetricsOnly = false)
     {
         time ??= TimeProvider.System;
         log ??= NullLogger.Instance;
@@ -80,7 +80,7 @@ public sealed class HardwareMonitor : IDisposable
             return new HardwareMonitor(new MockGpuProvider(time), new MockSystemProvider(time), time, log, isMock: true);
         }
 
-        IGpuSensorProvider gpu = settings.GpuEnabled ? new NvmlGpuProvider(time) : new DisabledGpuProvider();
+        IGpuSensorProvider gpu = settings.GpuEnabled ? new NvmlGpuProvider(time, essentialGpuMetricsOnly) : new DisabledGpuProvider();
         ISystemSensorProvider system;
         if (!settings.SystemEnabled)
         {
