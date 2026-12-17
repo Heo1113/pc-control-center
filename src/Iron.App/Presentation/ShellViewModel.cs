@@ -352,6 +352,21 @@ public sealed partial class ShellViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CloseButtonToolTip))]
     public partial bool CloseToTray { get; set; } = true;
 
+    [ObservableProperty] public partial bool FluxEnabled { get; set; }
+    [ObservableProperty] public partial bool FluxAvailable { get; set; }
+    [ObservableProperty] public partial string FluxStatus { get; set; } = "실측 모드와 --cpu-pawnio 필요";
+    internal void ReportFlux(FluxState state, string text)
+    {
+        FluxStatus = text;
+        Flux.SetOutput(state, text);
+    }
+    public event Action? FluxChanged;
+    partial void OnFluxEnabledChanged(bool value)
+    {
+        NotifySettingsChanged();
+        FluxChanged?.Invoke();
+    }
+
     partial void OnCloseToTrayChanged(bool value) => NotifySettingsChanged();
 
     /// <summary>The title bar ✕ says what it will do (설정 › 일반 › 닫기 버튼).</summary>
@@ -400,6 +415,7 @@ public sealed partial class ShellViewModel : ObservableObject
         var tab = Tab is IronTab.Power or IronTab.Devices && !external ? IronTab.Overview : Tab;
         return new IronSettings
         {
+            FluxEnabled = FluxEnabled,
             CloseToTray = CloseToTray,
             GpuTemperatureLimitC = GpuTemperatureLimit.Value,
             PinCurrentLimitA = PinCurrentLimit.Value,
@@ -428,6 +444,7 @@ public sealed partial class ShellViewModel : ObservableObject
         try
         {
             _extra = settings.Extra;
+            FluxEnabled = settings.FluxEnabled;
             CloseToTray = settings.CloseToTray;
             Restore(GpuTemperatureLimit, settings.GpuTemperatureLimitC, notes);
             Restore(PinCurrentLimit, settings.PinCurrentLimitA, notes);
@@ -650,7 +667,7 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>The devices view's footnote: what IRON does not touch.</summary>
     public string DevicesFootnote => _source.IsMock
         ? "Stage 1: 실제 USB 장치(Antec FLUX PRO, WireView Pro II)에 접근하지 않습니다. 기존 iUnity·WireView 공식 앱은 삭제하거나 자동 시작을 끄지 마세요."
-        : "실측 모드: IRON은 USB 장치(Antec FLUX PRO, WireView Pro II)와 직접 통신하지 않습니다(직접 USB 통신 미구현). WireView 값은 HWiNFO REST로만 읽습니다. 기존 iUnity·WireView 공식 앱은 삭제하거나 자동 시작을 끄지 마세요.";
+        : "실측 모드: FLUX PRO 송신은 설정에서 별도로 켭니다. WireView는 직접 USB 통신 미구현 상태입니다. WireView 값은 HWiNFO REST로만 읽습니다. 기존 iUnity·WireView 공식 앱은 삭제하거나 자동 시작을 끄지 마세요.";
 
     /// <summary>Where the WireView values come from (the power view's source line).</summary>
     public string WireViewSourceText => _source.IsMock ? "출처: WIREVIEW USB" : "출처: HWiNFO REST";
@@ -984,10 +1001,14 @@ public sealed partial class ShellViewModel : ObservableObject
             UpdateDeviceLabels(frame);
             NvmlPowerTrend = _nvmlPower.Snapshot(frame.Timestamp);
             WireViewPowerTrend = _wireViewPower.Snapshot(frame.Timestamp);
-            Flux.Apply(frame);
         }
 
         ApplySources(frame);
+        if (!background)
+        {
+            Flux.Apply(frame, NvmlState is SourceState.Live or SourceState.Partial or SourceState.Synthetic);
+        }
+
         ApplyTray(frame);
         FrameUpdated?.Invoke();
         if (_source.IsMock)

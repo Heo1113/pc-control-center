@@ -346,18 +346,32 @@ public class DeviceTests
     }
 
     [Fact]
-    public void Flux_auto_target_shows_the_hotter_gpu()
+    public void Flux_preview_uses_only_current_gpu_zero_even_when_reordered_or_missing()
     {
-        var gpus = new[]
+        var zero = new GpuReading { Index = 0, Name = "RTX 5080", TemperatureC = 48 };
+        var one = new GpuReading { Index = 1, Name = "RTX 5060 Ti", TemperatureC = 61 };
+        var frame = new TelemetryFrame
         {
-            new GpuReading { Index = 0, Name = "RTX 5080", TemperatureC = 48 },
-            new GpuReading { Index = 1, Name = "RTX 5060 Ti", TemperatureC = 61 },
+            Timestamp = DateTimeOffset.UnixEpoch,
+            Gpus = [one, zero],
+            Flux = new(false, false, SendSupported: false),
+            IsMock = false,
         };
-
-        var (celsius, label) = FluxViewModel.TargetTemperature(gpus, FluxViewModel.GpuTargets[2]);
-
-        Assert.Equal(61, celsius);
-        Assert.Contains("5060 Ti", label, StringComparison.Ordinal);
+        var vm = new FluxViewModel();
+        vm.Apply(frame, true);
+        Assert.Equal(FluxState.NotSupported, vm.State);
+        Assert.Equal("GPU 00 · RTX 5080", vm.GpuCaption);
+        Assert.Equal("48.0°C", vm.GpuText);
+        vm.Apply(frame, false);
+        Assert.Equal("N/A", vm.GpuText);
+        vm.Apply(frame with { Gpus = [zero with { TemperatureC = null }, one] }, true);
+        Assert.Equal("N/A", vm.GpuText);
+        vm.Apply(frame with { Gpus = [one] }, true);
+        Assert.Equal("GPU 00", vm.GpuCaption);
+        Assert.Equal("N/A", vm.GpuText);
+        Assert.Equal("N/A", vm.PacketText);
+        vm.Apply(frame with { Gpus = [zero] }, true);
+        Assert.Equal("48.0°C", vm.GpuText);
     }
 
     [Fact]

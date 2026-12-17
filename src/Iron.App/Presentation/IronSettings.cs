@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace Iron.App.Presentation;
 
 /// <summary>
-/// What IRON remembers between runs (settings.json). Only display choices and UI thresholds: nothing here changes Windows,
+/// What IRON remembers between runs (settings.json). Display choices, thresholds and explicit case output. Loading preferences does not configure Windows,
 /// a device or another program. Values outside a setting's range are clamped when loaded (<see cref="NumericSetting.Restore"/>).
 /// </summary>
 public sealed class IronSettings
@@ -13,6 +13,7 @@ public sealed class IronSettings
     public const int CurrentSchemaVersion = 1;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
+    public bool FluxEnabled { get; set; }
     public bool CloseToTray { get; set; } = true;
     public double GpuTemperatureLimitC { get; set; } = 72;
     public double PinCurrentLimitA { get; set; } = 7.0;

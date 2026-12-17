@@ -8,7 +8,7 @@ namespace Iron.App;
 
 /// <summary>
 /// IRON: the window, tray icon and tray popup over the real readers (default) or the mock values (developer mode). One
-/// instance per user session (a second start brings the first window forward). No USB device or registry key is touched; the
+/// instance per user session (a second start brings the first window forward). Case output is opt-in and restricted to real PawnIO sessions. The
 /// only file written is settings.json (%LOCALAPPDATA%\IRON, or --settings-dir).
 /// </summary>
 public partial class App : Application
@@ -19,6 +19,7 @@ public partial class App : Application
     private EventWaitHandle? _showSignal;
     private RegisteredWaitHandle? _showWait;
     private TrayIcon? _tray;
+    private FluxOutput? _flux;
     private TrayPopup? _popup;
     private MainWindow? _window;
     private DispatcherTimer? _timer;
@@ -188,6 +189,27 @@ public partial class App : Application
             _collector?.SetDetectExternalDevices(vm.ShowExternalDevices);
         }
 
+        if (options.RealData && options.CpuPawnIo && options.SmokeTestTo is null)
+        {
+            vm.FluxAvailable = true;
+            void UpdateFlux()
+            {
+                if (_flux is null && !vm.FluxEnabled) return;
+                _flux ??= new FluxOutput((state, message) =>
+                {
+                    if (!Dispatcher.HasShutdownStarted)
+                        Dispatcher.InvokeAsync(() =>
+                        {
+                            if (vm.FluxEnabled) vm.ReportFlux(state, message);
+                            else vm.ReportFlux(FluxState.NotSupported, "꺼짐");
+                        });
+                });
+                _flux.Update(vm.FluxEnabled, FluxSample.From(vm.Latest, vm.NvmlState));
+            }
+            vm.FluxChanged += UpdateFlux;
+            vm.FrameUpdated += UpdateFlux;
+            vm.ReportFlux(FluxState.Checking, vm.FluxEnabled ? "온도 확인 중" : "꺼짐");
+        }
         vm.Tick();
 
         var layout = options.LayoutGiven ? options.Layout : vm.PreferredLayout;
@@ -241,6 +263,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _timer?.Stop();
+        _flux?.Dispose();
         _settingsSave?.Flush(); // the last change, without waiting for the one-second delay
         _settingsSave?.Dispose();
         _cpu?.Dispose();

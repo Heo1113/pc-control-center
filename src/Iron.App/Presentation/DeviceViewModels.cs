@@ -287,12 +287,10 @@ public enum FluxState
 public sealed partial class FluxViewModel : ObservableObject
 {
     public static readonly IReadOnlyList<string> CpuSensors = ["Ryzen Tctl/Tdie", "CPU Package", "Core Max"];
-    public static readonly IReadOnlyList<string> GpuTargets = ["RTX 5080", "RTX 5060 Ti", "자동 (더 뜨거운 GPU)"];
 
     private TelemetryFrame? _frame;
 
     [ObservableProperty] public partial string CpuSensor { get; set; } = CpuSensors[0];
-    [ObservableProperty] public partial string GpuTarget { get; set; } = GpuTargets[0];
     [ObservableProperty] public partial FluxState State { get; private set; } = FluxState.Checking;
     [ObservableProperty] public partial string StateText { get; private set; } = "";
     [ObservableProperty] public partial string BadgeText { get; private set; } = "";
@@ -307,29 +305,21 @@ public sealed partial class FluxViewModel : ObservableObject
     [ObservableProperty] public partial string? TrayWarning { get; private set; }
 
     partial void OnCpuSensorChanged(string value) => Recompute();
-    partial void OnGpuTargetChanged(string value) => Recompute();
 
-    public void Apply(TelemetryFrame frame)
+    private bool _nvmlCurrent;
+    private (FluxState State, string Text)? _liveOutput;
+
+    internal void SetOutput(FluxState state, string status)
     {
-        _frame = frame;
+        _liveOutput = (state, status);
         Recompute();
     }
 
-    /// <summary>The GPU shown on the display: the chosen one, or the hotter of the two (auto).</summary>
-    public static (double? Celsius, string Label) TargetTemperature(IReadOnlyList<GpuReading> gpus, string target)
+    public void Apply(TelemetryFrame frame, bool nvmlCurrent)
     {
-        if (target == GpuTargets[1] && gpus.Count > 1)
-        {
-            return (gpus[1].TemperatureC, "5060 Ti");
-        }
-
-        if (target == GpuTargets[2])
-        {
-            var hottest = gpus.Where(g => g.TemperatureC is not null).OrderByDescending(g => g.TemperatureC).FirstOrDefault();
-            return hottest is null ? (null, "자동") : (hottest.TemperatureC, "자동 " + ProcessRowViewModel.Short(hottest.Name));
-        }
-
-        return (gpus.Count > 0 ? gpus[0].TemperatureC : null, "5080");
+        _nvmlCurrent = nvmlCurrent;
+        _frame = frame;
+        Recompute();
     }
 
     private void Recompute()
@@ -340,7 +330,10 @@ public sealed partial class FluxViewModel : ObservableObject
         }
 
         var cpu = CpuSensor == CpuSensors[1] ? frame.Cpu.PackageC : CpuSensor == CpuSensors[2] ? frame.Cpu.CoreMaxC : frame.Cpu.TctlC;
-        var (gpu, gpuLabel) = TargetTemperature(frame.Gpus, GpuTarget);
+        var device = frame.Gpus.FirstOrDefault(g => g.Index == 0);
+        var gpu = _nvmlCurrent && frame.Phase == SensorPhase.Ready && device?.TemperatureC is double t && double.IsFinite(t)
+            ? (double?)t : null;
+        var gpuLabel = device is null ? "GPU 00" : $"GPU 00 · {device.Name}";
         State = !frame.Flux.SendSupported ? FluxState.NotSupported
             : frame.Phase == SensorPhase.Initializing ? FluxState.Checking
             : !frame.Flux.Connected ? FluxState.Disconnected
@@ -348,9 +341,9 @@ public sealed partial class FluxViewModel : ObservableObject
             : FluxState.Sending;
         var sending = State == FluxState.Sending;
         CpuCaption = $"CPU ({CpuSensor})";
-        GpuCaption = GpuTarget == GpuTargets[2] ? $"GPU ({gpuLabel})" : $"GPU ({GpuTarget})";
+        GpuCaption = gpuLabel;
         CpuText = sending && cpu is double c ? c.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "°" : "--.-°";
-        GpuText = sending && gpu is double g ? g.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "°" : "--.-°";
+        GpuText = gpu is double g ? g.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "°C" : "N/A";
         (BadgeText, StateText) = State switch
         {
             FluxState.Sending => ("송신 중 · 1Hz (모의)", $"표시 송신 중 (CPU {Deg(cpu)} / {gpuLabel} {Deg(gpu)})"),
@@ -364,8 +357,14 @@ public sealed partial class FluxViewModel : ObservableObject
             }),
             _ => ("확인 중", "장치 확인 중..."),
         };
+        if (!frame.IsMock && _liveOutput is { } live)
+        {
+            StateText = live.Text;
+            BadgeText = live.Text;
+            State = live.State;
+        }
         BarText = "Antec FLUX PRO · " + StateText;
-        PacketText = FluxPacket.Hex(FluxPacket.Build(cpu, gpu));
+        PacketText = gpu is null ? "N/A" : FluxPacket.Hex(FluxPacket.Build(cpu, gpu));
         TrayWarning = State switch
         {
             FluxState.Conflict => "iUnity 충돌 — 송신 보류",

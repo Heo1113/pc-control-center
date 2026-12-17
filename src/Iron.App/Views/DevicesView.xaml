@@ -13,10 +13,12 @@
         <Border Style="{StaticResource Iron.Bezel}" Padding="22,18">
           <StackPanel>
             <TextBlock Text="Antec FLUX PRO" FontSize="{DynamicResource Iron.FontGpuName}" FontWeight="Bold" Foreground="{StaticResource ink}" />
-            <TextBlock Text="연동 보류" Margin="0,16,0,6" Style="{StaticResource Iron.Text.BezelLabel}" Foreground="{StaticResource lag}"/>
-            <TextBlock Text="온도 표시는 iUnity가 계속 담당합니다. IRON은 디스플레이에 데이터를 보내지 않습니다." TextWrapping="Wrap" Style="{StaticResource Iron.Text.Body}" />
+            <TextBlock Text="{Binding FluxStatus}" TextWrapping="Wrap" Margin="0,16,0,6" Style="{StaticResource Iron.Text.BezelLabel}" Foreground="{StaticResource lag}"/>
+            <TextBlock Text="설정에서 케이스 온도 표시를 켤 수 있습니다. iUnity 실행 시에는 송신을 보류합니다." TextWrapping="Wrap" Style="{StaticResource Iron.Text.Body}" />
             <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,14"/>
-            <TextBlock Text="{Binding Flux.StateText}" TextWrapping="Wrap" Style="{StaticResource Iron.Text.BezelMono}" Visibility="{Binding IsMockSource, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}"/>
+            <TextBlock TextWrapping="Wrap" Style="{StaticResource Iron.Text.BezelMono}" Margin="0,0,0,8">
+              <Run Text="표시 미리보기 · "/><Run Text="{Binding Flux.GpuCaption, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding Flux.GpuText, Mode=OneWay}"/>
+            </TextBlock>
           </StackPanel>
         </Border>
 
