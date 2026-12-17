@@ -48,6 +48,28 @@ public sealed class FluxOutputTests
 
     private sealed class Clock : TimeProvider
     {
+        private sealed class Timer(TimerCallback callback, object? state) : ITimer
+        {
+            public bool Active;
+            public void Fire() { if (Active) callback(state); }
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                Active = dueTime != Timeout.InfiniteTimeSpan;
+                if (Active)
+                {
+                    Assert.Equal(TimeSpan.FromSeconds(1), dueTime);
+                    Assert.Equal(dueTime, period);
+                }
+                return true;
+            }
+            public void Dispose() => Active = false;
+            public ValueTask DisposeAsync() { Dispose(); return default; }
+        }
+        private Timer? _timer;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+            => _timer = new Timer(callback, state);
+        public void Pulse() => _timer!.Fire();
+        public bool Active => _timer!.Active;
         public int Seconds;
         public override long TimestampFrequency => 1000;
         public override long GetTimestamp() => Seconds * 1000L;
@@ -91,25 +113,54 @@ public sealed class FluxOutputTests
         Assert.Equal(new byte[] { 4, 2, 4, 3, 4, 0 }, port.Last![6..12]);
         port.Last[12]++;
         Assert.False(IronFluxV1Packet.ValidReport(port.Last));
-        Tick(1);
+        Assert.True(clock.Active);
+        for (int i = 1; i <= 2; i++)
+        {
+            clock.Seconds = i;
+            clock.Pulse();
+            Assert.StartsWith("송신 중", await Next());
+        }
+        Assert.Equal(3, port.Writes);
         busy = true;
         Tick(3);
+        clock.Pulse();
         Assert.Contains("iUnity", await Next());
-        Assert.Equal(1, port.Writes);
+        Assert.Equal(3, port.Writes);
         Assert.Equal(1, port.Closed);
         busy = false;
         Tick(6);
+        clock.Pulse();
         Assert.StartsWith("송신 중", await Next());
-        clock.Seconds = 9;
-        output.Update(true, new(Rig.T0, 42, 34));
+
+        clock.Seconds = 14;
+        clock.Pulse();
         Assert.Contains("보류", await Next());
         Assert.Equal(2, port.Closed);
-        Tick(12);
+        Tick(15);
+        clock.Pulse();
         Assert.StartsWith("송신 중", await Next());
-        Tick(12, false);
+        Tick(15, false);
+        Assert.False(clock.Active);
         Assert.Equal("꺼짐", await Next());
         Assert.Equal(3, port.Closed);
-        Assert.Equal(3, port.Writes);
+        Assert.Equal(5, port.Writes);
+    }
+
+    [Fact]
+    public async Task System_timer_repeats_a_single_sample_without_ui_frames()
+    {
+        var sent = Channel.CreateUnbounded<long>();
+        var port = new Port();
+        using var output = new FluxOutput((state, _) =>
+        {
+            if (state == FluxState.Sending) sent.Writer.TryWrite(Environment.TickCount64);
+        }, () => port, () => false);
+        output.Update(true, new(DateTimeOffset.UtcNow, 42, 34));
+        Task<long> Next() => sent.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        var first = await Next();
+        await Next();
+        var third = await Next();
+        Assert.InRange(third - first, 1400L, 3500L);
     }
 
     [Theory]
@@ -128,9 +179,11 @@ public sealed class FluxOutputTests
         port.Error = null;
         clock.Seconds = 3;
         output.Update(true, new(clock.GetUtcNow(), 42, 34));
+        clock.Pulse();
         if (stuck) Assert.Contains("재시작", await Next());
         clock.Seconds = 15;
         output.Update(true, new(clock.GetUtcNow(), 42, 34));
+        clock.Pulse();
         Assert.Contains(stuck ? "재시작" : "송신 중", await Next());
         Assert.Equal(stuck ? 1 : 2, port.Writes);
     }

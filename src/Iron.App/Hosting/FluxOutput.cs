@@ -81,7 +81,10 @@ internal sealed class FluxOutput : IDisposable
     private readonly Task _worker;
     private volatile bool _closed;
     private int _generation;
-    private bool _enabled;
+    private readonly object _gate = new();
+    private readonly ITimer _timer;
+    private Request _latest;
+    private static readonly TimeSpan Period = TimeSpan.FromSeconds(1);
     private long? _last;
     private readonly byte[] _report = new byte[IronFluxV1Packet.ReportLength];
 
@@ -91,26 +94,36 @@ internal sealed class FluxOutput : IDisposable
         _open = open ?? FluxPort.Open;
         _busy = busy ?? FluxPort.Busy;
         _clock = clock ?? TimeProvider.System;
+        _timer = _clock.CreateTimer(_ => Pulse(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _worker = Task.Run(Consume);
     }
 
-    // Called on the UI thread, including in tray mode. No new sensor reads or timers.
+    // UI frames only replace the cached sample. The case needs a heartbeat even
+    // when the tray has throttled collection or the temperature has not changed.
     public void Update(bool enabled, FluxSample? sample)
     {
-        if (_closed) return;
-        if (enabled != _enabled)
+        lock (_gate)
         {
-            _enabled = enabled;
-            Interlocked.Increment(ref _generation);
-            _last = null;
+            if (_closed) return;
+            bool changed = enabled != _latest.Enabled;
+            if (!changed && !enabled) return;
+            bool resumed = _last is long previous && _clock.GetElapsedTime(previous).TotalSeconds > 12;
+            bool lost = _latest.Sample.HasValue && !sample.HasValue;
+            if (changed || resumed || lost) Interlocked.Increment(ref _generation);
+            _last = _clock.GetTimestamp();
+            _latest = new(_generation, enabled, enabled ? sample : null);
+            if (changed)
+                _timer.Change(enabled ? Period : Timeout.InfiniteTimeSpan, Period);
+            if (changed || lost || resumed) _queue.Writer.TryWrite(_latest);
         }
-        else if (!enabled) return;
-        if (_last is long last && _clock.GetElapsedTime(last).TotalMilliseconds < 2950) return;
-        // After sleep or a long UI stall, validate a new device handle before use.
-        if (_last is long previous && _clock.GetElapsedTime(previous).TotalSeconds > 12)
-            Interlocked.Increment(ref _generation);
-        _last = _clock.GetTimestamp();
-        _queue.Writer.TryWrite(new(_generation, enabled, sample));
+    }
+
+    private void Pulse()
+    {
+        lock (_gate)
+        {
+            if (!_closed && _latest.Enabled) _queue.Writer.TryWrite(_latest);
+        }
     }
 
     private async Task Consume()
@@ -177,8 +190,12 @@ internal sealed class FluxOutput : IDisposable
 
     public void Dispose()
     {
-        _closed = true;
-        _queue.Writer.TryComplete();
+        lock (_gate)
+        {
+            _closed = true;
+            _timer.Dispose();
+            _queue.Writer.TryComplete();
+        }
         _worker.Wait(1700);
     }
 }

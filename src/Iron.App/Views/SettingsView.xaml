@@ -44,7 +44,7 @@
               <TextBlock Text="케이스에 CPU · GPU 00 온도 표시" TextWrapping="Wrap" />
             </CheckBox>
             <TextBlock Text="{Binding FluxStatus}" Style="{StaticResource Note}" Margin="0,4,0,0" />
-            <TextBlock Text="약 3초 간격 · iUnity 실행 시 송신 보류 · 외부 장치 정보 표시와 독립" Style="{StaticResource Note}" Margin="0,4,0,0" />
+            <TextBlock Text="약 1초 간격 · iUnity 실행 시 송신 보류 · 외부 장치 정보 표시와 독립" Style="{StaticResource Note}" Margin="0,4,0,0" />
             <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,14" />
             <TextBlock Text="외부 장치" Style="{StaticResource SectionTitle}" />
             <CheckBox Style="{StaticResource Iron.Switch}" IsChecked="{Binding ShowExternalDevices}">
