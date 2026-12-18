@@ -1,0 +1,85 @@
+name: Memory baseline
+
+# Report only: how much memory IRON uses next to an empty WPF app and Rust apps doing the same minimal job
+# (tools/memory-baseline/README.md). Runs on changes to the harness itself, or by hand.
+on:
+  push:
+    branches: [claude/hopeful-brown-aq92se]
+    paths:
+      - tools/memory-baseline/**
+      - .github/workflows/memory-baseline.yml
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: minutes per run (the first minute is warm-up)
+        default: '3'
+      rounds:
+        description: rounds (every candidate once per round)
+        default: '2'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Windows - memory of IRON vs empty WPF vs Rust (no GPU on the runner)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build the kit
+        id: kit
+        run: |
+          rustc --version
+          cargo --version
+          ./tools/memory-baseline/Build-Kit.ps1 -Kit dist/memory-baseline-kit
+
+      - name: Upload the kit (to measure on a PC with a GPU)
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memory-baseline-kit
+          path: dist/memory-baseline-kit/**
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Measure (mock HWiNFO on 8764 so IRON reads data as on a real PC)
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        timeout-minutes: 95
+        env:
+          MINUTES: ${{ github.event.inputs.minutes || '3' }}
+          ROUNDS: ${{ github.event.inputs.rounds || '2' }}
+        run: |
+          $py = (Get-Command python).Source
+          $hw = Join-Path (Split-Path $py) 'HWiNFO64.exe'
+          Copy-Item $py $hw -Force
+          New-Item -ItemType Directory -Force -Path dist/memory-results | Out-Null
+          $mock = Start-Process $hw -ArgumentList '-I', 'stage2-rc3/tests/mock_hwinfo_server.py', '--port', '8764', '--fixtures', 'stage2-rc3/tests/fixtures', '--log', 'dist/memory-results/mock.log' -PassThru -WindowStyle Hidden
+          try {
+            ./tools/memory-baseline/Measure-Memory.ps1 -Config dist/memory-baseline-kit/candidates.json -Minutes ([double]$env:MINUTES) -Rounds ([int]$env:ROUNDS) -Out dist/memory-results
+          } finally {
+            Stop-Process -Id $mock.Id -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memory-baseline-results
+          path: dist/memory-results/**
+          if-no-files-found: warn
+          retention-days: 14
