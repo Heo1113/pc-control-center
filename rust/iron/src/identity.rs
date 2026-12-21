@@ -441,9 +441,16 @@ pub struct Identity {
     pub command_line: Option<String>,
     /// What could not be read and why ("명령줄: 권한 부족" ...), so a missing value is explained, not hidden.
     pub notes: Vec<String>,
+    /// The program's icons (small, large) as icon handles; None shows the letter mark. Kept for the whole run by the reader.
+    pub icon: Option<(usize, usize)>,
 }
 
 impl Identity {
+    /// Letter mark in place of an icon: the first letter or digit of the executable name. Not the program's icon.
+    pub fn monogram(&self) -> String {
+        self.image_name.chars().find(|c| c.is_alphanumeric()).map_or_else(|| "?".into(), |c| c.to_uppercase().collect())
+    }
+
     /// Name for the process-name cell: the identified program; a generic launcher adds the first part of what it runs
     /// ("Python · train.py"). A shared host shows only its own identity.
     pub fn cell_name(&self) -> String {
@@ -1289,6 +1296,7 @@ pub fn compose_pending(pid: u32, image_name: &str) -> Identity {
         hosted: Vec::new(),
         command_line: None,
         notes: vec!["식별 중".into()],
+        icon: None,
     }
 }
 
@@ -1339,6 +1347,7 @@ fn build(
         hosted: c.hosted,
         command_line: raw_command_line.map(redact),
         notes,
+        icon: None,
     }
 }
 

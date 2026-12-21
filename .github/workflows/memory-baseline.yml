@@ -9,6 +9,7 @@ on:
       - tools/memory-baseline/**
       - rust/iron/**
       - scripts/iron-publish.ps1
+      - scripts/iron-rust-publish.ps1
       - .github/workflows/memory-baseline.yml
   workflow_dispatch:
     inputs:
@@ -166,6 +167,33 @@ jobs:
         with:
           name: memory-baseline-kit
           path: dist/memory-baseline-kit/**
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: IRON Rust package (scripts/iron-rust-publish.ps1), built twice to check that it is reproducible
+        id: rustpkg
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        run: |
+          ./scripts/iron-rust-publish.ps1 -OutputDir dist/iron-rust-a
+          ./scripts/iron-rust-publish.ps1 -OutputDir dist/iron-rust-b
+          $a = Get-Content dist/iron-rust-a/IRON-Rust-win-x64.zip.sha256
+          $b = Get-Content dist/iron-rust-b/IRON-Rust-win-x64.zip.sha256
+          $exe = Get-Item dist/iron-rust-a/IRON-Rust-win-x64/iron.exe
+          "iron.exe {0:N2} MB · zip {1}" -f ($exe.Length / 1MB), $a
+          Get-Content dist/iron-rust-a/IRON-Rust-win-x64/BUILD-INFO.txt
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe.FullName))
+          foreach ($leak in @($env:USERNAME, (Get-Location).Path)) {
+            if ($leak -and $text.Contains($leak)) { throw "iron.exe contains a local name or path: $leak" }
+          }
+          if ($a -ne $b) { throw "two builds of the same commit differ: $a / $b" }
+          "## IRON Rust 배포본`n`niron.exe {0:N2} MB · 두 번 빌드한 zip SHA-256 일치`n" -f ($exe.Length / 1MB) | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload the IRON Rust package
+        if: ${{ !cancelled() && steps.rustpkg.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iron-rust-package
+          path: dist/iron-rust-a/**
           if-no-files-found: error
           retention-days: 14
 

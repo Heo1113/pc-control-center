@@ -144,6 +144,24 @@ impl<'a> Canvas<'a> {
         rc.bottom - rc.top
     }
 
+    /// A program icon (small, large handles) fitted in `r`, or its letter mark when there is none.
+    pub fn icon(&self, r: RECT, icon: Option<(usize, usize)>, letter: &str) {
+        let size = (r.right - r.left).min(r.bottom - r.top);
+        if let Some((small, large)) = icon {
+            let h = if size <= 16 { small } else { large };
+            // SAFETY: a valid icon handle kept by the identity reader for the whole run.
+            let ok = unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::DrawIconEx(self.hdc, r.left, r.top, h as _, size, size, 0, std::ptr::null_mut(), windows_sys::Win32::UI::WindowsAndMessaging::DI_NORMAL)
+            };
+            if ok != 0 {
+                return;
+            }
+        }
+        let b = rect(r.left, r.top, r.left + size, r.top + size);
+        self.fill(b, SHADE);
+        self.text(self.fonts.small, MUTED, b, letter, DT_CENTER);
+    }
+
     pub fn width(&self, font: HFONT, s: &str) -> i32 {
         let w: Vec<u16> = s.encode_utf16().collect();
         let mut size = SIZE { cx: 0, cy: 0 };

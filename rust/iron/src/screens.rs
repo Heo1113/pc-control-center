@@ -406,7 +406,13 @@ fn process_table(c: &mut Canvas, r: RECT, v: &View, rows: &[crate::wddm::Process
             Some(i) => (format!("{}{}", i.cell_name(), if i.inferred() { "~" } else { "" }), i.cell_detail()),
             None => (p.name.clone(), None),
         };
-        let (nl, nr) = (l + c.px(12.0), x_name - c.px(8.0));
+        let (mut nl, nr) = (l + c.px(12.0), x_name - c.px(8.0));
+        if let Some(i) = &p.identity {
+            let size = c.px(16.0);
+            let top = y + (row_h - c.px(3.0) - size) / 2;
+            c.icon(rect(nl, top, nl + size, top + size), i.icon, &i.monogram());
+            nl += size + c.px(6.0);
+        }
         let w = c.width(c.fonts.normal, &name);
         match detail {
             Some(d) if nl + w + c.px(60.0) < nr => {

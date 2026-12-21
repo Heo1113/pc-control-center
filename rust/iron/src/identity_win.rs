@@ -35,7 +35,8 @@ use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows_sys::Win32::System::Threading::{
     GetCurrentThread, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
 };
-use windows_sys::Win32::UI::Shell::SHLoadIndirectString;
+use windows_sys::Win32::UI::Shell::{ExtractIconExW, SHLoadIndirectString};
+use windows_sys::Win32::UI::WindowsAndMessaging::HICON;
 
 use crate::identity::{self, ComAppId, ComClsid, Facts, FileInfo, HostContext, Identity, Module, RoleDictionary, Service};
 
@@ -436,7 +437,11 @@ struct WinContext {
     descriptions: RefCell<HashMap<String, Option<String>>>,
     services: RefCell<Option<ServiceSnapshot>>,
     refreshed_for: RefCell<HashSet<u32>>,
+    /// Program icons by path: never destroyed while the program runs (rows still draw them), at most MAX_ICONS.
+    icons: RefCell<HashMap<String, Option<(usize, usize)>>>,
 }
+
+const MAX_ICONS: usize = 256;
 
 impl WinContext {
     fn file(&self, path: &str) -> Option<FileInfo> {
@@ -475,6 +480,34 @@ impl WinContext {
         }
         let map = cache.as_ref()?.1.as_ref()?;
         Some(map.get(&pid).cloned().unwrap_or_default())
+    }
+
+    /// The small and large icon of a program file (its first icon); None when it has none.
+    fn icon(&self, path: &str) -> Option<(usize, usize)> {
+        let key = path.to_lowercase();
+        if let Some(hit) = self.icons.borrow().get(&key) {
+            return *hit;
+        }
+        if self.icons.borrow().len() >= MAX_ICONS {
+            return None; // the letter mark from here on: icons already handed out stay valid
+        }
+        let p = wide(path);
+        let (mut large, mut small): (HICON, HICON) = (null_mut(), null_mut());
+        // SAFETY: two out handles for one icon.
+        let n = unsafe { ExtractIconExW(p.as_ptr(), 0, &mut large, &mut small, 1) };
+        let icon = (n > 0 && !small.is_null() && !large.is_null()).then_some((small as usize, large as usize));
+        if icon.is_none() {
+            // SAFETY: whichever handle came back alone is not used
+            unsafe {
+                for h in [small, large] {
+                    if !h.is_null() {
+                        windows_sys::Win32::UI::WindowsAndMessaging::DestroyIcon(h);
+                    }
+                }
+            }
+        }
+        self.icons.borrow_mut().insert(key, icon);
+        icon
     }
 
     fn trim(&self) {
@@ -762,5 +795,7 @@ fn resolve(pid: u32, e: &Proc, parent: Option<String>, module_check: u8, ctx: &W
         });
     }
     // the raw command line lives only in this call; the identity keeps its redacted form
-    identity::compose(&f, ctx, dict)
+    let (mut info, wants) = identity::compose(&f, ctx, dict);
+    info.icon = f.image_path.as_deref().and_then(|p| ctx.icon(p));
+    (info, wants)
 }
