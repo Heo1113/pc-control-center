@@ -20,7 +20,7 @@ use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
-use windows_sys::Win32::UI::Controls::{EM_SETLIMITTEXT, EM_SETSEL, WM_MOUSELEAVE};
+use windows_sys::Win32::UI::Controls::{EM_SETLIMITTEXT, EM_SETMARGINS, EM_SETSEL, WM_MOUSELEAVE};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::Shell::{
     DefSubclassProc, SetWindowSubclass, Shell_NotifyIconGetRect, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE,
@@ -1069,6 +1069,9 @@ unsafe fn place_search(hwnd: HWND) {
                     font = (px, tm.tmHeight, new);
                     with_app(|a| a.search_font = font);
                     SendMessageW(s, WM_SETFONT, new as WPARAM, 1);
+                    // WPF's text box writes 2 DIP in, where the hint is
+                    let margin = with_app(|a| a.fonts.dpi as isize * 2 / 96).unwrap_or(2);
+                    SendMessageW(s, EM_SETMARGINS, EC_LEFTMARGIN as WPARAM, margin);
                     if !old.is_null() {
                         DeleteObject(old as HGDIOBJ);
                     }
