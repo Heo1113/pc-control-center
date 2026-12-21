@@ -105,6 +105,21 @@ jobs:
           (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
           if ($p.ExitCode -ne 0 -or $text) { throw "PawnIO run failed" }
 
+      - name: Package the Rust IRON (iron.exe, IRON-DIMM.cmd, PawnIO module licence)
+        run: |
+          $pkg = New-Item -ItemType Directory -Force -Path dist/iron-rust
+          Copy-Item rust/iron/target/release/iron.exe, rust/iron/IRON-DIMM.cmd $pkg
+          New-Item -ItemType Directory -Force -Path "$pkg/pawnio" | Out-Null
+          Copy-Item rust/iron/pawnio/COPYING, rust/iron/pawnio/README.md "$pkg/pawnio"
+          Get-ChildItem $pkg -Recurse | ForEach-Object { "{0}  {1:N0}" -f $_.FullName.Substring($pkg.FullName.Length + 1), $_.Length }
+
+      - name: Upload the Rust IRON
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: iron-rust-win-x64
+          path: dist/iron-rust
+          retention-days: 14
+
       - name: Mouse on the live window (tooltip after a second, hand cursor, closes on click and leave, no GDI growth)
         run: |
           Add-Type -AssemblyName System.Drawing
@@ -128,15 +143,17 @@ jobs:
           }
           '@
           [void][W]::SetProcessDPIAware()
+          [void][W]::SetCursorPos(0, 0)
           $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
           $p = Start-Process $exe -ArgumentList '--demo', '--tab', 'overview', '--layout', 'viewer', '--settings-dir', "$env:RUNNER_TEMP/iron-mouse", '--exit-after', '60' -PassThru
           Start-Sleep 4
-          $main = [W]::FindWindow('IronRust.Main', $null)
+          $main = [W]::FindWindow('IronRust.Main', [NullString]::Value)
+          if ($main -eq [IntPtr]::Zero) { throw 'no window' }
           $client = New-Object W+R; [void][W]::GetClientRect($main, [ref]$client)
           "client $($client.Rt)x$($client.B)"
           $bad = [System.Collections.Generic.List[string]]::new()
           function Go($x, $y) { $q = New-Object W+P; $q.X = $x; $q.Y = $y; [void][W]::ClientToScreen($main, [ref]$q); [void][W]::SetCursorPos($q.X - 1, $q.Y); Start-Sleep -Milliseconds 30; [void][W]::SetCursorPos($q.X, $q.Y) }
-          function Tip { $h = [W]::FindWindow('IronRust.Tip', $null); $h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h) }
+          function Tip { $h = [W]::FindWindow('IronRust.Tip', [NullString]::Value); $h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h) }
           function Hand { $i = New-Object W+CI; $i.Size = [Runtime.InteropServices.Marshal]::SizeOf($i); [void][W]::GetCursorInfo([ref]$i); $i.Cursor -eq [W]::LoadCursor([IntPtr]::Zero, [IntPtr]32649) }
           function Shot($name) {
             $r = New-Object W+R; [void][W]::GetWindowRect($main, [ref]$r)
@@ -145,6 +162,7 @@ jobs:
             $b.Save("dist/ui/rust/live-$name.png"); $b.Dispose()
           }
           function Want($what, $is, $should) { "{0}: {1} (want {2})" -f $what, $is, $should; if ($is -ne $should) { $bad.Add($what) } }
+          Go 700 27; Start-Sleep -Milliseconds 1200 # nothing there: any tooltip is closed
           Go 470 27; Start-Sleep -Milliseconds 400
           Want 'tab: tooltip after 0.4 s' (Tip) $false
           Start-Sleep -Milliseconds 1300
@@ -177,21 +195,6 @@ jobs:
           $p.Refresh(); "alive: $(-not $p.HasExited); private $([Math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB"
           if ($p.HasExited) { $bad.Add('the window closed') } else { $p.Kill() }
           if ($bad.Count) { throw "mouse check: $($bad -join '; ')" }
-
-      - name: Package the Rust IRON (iron.exe, IRON-DIMM.cmd, PawnIO module licence)
-        run: |
-          $pkg = New-Item -ItemType Directory -Force -Path dist/iron-rust
-          Copy-Item rust/iron/target/release/iron.exe, rust/iron/IRON-DIMM.cmd $pkg
-          New-Item -ItemType Directory -Force -Path "$pkg/pawnio" | Out-Null
-          Copy-Item rust/iron/pawnio/COPYING, rust/iron/pawnio/README.md "$pkg/pawnio"
-          Get-ChildItem $pkg -Recurse | ForEach-Object { "{0}  {1:N0}" -f $_.FullName.Substring($pkg.FullName.Length + 1), $_.Length }
-
-      - name: Upload the Rust IRON
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: iron-rust-win-x64
-          path: dist/iron-rust
-          retention-days: 14
 
       - name: WPF IRON reference renders (mock data, same sizes, 100 %)
         if: ${{ !cancelled() }}
