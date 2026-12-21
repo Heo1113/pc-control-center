@@ -44,6 +44,8 @@ pub struct Sensors {
     disk: Result<DiskRead, String>,
     nvme: NvmeWorker,
     hwinfo: Result<HwInfo, String>,
+    external: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    usb: Option<(Instant, Option<Vec<bool>>)>,
 }
 
 impl SensorOptions {
@@ -53,7 +55,7 @@ impl SensorOptions {
             Some(u) => crate::hwinfo::parse_base(u),
             None => crate::hwinfo::parse_base("http://127.0.0.1:8764/"),
         };
-        SensorOptions { hwinfo }
+        SensorOptions { hwinfo, external: Default::default() }
     }
 }
 
@@ -62,6 +64,8 @@ impl SensorOptions {
 pub struct SensorOptions {
     /// The HWiNFO REST address (loopback only), or why it is not used ("off" or a refused address).
     pub hwinfo: Result<std::net::SocketAddr, String>,
+    /// Whether the external devices are shown: only then is the USB device list scanned (read only).
+    pub external: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Sensors {
@@ -78,6 +82,8 @@ impl Sensors {
             disk: DiskRead::open(),
             nvme: NvmeWorker::start(),
             hwinfo: o.hwinfo.clone().map(|addr| HwInfo::start(addr, Duration::from_secs(1), Box::new(disk_inventory))),
+            external: o.external.clone(),
+            usb: None,
         };
         s.read_adapters();
         s
@@ -139,6 +145,18 @@ impl Sensors {
             s.cpu = CpuSensors { tctl_c: v.tctl_c, package_power_w: v.package_w, source: Some(if v.synthetic { "HWiNFO (합성 시험 데이터)".into() } else { "HWiNFO".into() }) };
             s.wireview = v.wireview.clone();
             s.mock = s.mock || v.synthetic;
+        }
+
+        // USB presence of the FLUX PRO and the WireView (Plug and Play list, read only), every 10 s while external devices show
+        if self.external.load(std::sync::atomic::Ordering::Relaxed) {
+            if self.usb.as_ref().is_none_or(|(t, _)| t.elapsed() >= Duration::from_secs(10)) {
+                self.usb = Some((Instant::now(), crate::flux::hid::usb_present(&["VID_2022&PID_0522", "VID_0483&PID_5740"])));
+            }
+            let found = self.usb.as_ref().and_then(|(_, f)| f.clone());
+            s.flux = Some(crate::model::FluxStatus { device_present: found.as_ref().map(|f| f[0]), state: "꺼짐".into(), ..Default::default() });
+            s.wireview_usb = found.as_ref().map(|f| f[1]);
+        } else {
+            self.usb = None;
         }
 
         // storage: the read rate every sample, the temperature from its own thread

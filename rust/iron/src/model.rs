@@ -98,6 +98,8 @@ pub struct Snapshot {
     pub storage: Storage,
     pub wireview: Option<WireView>,
     pub flux: Option<FluxStatus>,
+    /// Windows lists a USB device with the WireView Pro II's VID/PID (STM32 virtual COM port); None = not checked.
+    pub wireview_usb: Option<bool>,
     /// Processes holding GPU memory, one row each (the adapter with most dedicated memory shown), largest dedicated
     /// first. Empty when the counters were not read (hidden window) or are missing.
     pub procs: Vec<ProcessRow>,
@@ -406,6 +408,7 @@ pub fn demo(tick: u64) -> Snapshot {
             state: "송신 꺼짐 (데모)".into(),
             last_sent: None,
         }),
+        wireview_usb: Some(true),
         procs: vec![
             row(18_204, "ollama_llama_server.exe", share("RTX 4090 (데모)", 0xC2A1, gib(vram0 - 2.2), gib(0.4), Some(93.0), "Compute", false),
                 vec![share("RTX 3060 (데모)", 0xC2B7, gib(0.9), gib(0.1), Some(12.0), "Compute", false)],

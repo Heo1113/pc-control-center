@@ -32,6 +32,8 @@ const TRAY_MESSAGE: u32 = WM_APP + 1;
 const SHOW_MESSAGE: u32 = WM_APP + 2; // from a second start: bring the window up
 const SAMPLE_MESSAGE: u32 = WM_APP + 3; // from the sampling thread: new samples are waiting
 const SAVE_TIMER: usize = 1;
+/// --exit-after: closes the window (smoke test).
+const EXIT_TIMER: usize = 2;
 const MENU_OPEN: usize = 1;
 const MENU_POPUP: usize = 2;
 const MENU_TRENDS: usize = 3;
@@ -78,6 +80,9 @@ struct App {
     layout: Layout,
     layout_applied: bool,
     external_override: Option<bool>,
+    /// The FLUX PRO output: started the first time the setting is on (real data only).
+    flux: Option<crate::flux::Output>,
+    external_flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 thread_local! {
@@ -129,6 +134,7 @@ impl App {
             self.snap = s;
         }
         self.sampled = true;
+        self.update_flux();
         if let Some(name) = &self.pending_filter
             && let Some(slot) = procview::slots(&self.snap.procs).into_iter().find(|s| &s.name == name)
         {
@@ -136,6 +142,26 @@ impl App {
             self.pending_filter = None;
         }
         true
+    }
+
+    /// Sends the newest temperatures to the FLUX PRO output (started the first time the setting is on; never with mock data).
+    fn update_flux(&mut self) {
+        if self.demo {
+            return;
+        }
+        let on = self.settings.flux_enabled;
+        if self.flux.is_none() && !on {
+            return;
+        }
+        let out = self.flux.get_or_insert_with(|| crate::flux::Output::start(Box::new(crate::flux::hid::FluxPro)));
+        out.update(on, crate::flux::Sample::from(&self.snap, std::time::Instant::now()));
+    }
+
+    /// The window and the readers agree on whether the external devices show (the USB list is scanned only then).
+    fn sync_external(&self) {
+        if let Some(f) = &self.external_flag {
+            f.store(self.show_external(), std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     fn update_alerts(&mut self, s: &Snapshot) {
@@ -156,9 +182,21 @@ impl App {
         }
     }
 
-    fn view<'a>(&'a self, settings: &'a Settings) -> View<'a> {
+    /// The sample with the FLUX output's own state laid over the USB presence the readers found.
+    fn flux_snapshot(&self) -> Option<Snapshot> {
+        let out = self.flux.as_ref()?;
+        let st = out.status();
+        let mut s = self.snap.clone();
+        let f = s.flux.get_or_insert_with(Default::default);
+        f.state = if self.settings.flux_enabled { st.state } else { "꺼짐".into() };
+        f.iunity_running = st.busy;
+        f.last_sent = st.last_sent;
+        Some(s)
+    }
+
+    fn view<'a>(&'a self, settings: &'a Settings, snap: &'a Snapshot) -> View<'a> {
         View {
-            snap: &self.snap,
+            snap,
             hist: &self.hist,
             ui: &self.ui,
             settings,
@@ -501,6 +539,10 @@ unsafe fn on_hit(hwnd: HWND, hit: Hit) {
                 if ui::apply(&mut a.settings, act) {
                     if matches!(act, ui::SettingAction::ShowExternal) {
                         a.external_override = None;
+                        a.sync_external();
+                    }
+                    if matches!(act, ui::SettingAction::Flux) {
+                        a.update_flux();
                     }
                     if let (ui::SettingAction::Refresh(_), Some(c)) = (act, &a.collector) {
                         c.set_interval(Duration::from_millis(a.settings.refresh_interval_ms as u64));
@@ -727,7 +769,8 @@ unsafe fn paint_main(hwnd: HWND) {
         buffered_paint(hwnd, |hdc, w, h| {
             with_app(|a| {
                 let s = a.effective_settings();
-                let frame = screens::draw(hdc, w, h, &a.fonts, &a.view(&s));
+                let flux = a.flux_snapshot();
+                let frame = screens::draw(hdc, w, h, &a.fonts, &a.view(&s, flux.as_ref().unwrap_or(&a.snap)));
                 a.frame = frame;
             });
         });
@@ -808,6 +851,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             SHOW_MESSAGE => {
                 show(hwnd, true);
+                0
+            }
+            WM_TIMER if wparam == EXIT_TIMER => {
+                KillTimer(hwnd, EXIT_TIMER);
+                DestroyWindow(hwnd);
                 0
             }
             WM_TIMER if wparam == SAVE_TIMER => {
@@ -923,9 +971,30 @@ fn store_for(o: &Options) -> (Store, Option<PathBuf>) {
     }
 }
 
+/// --exit-after: every fault (access violation, stack overflow, fail-fast) is written to stderr with its place in iron.exe,
+/// so a smoke test on CI shows where a crash comes from. Only first-chance faults are seen; nothing is handled here.
+unsafe extern "system" fn report_fault(info: *mut windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
+    // SAFETY: the system passes a valid record for the duration of the call.
+    unsafe {
+        let r = &*(*info).ExceptionRecord;
+        let code = r.ExceptionCode as u32;
+        // 0xE06D7363 = C++ exceptions inside system DLLs, 0x406D1388 = thread names, 0x40010006 = debug strings: not faults
+        if code >= 0xC000_0000 {
+            let at = r.ExceptionAddress as usize;
+            let base = GetModuleHandleW(null()) as usize;
+            eprintln!("iron: fault {code:#010x} at {at:#x} (iron.exe+{:#x})\n{}", at.wrapping_sub(base), std::backtrace::Backtrace::force_capture());
+        }
+    }
+    0 // EXCEPTION_CONTINUE_SEARCH
+}
+
 pub fn run(o: Options) -> i32 {
     if let Some(path) = &o.screenshot {
         return screenshot(&o, path);
+    }
+    if o.exit_after.is_some() {
+        // SAFETY: registers a handler that only reads the exception record.
+        unsafe { windows_sys::Win32::System::Diagnostics::Debug::AddVectoredExceptionHandler(1, Some(report_fault)) };
     }
     // SAFETY: standard Win32 setup on the thread that runs the message loop; every handle is checked.
     unsafe {
@@ -1021,6 +1090,8 @@ pub fn run(o: Options) -> i32 {
                 layout,
                 layout_applied: false,
                 external_override: o.external_devices,
+                flux: None,
+                external_flag: None,
             })
         });
 
@@ -1042,12 +1113,20 @@ pub fn run(o: Options) -> i32 {
         });
         Shell_NotifyIconW(NIM_ADD, &tray_data(hwnd, tray_icon, "IRON"));
         let target = hwnd as usize; // a window handle may be posted to from any thread
-        let collector = Collector::start(o.demo, !o.tray, SensorOptions::from_url(o.hwinfo_url.as_deref()), move || {
+        let sensor_options = SensorOptions::from_url(o.hwinfo_url.as_deref());
+        with_app(|a| {
+            a.external_flag = Some(sensor_options.external.clone());
+            a.sync_external();
+        });
+        let collector = Collector::start(o.demo, !o.tray, sensor_options, move || {
             PostMessageW(target as HWND, SAMPLE_MESSAGE, 0, 0);
         });
         collector.set_interval(refresh);
         with_app(|a| a.collector = Some(collector));
         show(hwnd, !o.tray);
+        if let Some(secs) = o.exit_after {
+            SetTimer(hwnd, EXIT_TIMER, secs * 1000, None);
+        }
 
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {

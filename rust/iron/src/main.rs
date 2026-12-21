@@ -12,6 +12,7 @@
 //!   iron.exe --settings-dir DIR   keep settings.json in DIR
 //!   iron.exe --hwinfo-url URL|off HWiNFO REST (loopback only; default http://127.0.0.1:8764/)
 //!   iron.exe --external-devices on|off   show or hide the power and devices tabs for this run
+//!   iron.exe --exit-after N                       smoke test: run as usual, close after N s, report faults on stderr
 //!   iron.exe --screenshot F.bmp [--tab T | --popup] [--size 1100x820] [--dpi 96]   draw once to a BMP file and exit (no window)
 #![windows_subsystem = "windows"]
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -20,6 +21,7 @@
 mod collector;
 #[cfg(windows)]
 mod disks;
+mod flux;
 mod hwinfo;
 mod hwmodel;
 mod model;
@@ -64,6 +66,8 @@ pub struct Options {
     pub popup: bool,
     /// HWiNFO REST address, or "off" (default http://127.0.0.1:8764/).
     pub hwinfo_url: Option<String>,
+    /// Smoke test: close the window after this many seconds and exit 0; faults are written to stderr.
+    pub exit_after: Option<u32>,
 }
 
 pub fn parse(args: &[String]) -> Result<Options, String> {
@@ -102,6 +106,13 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--screenshot" => o.screenshot = Some(next("a file")?),
             "--popup" => o.popup = true,
             "--hwinfo-url" => o.hwinfo_url = Some(next("a loopback URL or off")?),
+            "--exit-after" => {
+                let v: u32 = next("seconds")?.parse().map_err(|_| "bad --exit-after")?;
+                if !(1..=3600).contains(&v) {
+                    return Err("--exit-after out of range (1..3600)".into());
+                }
+                o.exit_after = Some(v);
+            }
             "--size" => {
                 let v = next("WxH")?;
                 let (w, h) = v.split_once('x').ok_or("--size needs WxH")?;
@@ -163,5 +174,7 @@ mod tests {
         assert!(parse(&args("--size 10x10")).is_err());
         assert!(parse(&args("--dpi")).is_err());
         assert!(parse(&args("--bogus")).is_err());
+        assert_eq!(parse(&args("--exit-after 20")).unwrap().exit_after, Some(20));
+        assert!(parse(&args("--exit-after 0")).is_err());
     }
 }

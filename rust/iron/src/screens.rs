@@ -632,6 +632,7 @@ fn devices(c: &mut Canvas, body: RECT, v: &View) {
     let mut y = b.top + c.px(36.0);
     kv(c, &mut y, "종류", "전력 계측기 · 12V-2x6", b);
     kv(c, &mut y, "현재 상태", if s.wireview.is_some() { "HWiNFO에서 읽는 중" } else { "HWiNFO에 없음" }, b);
+    kv(c, &mut y, "USB 연결", match s.wireview_usb { Some(true) => "감지됨", Some(false) => "감지되지 않음", None => "확인하지 않았습니다" }, b);
     kv(c, &mut y, "하드웨어 보호", "장치 펌웨어에서 독립 동작", b);
     c.para(c.fonts.small, MUTED, rect(b.left + pad, y + c.px(6.0), b.right - pad, b.bottom - c.px(4.0)),
         "공식 WireView2가 장치 기록과 보호를 계속 담당합니다. IRON은 HWiNFO에 표시된 값만 읽습니다.");

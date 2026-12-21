@@ -91,6 +91,60 @@ jobs:
           }
           if ($failed) { throw "$failed screenshot(s) failed" }
 
+      - name: IRON Rust smoke (window and tray stay up 20 s; panics and faults on stderr)
+        id: smoke
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        run: |
+          cargo build --locked --manifest-path rust/iron/Cargo.toml --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "cargo build (debug) failed ($LASTEXITCODE)" }
+          $debug = (Resolve-Path rust/iron/target/x86_64-pc-windows-msvc/debug/iron.exe).Path
+          $release = (Resolve-Path dist/memory-baseline-kit/iron/iron.exe).Path
+          $dir = (New-Item -ItemType Directory -Force -Path dist/iron-rust-smoke).FullName
+          $py = (Get-Command python).Source
+          $hw = Join-Path (Split-Path $py) 'HWiNFO64.exe'
+          Copy-Item $py $hw -Force
+          $mock = Start-Process $hw -ArgumentList '-I', 'stage2-rc3/tests/mock_hwinfo_server.py', '--port', '8764', '--fixtures', 'stage2-rc3/tests/fixtures', '--log', "$dir/mock.log" -PassThru -WindowStyle Hidden
+          $cases = @(
+            @('release-window', $release),
+            @('release-window-demo', $release, '--demo'),
+            @('release-window-nohwinfo', $release, '--hwinfo-url', 'off'),
+            @('release-tray', $release, '--tray'),
+            @('debug-window', $debug),
+            @('debug-window-demo', $debug, '--demo')
+          )
+          $failed = 0
+          try {
+            foreach ($c in $cases) {
+              $name = $c[0]
+              $extra = if ($c.Count -gt 2) { @($c[2..($c.Count - 1)]) } else { @() }
+              $argv = $extra + @('--settings-dir', "$dir/$name-settings", '--exit-after', '20')
+              $p = Start-Process $c[1] -ArgumentList $argv -PassThru -RedirectStandardError "$dir/$name.stderr.txt" -RedirectStandardOutput "$dir/$name.stdout.txt"
+              $null = $p.Handle # keeps the exit code readable after exit
+              if (-not $p.WaitForExit(90000)) {
+                Stop-Process -Id $p.Id -Force
+                "{0}: still running after 90 s" -f $name
+                $failed++
+                continue
+              }
+              $code = $p.ExitCode
+              "{0}: exit {1} (0x{2:X8})" -f $name, $code, ([uint32]([int64]$code -band 0xFFFFFFFF))
+              Get-Content "$dir/$name.stderr.txt" -TotalCount 80 -ErrorAction SilentlyContinue | ForEach-Object { "    $_" }
+              if ($code -ne 0) { $failed++ }
+            }
+          } finally {
+            Stop-Process -Id $mock.Id -ErrorAction SilentlyContinue
+          }
+          if ($failed) { throw "$failed smoke case(s) failed" }
+
+      - name: Upload the smoke logs
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iron-rust-smoke
+          path: dist/iron-rust-smoke/**
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload the screenshots
         if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
