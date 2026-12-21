@@ -2,7 +2,9 @@
 //! time) and per-process GPU memory (the WDDM performance counters "GPU Process Memory"). Every reader reports why it
 //! has no value instead of showing zero.
 
-use crate::model::{GpuReading, Snapshot};
+use crate::disks::{cpu_name, DiskRead, NvmeWorker};
+use crate::model::{short_cpu_name, GpuReading, Snapshot, SourceRow};
+use crate::storage::ssd_temperature;
 use crate::wddm::{compose, luid, merge_engines, merge_memory, sort_rows, AdapterInfo, Luid};
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -37,6 +39,9 @@ pub struct Sensors {
     adapters_note: Option<String>,
     adapters_read: Option<Instant>,
     names: HashMap<u32, String>,
+    cpu_name: Option<String>,
+    disk: Result<DiskRead, String>,
+    nvme: NvmeWorker,
 }
 
 impl Sensors {
@@ -49,6 +54,9 @@ impl Sensors {
             adapters_note: None,
             adapters_read: None,
             names: HashMap::new(),
+            cpu_name: cpu_name().as_deref().and_then(short_cpu_name),
+            disk: DiskRead::open(),
+            nvme: NvmeWorker::start(),
         };
         s.read_adapters();
         s
@@ -63,7 +71,7 @@ impl Sensors {
 
     /// One sample. `with_processes` reads the per-process counters too (only while the window shows them).
     pub fn sample(&mut self, with_processes: bool) -> Snapshot {
-        let mut s = Snapshot { cpu_pct: self.cpu(), ..Snapshot::default() };
+        let mut s = Snapshot { cpu_pct: self.cpu(), cpu_name: self.cpu_name.clone(), ..Snapshot::default() };
 
         // SAFETY: MEMORYSTATUSEX is a plain C struct; dwLength is set as the API requires.
         unsafe {
@@ -81,27 +89,59 @@ impl Sensors {
             Ok(nvml) => s.gpus = nvml.read(),
             Err(why) => s.nvml_note = Some(why.clone()),
         }
+        s.sources.push(match &self.nvml {
+            Ok(_) if s.gpus.iter().any(|g| g.mem_used.is_some()) => SourceRow { name: "NVML", ok: true, text: format!("NVIDIA GPU {}개", s.gpus.len()) },
+            Ok(_) => SourceRow { name: "NVML", ok: false, text: "GPU가 값을 주지 않음".into() },
+            Err(why) => SourceRow { name: "NVML", ok: false, text: why.clone() },
+        });
 
+        // storage: the read rate every sample, the temperature from its own thread
+        s.storage.read_mbps = self.disk.as_mut().ok().and_then(|d| d.read());
+        self.nvme.set_shown(with_processes);
+        let nvme = self.nvme.latest();
+        let (c, source, detail) = ssd_temperature(nvme.as_ref(), None, false);
+        (s.storage.temp_c, s.storage.temp_source, s.storage.temp_detail) = (c, source, Some(detail));
+        s.sources.push(match &nvme {
+            Some(r) => {
+                let (ok, text) = r.status();
+                SourceRow { name: "NVMe 온도", ok, text }
+            }
+            None => SourceRow { name: "NVMe 온도", ok: false, text: "첫 조회 중".into() },
+        });
+        s.sources.push(match &self.disk {
+            Ok(_) => SourceRow { name: "디스크 읽기", ok: true, text: "PDH PhysicalDisk(_Total)".into() },
+            Err(e) => SourceRow { name: "디스크 읽기", ok: false, text: e.clone() },
+        });
+
+        self.processes(&mut s, with_processes);
+        s
+    }
+
+    fn processes(&mut self, s: &mut Snapshot, with_processes: bool) {
         let counters = match &mut self.gpu {
             Ok(c) => c,
             Err(why) => {
                 s.proc_note = Some(why.clone());
-                return s;
+                s.sources.push(SourceRow { name: "WDDM 카운터", ok: false, text: why.clone() });
+                return;
             }
+        };
+        let basis = match counters.variant {
+            Variant::LocalNonLocal => "WDDM Local·Non Local 할당",
+            Variant::DedicatedShared => "WDDM Dedicated·Shared 할당 (다른 프로세스와 중복 집계될 수 있음)",
         };
         if !with_processes {
             counters.pause_engines();
-            return s;
+            s.sources.push(SourceRow { name: "WDDM 카운터", ok: true, text: format!("{basis} · 창이 숨겨져 있어 읽지 않음") });
+            return;
         }
-        s.proc_basis = Some(match counters.variant {
-            Variant::LocalNonLocal => "WDDM Local·Non Local 할당",
-            Variant::DedicatedShared => "WDDM Dedicated·Shared 할당 (다른 프로세스와 중복 집계될 수 있음)",
-        });
+        s.proc_basis = Some(basis);
         let reading = match counters.read() {
             Ok(r) => r,
             Err(why) => {
+                s.sources.push(SourceRow { name: "WDDM 카운터", ok: false, text: why.clone() });
                 s.proc_note = Some(why);
-                return s;
+                return;
             }
         };
         let (memory, _) = merge_memory(reading.dedicated.as_deref(), reading.shared.as_deref(), reading.committed.as_deref());
@@ -114,11 +154,19 @@ impl Sensors {
         sort_rows(&mut rows);
         // forget the names of processes that no longer use the GPU, so a reused PID is looked up again
         names.retain(|pid, _| rows.iter().any(|r| r.pid == *pid));
+        s.sources.push(SourceRow {
+            name: "WDDM 카운터",
+            ok: true,
+            text: format!("{basis} · 프로세스 {}개{}", rows.len(), if engines.is_some() { "" } else { " · 엔진 기준값 수집 중" }),
+        });
         s.procs = rows;
+        s.sources.push(match &self.adapters_note {
+            Some(note) => SourceRow { name: "DXGI 어댑터", ok: false, text: note.clone() },
+            None => SourceRow { name: "DXGI 어댑터", ok: true, text: format!("어댑터 {}개", self.adapters.len()) },
+        });
         if let Some(note) = &self.adapters_note {
             s.adapters_note = Some(note.clone());
         }
-        s
     }
 
     fn cpu(&mut self) -> Option<f32> {
@@ -162,6 +210,7 @@ fn image_name(pid: u32) -> String {
 
 const NVML_SUCCESS: i32 = 0;
 const NVML_TEMPERATURE_GPU: i32 = 0;
+const NVML_CLOCK_GRAPHICS: i32 = 0;
 
 #[repr(C)]
 #[derive(Default)]
@@ -188,6 +237,8 @@ struct Nvml {
     memory: Option<unsafe extern "C" fn(Device, *mut NvmlMemory) -> i32>,
     temperature: Option<unsafe extern "C" fn(Device, i32, *mut u32) -> i32>,
     power: Option<unsafe extern "C" fn(Device, *mut u32) -> i32>,
+    power_limit: Option<unsafe extern "C" fn(Device, *mut u32) -> i32>,
+    clock: Option<unsafe extern "C" fn(Device, i32, *mut u32) -> i32>,
 }
 
 /// The first of `names` that nvml.dll exports, cast to the function type the caller names.
@@ -267,6 +318,8 @@ impl Nvml {
                 memory: symbol(lib, &["nvmlDeviceGetMemoryInfo"]),
                 temperature: symbol(lib, &["nvmlDeviceGetTemperature"]),
                 power: symbol(lib, &["nvmlDeviceGetPowerUsage"]),
+                power_limit: symbol(lib, &["nvmlDeviceGetEnforcedPowerLimit"]),
+                clock: symbol(lib, &["nvmlDeviceGetClockInfo"]),
             })
         }
     }
@@ -301,6 +354,18 @@ impl Nvml {
                         let mut mw = 0u32;
                         if f(*d, &mut mw) == NVML_SUCCESS {
                             g.power_w = Some(mw as f32 / 1000.0);
+                        }
+                    }
+                    if let Some(f) = self.power_limit {
+                        let mut mw = 0u32;
+                        if f(*d, &mut mw) == NVML_SUCCESS && mw > 0 {
+                            g.power_limit_w = Some(mw as f32 / 1000.0);
+                        }
+                    }
+                    if let Some(f) = self.clock {
+                        let mut mhz = 0u32;
+                        if f(*d, NVML_CLOCK_GRAPHICS, &mut mhz) == NVML_SUCCESS {
+                            g.clock_mhz = Some(mhz);
                         }
                     }
                     g

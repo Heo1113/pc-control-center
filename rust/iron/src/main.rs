@@ -17,10 +17,13 @@
 
 #[cfg(windows)]
 mod collector;
+#[cfg(windows)]
+mod disks;
 mod model;
 mod alerts;
 mod procview;
 mod settings;
+mod storage;
 mod ui;
 #[cfg(windows)]
 mod paint;

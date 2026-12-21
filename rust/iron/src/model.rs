@@ -150,6 +150,67 @@ pub struct History {
     pub procs: std::collections::HashMap<u32, Series>,
 }
 
+/// The model of a Windows processor name for the CPU tile, as IRON's Composer.ShortCpuName gives it:
+/// "AMD Ryzen 7 9800X3D 8-Core Processor" → "9800X3D", "Intel(R) Core(TM) i9-14900K" → "i9-14900K",
+/// "Intel(R) Core(TM) Ultra 9 285K" → "Ultra 9 285K"; otherwise the name without its suffix, at most 24 characters.
+pub fn short_cpu_name(name: &str) -> Option<String> {
+    let mut n = name.to_string();
+    for mark in ["(R)", "(r)", "(TM)", "(tm)", "(Tm)", "(tM)"] {
+        n = n.replace(mark, "");
+    }
+    let n = n.trim();
+    if n.is_empty() {
+        return None;
+    }
+    let word = |t: &str| -> Option<String> {
+        let w: String = t.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+        (!w.is_empty()).then_some(w)
+    };
+    let digits = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit());
+    let tok: Vec<&str> = n.split(' ').collect();
+    let at = |i: usize| tok.get(i).copied().unwrap_or("");
+    for (i, t) in tok.iter().enumerate() {
+        if t.ends_with("Ryzen") {
+            let mut j = i + 1;
+            if at(j) == "Threadripper" {
+                j += 1;
+            }
+            let k = if at(j) == "PRO" { j + 1 } else { j };
+            if digits(at(k)) && let Some(w) = word(at(k + 1)) {
+                return Some(w);
+            }
+            if let Some(w) = word(at(j)).or_else(|| word(at(i + 1))) {
+                return Some(w);
+            }
+        }
+        if t.ends_with("Core") {
+            if at(i + 1) == "Ultra" && digits(at(i + 2)) && let Some(w) = word(at(i + 3)) {
+                return Some(format!("Ultra {} {w}", at(i + 2)));
+            }
+            let t = at(i + 1).as_bytes();
+            if t.len() >= 4 && t[0] == b'i' && t[1].is_ascii_digit() && t[2] == b'-' && let Some(w) = word(&at(i + 1)[3..]) {
+                return Some(format!("{}{w}", &at(i + 1)[..3]));
+            }
+        }
+        if t.contains("Xeon") && !at(i + 1).is_empty() {
+            return Some(at(i + 1).to_string());
+        }
+    }
+    let mut n = n.to_string();
+    if let Some(p) = n.find(" CPU @") {
+        n.truncate(p);
+    } else if let Some(rest) = n.strip_suffix("-Core Processor")
+        && let Some(sp) = rest.rfind(' ')
+        && digits(&rest[sp + 1..])
+    {
+        n.truncate(sp);
+    } else if let Some(rest) = n.strip_suffix(" Processor") {
+        n = rest.to_string();
+    }
+    let n = n.trim();
+    Some(n.chars().take(24).collect())
+}
+
 pub fn push(series: &mut Series, value: Option<f32>) {
     if series.len() == HISTORY {
         series.pop_front();
@@ -371,6 +432,18 @@ pub fn demo(tick: u64) -> Snapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cpu_names_shorten_like_iron() {
+        assert_eq!(short_cpu_name("AMD Ryzen 7 9800X3D 8-Core Processor").as_deref(), Some("9800X3D"));
+        assert_eq!(short_cpu_name("Intel(R) Core(TM) i9-14900K").as_deref(), Some("i9-14900K"));
+        assert_eq!(short_cpu_name("Intel(R) Core(TM) Ultra 9 285K").as_deref(), Some("Ultra 9 285K"));
+        assert_eq!(short_cpu_name("Intel(R) Xeon(R) Gold 6338 CPU @ 2.00GHz").as_deref(), Some("Gold"));
+        assert_eq!(short_cpu_name("AMD Ryzen Threadripper PRO 5995WX 64-Cores").as_deref(), Some("PRO"));
+        assert_eq!(short_cpu_name("Some Vendor CPU @ 3.0GHz").as_deref(), Some("Some Vendor"));
+        assert_eq!(short_cpu_name("Mystery 12-Core Processor").as_deref(), Some("Mystery"));
+        assert_eq!(short_cpu_name("  "), None);
+    }
 
     #[test]
     fn sizes_read_in_gb_from_0_9_gb() {
