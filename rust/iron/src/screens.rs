@@ -1,12 +1,12 @@
 //! Every screen of the window and the tray popup, drawn with GDI. What is shown follows the WPF IRON's views
-//! (Overview, Processes, Trends, Power, Devices, Settings, Tray); the layout is this port's own.
+//! (Overview, Processes, Trends, Power, Devices, Settings, Tray) and their layout.
 
-use crate::alerts::{pin_level, PinLevel, Status, StatusKind};
+use crate::alerts::{Status, StatusKind};
 use crate::model::{History, Snapshot};
-use crate::paint::*;
+use crate::paint::Fonts;
 use crate::procview;
 use crate::settings::Settings;
-use crate::ui::{hourly_cost, Tab, Target, Ui};
+use crate::ui::{Tab, Target, Ui};
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::HDC;
 
@@ -48,23 +48,13 @@ pub struct Frame {
     pub page: (f64, f64),
 }
 
-fn gpu_label(i: u32, name: &str) -> String {
-    format!("GPU {i:02} · {}", crate::wddm::short_gpu_name(name).unwrap_or_else(|| name.to_string()))
-}
 
-fn fmt1(v: Option<f64>, unit: &str) -> String {
-    v.map_or_else(|| "N/A".into(), |v| format!("{v:.1}{unit}"))
-}
 
-fn fmt0(v: Option<f64>, unit: &str) -> String {
-    v.map_or_else(|| "N/A".into(), |v| format!("{v:.0}{unit}"))
-}
 
 pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame {
-    let mut c = Canvas::new(hdc, fonts);
-    c.fill(rect(0, 0, width, height), crate::shell::BG);
     let mut frame = Frame::default();
     let mut ink = crate::ink::Ink::new(hdc, fonts.dpi, &fonts.cache);
+    ink.fill_px(crate::shell::BG, RECT { left: 0, top: 0, right: width, bottom: height });
     let (w, h) = (ink.dip(width), ink.dip(height));
     let chrome = crate::shell::Chrome::new(w, h, v.settings.show_external_devices);
     let alert = v.status.kind == StatusKind::Alert;
@@ -72,7 +62,7 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
     let k = ink.s;
     let px = move |x: f64, y: f64, w: f64, h: f64| {
         let p = |d: f64| (d * k).round() as i32;
-        rect(p(x), p(y), p(x + w), p(y + h))
+        RECT { left: p(x), top: p(y), right: p(x + w), bottom: p(y + h) }
     };
     let hosts = crate::instruments::hosts(v.snap);
     match v.ui.tab {
@@ -98,10 +88,12 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
             crate::instruments::deck(&mut ink, bx, y, bw, &layout, &[], &hosts, false);
             crate::timeline::draw(&mut ink, bx, by, bw, (bh - layout.host - 9.0).max(0.0), v.snap, v.hist, v.ui);
         }
-        Tab::Power => power(&mut c, px(bx, by, bw, bh), v),
-        Tab::Devices => devices(&mut c, px(bx, by, bw, bh), v),
-        Tab::Settings => {
-            let out = crate::pages::settings(&mut ink, bx, by, bw, bh, w, v);
+        Tab::Settings | Tab::Power | Tab::Devices => {
+            let out = match v.ui.tab {
+                Tab::Power => crate::pages::power(&mut ink, bx, by, bw, bh, w, v),
+                Tab::Devices => crate::pages::devices(&mut ink, bx, by, bw, bh, w, v),
+                _ => crate::pages::settings(&mut ink, bx, by, bw, bh, w, v),
+            };
             // the page scrolls under the chrome: cover what lies outside the body, keep only the body's targets
             ink.fill(crate::shell::BG, 0.0, 0.0, w, by);
             ink.fill(crate::shell::BG, 0.0, by + bh, w, h - by - bh);
@@ -115,160 +107,18 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
     }
     // the chrome last: over a scrolled page, and its targets on top
     crate::shell::draw(&mut ink, &chrome, &crate::shell::ChromeState { snap: v.snap, tab: v.ui.tab, external: v.settings.show_external_devices, alert, alert_short: v.status.short });
-    let mut targets = std::mem::take(&mut ink.targets);
-    targets.append(&mut c.targets);
+    let targets = std::mem::take(&mut ink.targets);
     frame.targets = targets;
     frame
 }
 
-fn empty(c: &Canvas, r: RECT, text: &str) {
-    c.text(c.fonts.normal, MUTED, rect(r.left + c.px(12.0), r.top, r.right, r.top + c.px(28.0)), text, LEFT);
-}
-
-// ---- 전력 · WireView ----
-
-fn power(c: &mut Canvas, body: RECT, v: &View) {
-    let s = v.snap;
-    let gap = c.px(12.0);
-    let pad = c.px(12.0);
-    let left_w = (body.right - body.left - gap) / 2;
-    let a = rect(body.left, body.top, body.left + left_w, body.top + c.px(230.0));
-    c.card(a, false);
-    c.text(c.fonts.bold, FG, rect(a.left + pad, a.top + c.px(6.0), a.right - pad, a.top + c.px(28.0)), "GPU 전력 합계 · 전기요금 (NVML 보드 합계)", LEFT);
-    let total = s.gpu_power_total();
-    c.text(c.fonts.huge, FG, rect(a.left + pad, a.top + c.px(30.0), a.right - pad, a.top + c.px(84.0)), &fmt0(total, " W"), LEFT);
-    let cost = hourly_cost(total, v.settings.tariff_krw_per_kwh).unwrap_or_else(|| "단가 미설정".into());
-    c.text(c.fonts.normal, MUTED, rect(a.left + pad, a.top + c.px(30.0), a.right - pad, a.top + c.px(84.0)), &format!("시간당 추정  {cost}"), RIGHT);
-    let mut y = a.top + c.px(92.0);
-    for g in &s.gpus {
-        let share = match (g.power_w, g.power_limit_w) {
-            (Some(p), Some(l)) if l > 0.0 => Some((p / l) as f64),
-            _ => None,
-        };
-        let text = match (g.power_w, g.power_limit_w) {
-            (Some(p), Some(l)) => format!("{p:.0} / {l:.0} W"),
-            (Some(p), None) => format!("{p:.0} W"),
-            _ => "N/A".into(),
-        };
-        c.text(c.fonts.small, FG, rect(a.left + pad, y, a.right - pad, y + c.px(18.0)), &gpu_label(g.index, &g.name), LEFT);
-        c.text(c.fonts.small, FG, rect(a.left + pad, y, a.right - pad, y + c.px(18.0)), &text, RIGHT);
-        c.bar(rect(a.left + pad, y + c.px(20.0), a.right - pad, y + c.px(26.0)), share, MARKER);
-        y += c.px(34.0);
-        if y > a.bottom - c.px(30.0) {
-            break;
-        }
-    }
-    if s.gpus.is_empty() {
-        empty(c, rect(a.left, y, a.right, y + c.px(28.0)), "측정값 없음 — 센서 미연결 또는 초기화 중");
-    }
-    let h = v.hist;
-    let mut series = vec![(&h.gpu_total_power, SERIES[0], "GPU 합계".to_string()), (&h.cpu_power, SERIES[2], "CPU 패키지".to_string())];
-    if s.wireview.is_some() {
-        series.push((&h.wire_power, SERIES[4], "WireView".to_string()));
-    }
-    Chart { title: "전력 추세".into(), unit: "W", lo: 0.0, hi: 100.0, series }.fit(100.0).draw(c, rect(body.left, a.bottom + gap, body.left + left_w, body.bottom));
-    // WireView
-    let b = rect(body.left + left_w + gap, body.top, body.right, body.bottom);
-    c.card(b, v.pin_alert);
-    c.text(c.fonts.bold, FG, rect(b.left + pad, b.top + c.px(6.0), b.right - pad, b.top + c.px(28.0)), "WireView 12V-2x6", LEFT);
-    let Some(w) = &s.wireview else {
-        empty(c, rect(b.left, b.top + c.px(36.0), b.right, b.top + c.px(64.0)), "측정값 없음 — HWiNFO에 WireView Pro II가 없습니다");
-        c.para(c.fonts.small, MUTED, rect(b.left + pad, b.top + c.px(70.0), b.right - pad, b.bottom), "읽기 전용 / 기존 WireView2 유지 · IRON은 USB 포트를 직접 열지 않습니다.");
-        return;
-    };
-    let x0 = b.left + pad;
-    let x1 = b.right - pad;
-    c.text(c.fonts.huge, FG, rect(x0, b.top + c.px(30.0), x1, b.top + c.px(84.0)), &fmt1(w.power_w, " W"), LEFT);
-    c.text(c.fonts.small, MUTED, rect(x0, b.top + c.px(30.0), x1, b.top + c.px(50.0)), "커넥터 실측 전력", RIGHT);
-    let mut y = b.top + c.px(90.0);
-    let rows = [
-        ("전압", fmt1(w.voltage_v.map(|v| (v * 100.0).round() / 100.0), " V")),
-        ("커넥터 IN/OUT", format!("{} / {}", fmt1(w.connector_in_c, "°C"), fmt1(w.connector_out_c, "°C"))),
-        ("팬 듀티 · 케이블 정격", format!("{} · {}", fmt0(w.fan_duty_pct, "%"), w.cable_rating_w.map_or("N/A".into(), |r| format!("{r} W")))),
-    ];
-    for (k, val) in rows {
-        c.text(c.fonts.small, MUTED, rect(x0, y, x1, y + c.px(20.0)), k, LEFT);
-        c.text(c.fonts.normal, FG, rect(x0, y, x1, y + c.px(20.0)), &val, RIGHT);
-        y += c.px(22.0);
-    }
-    y += c.px(6.0);
-    let limit = v.settings.pin_current_limit_a;
-    c.text(c.fonts.bold, FG, rect(x0, y, x1, y + c.px(20.0)), "핀 전류 · 12V 6핀 (A)", LEFT);
-    let led = if v.pin_alert { "핀 불균형 주의" } else if v.pin_over > 0 { "기준 초과 확인 중" } else { "정상" };
-    c.text(c.fonts.small, if v.pin_alert { HOT } else { MUTED }, rect(x0, y, x1, y + c.px(20.0)), &format!("{led} · 기준 {limit:.1} A"), RIGHT);
-    y += c.px(26.0);
-    let active = w.pins_a.len() == 6;
-    let full = (limit * 1.3).max(1.0);
-    for i in 0..6 {
-        let a = w.pins_a.get(i).copied();
-        let level = a.map_or(PinLevel::Inactive, |a| pin_level(a, limit, active));
-        let color = match level {
-            PinLevel::Over => HOT,
-            PinLevel::Approaching => ACCENT,
-            PinLevel::Normal => OK,
-            PinLevel::Inactive => RULE,
-        };
-        c.text(c.fonts.small, FG, rect(x0, y, x0 + c.px(30.0), y + c.px(18.0)), &format!("P{}", i + 1), LEFT);
-        let br = rect(x0 + c.px(32.0), y + c.px(4.0), x1 - c.px(60.0), y + c.px(14.0));
-        c.bar(br, a.map(|a| a / full), color);
-        let lx = br.left + ((br.right - br.left) as f64 * (limit / full)) as i32;
-        c.fill(rect(lx, br.top - c.px(2.0), lx + 1, br.bottom + c.px(2.0)), HOT);
-        c.text(c.fonts.small, FG, rect(x1 - c.px(56.0), y, x1, y + c.px(18.0)), &a.map_or("—".into(), |a| format!("{a:.2}")), RIGHT);
-        y += c.px(22.0);
-    }
-    y += c.px(8.0);
-    c.para(c.fonts.small, MUTED, rect(x0, y, x1, b.bottom - c.px(6.0)),
-        "기준 이상인 핀 막대는 바로 적색으로, '핀 불균형 주의'는 서로 다른 측정 3회 연속일 때만 켜집니다. 값이 끊기면 즉시 지워집니다. 읽기 전용 / 기존 WireView2 유지 · IRON은 USB 포트를 직접 열지 않습니다.");
-}
-
-// ---- 외부 장치 ----
-
-fn devices(c: &mut Canvas, body: RECT, v: &View) {
-    let s = v.snap;
-    let gap = c.px(12.0);
-    let pad = c.px(12.0);
-    let w = (body.right - body.left - gap) / 2;
-    let a = rect(body.left, body.top, body.left + w, body.top + c.px(300.0));
-    c.card(a, false);
-    c.text(c.fonts.bold, FG, rect(a.left + pad, a.top + c.px(6.0), a.right - pad, a.top + c.px(28.0)), "Antec FLUX PRO", LEFT);
-    let mut y = a.top + c.px(36.0);
-    let kv = |c: &Canvas, y: &mut i32, k: &str, val: &str, r: RECT| {
-        c.text(c.fonts.small, MUTED, rect(r.left + pad, *y, r.right - pad, *y + c.px(20.0)), k, LEFT);
-        c.text(c.fonts.normal, FG, rect(r.left + pad + c.px(110.0), *y, r.right - pad, *y + c.px(20.0)), val, RIGHT);
-        *y += c.px(24.0);
-    };
-    match &s.flux {
-        Some(f) => {
-            kv(c, &mut y, "USB 장치", match f.device_present { Some(true) => "연결됨", Some(false) => "없음", None => "확인 안 함" }, a);
-            kv(c, &mut y, "iUnity", if f.iunity_running { "실행 중 (송신 보류)" } else { "실행 안 함" }, a);
-            kv(c, &mut y, "현재 상태", &f.state, a);
-            kv(c, &mut y, "마지막 송신", f.last_sent.as_deref().unwrap_or("—"), a);
-            let preview = format!("CPU {} · GPU 00 {}", fmt0(s.cpu.tctl_c, "°"), s.gpus.first().and_then(|g| g.temp_c).map_or("N/A".into(), |t| format!("{t}°")));
-            kv(c, &mut y, "표시 미리보기", &preview, a);
-        }
-        None => empty(c, rect(a.left, y, a.right, y + c.px(28.0)), "확인하지 않았습니다"),
-    }
-    c.para(c.fonts.small, MUTED, rect(a.left + pad, a.bottom - c.px(48.0), a.right - pad, a.bottom - c.px(4.0)),
-        "설정에서 케이스 온도 표시를 켤 수 있습니다. iUnity 실행 시에는 송신을 보류합니다.");
-    let b = rect(body.left + w + gap, body.top, body.right, body.top + c.px(300.0));
-    c.card(b, false);
-    c.text(c.fonts.bold, FG, rect(b.left + pad, b.top + c.px(6.0), b.right - pad, b.top + c.px(28.0)), "Thermal Grizzly WireView Pro II", LEFT);
-    let mut y = b.top + c.px(36.0);
-    kv(c, &mut y, "종류", "전력 계측기 · 12V-2x6", b);
-    kv(c, &mut y, "현재 상태", if s.wireview.is_some() { "HWiNFO에서 읽는 중" } else { "HWiNFO에 없음" }, b);
-    kv(c, &mut y, "USB 연결", match s.wireview_usb { Some(true) => "감지됨", Some(false) => "감지되지 않음", None => "확인하지 않았습니다" }, b);
-    kv(c, &mut y, "하드웨어 보호", "장치 펌웨어에서 독립 동작", b);
-    c.para(c.fonts.small, MUTED, rect(b.left + pad, y + c.px(6.0), b.right - pad, b.bottom - c.px(4.0)),
-        "공식 WireView2가 장치 기록과 보호를 계속 담당합니다. IRON은 HWiNFO에 표시된 값만 읽습니다.");
-}
 
 // ---- tray popup ----
 
 /// The tray popup (IRON's TrayView), `width` × `height` pixels.
 pub fn draw_popup(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Vec<Target> {
-    let c = Canvas::new(hdc, fonts);
-    c.fill(rect(0, 0, width, height), crate::shell::BG);
     let mut ink = crate::ink::Ink::new(hdc, fonts.dpi, &fonts.cache);
+    ink.fill_px(crate::shell::BG, RECT { left: 0, top: 0, right: width, bottom: height });
     let w = ink.dip(width);
     crate::tray::draw(&mut ink, w, v);
     std::mem::take(&mut ink.targets)

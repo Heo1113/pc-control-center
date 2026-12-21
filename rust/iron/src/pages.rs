@@ -1,7 +1,13 @@
-//! IRON's settings page (Views/SettingsView.xaml with NumericField and the Iron.* control styles): dark bezel panels side
-//! by side (stacked when narrow), orange section titles, switches, typed numbers (real edit boxes the window places
-//! where `Output::fields` says), bezel buttons, and the diagnostics expander. The page scrolls like IRON's ScrollViewer.
+//! IRON's settings and power pages.
+//!
+//! Settings (Views/SettingsView.xaml with NumericField and the Iron.* control styles): dark bezel panels side by side
+//! (stacked when narrow), orange section titles, switches, typed numbers (real edit boxes the window places where
+//! `Output::fields` says), bezel buttons, and the diagnostics expander.
+//!
+//! Power (Views/PowerView.xaml): the WireView strip, connector power beside the six pin meters, the handover line, and
+//! the GPU power total with the tariff beside the 60 s chart. Both pages scroll like IRON's ScrollViewer.
 
+use crate::alerts::{PinLevel, StatusKind};
 use crate::ink::*;
 use crate::numeric::Field;
 use crate::screens::View;
@@ -27,6 +33,8 @@ const BUTTON_EDGE: COLORREF = hex(0x4a4e49);
 const ALLOC: COLORREF = hex(0xcada9f);
 const ONLINE: COLORREF = hex(0x6f8743);
 const THUMB: COLORREF = hex(0x8a887e);
+/// IRON's scrollbar, kept beside a page taller than the view.
+const SCROLL_ROOM: f64 = 10.0;
 
 /// The layout metrics (Theme/Metrics.Full / Compact / Narrow).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,14 +44,62 @@ pub struct Metrics {
     pub title: f64,
     pub gap: f64,
     pub two: bool,
+    /// Iron.PanelPad (x, y), Iron.BodyPad (left, top, right, bottom), Iron.RowGap's bottom.
+    pub pad: (f64, f64),
+    pub body: [f64; 4],
+    pub row: f64,
+    /// Iron.FontValue, FontTileValue, FontHero, FontHeroUnit, FontPin, SegHeight, SegGap.
+    pub value: f64,
+    pub tile: f64,
+    pub hero: f64,
+    pub hero_unit: f64,
+    pub pin: f64,
+    pub seg_h: f64,
+    pub seg_gap: f64,
+    /// Iron.FontGpuName (26 / 19 / 18).
+    pub gpu_name: f64,
 }
 
 impl Metrics {
     pub fn of(window_w: f64) -> Metrics {
         if window_w >= 1200.0 {
-            Metrics { label: 15.0, small: 12.5, title: 16.0, gap: 14.0, two: true }
+            Metrics {
+                label: 15.0,
+                small: 12.5,
+                title: 16.0,
+                gap: 14.0,
+                two: true,
+                pad: (18.0, 14.0),
+                body: [20.0, 16.0, 20.0, 18.0],
+                row: 14.0,
+                value: 22.0,
+                tile: 27.0,
+                hero: 64.0,
+                hero_unit: 22.0,
+                pin: 15.0,
+                seg_h: 26.0,
+                seg_gap: 4.0,
+                gpu_name: 26.0,
+            }
         } else {
-            Metrics { label: 13.0, small: 11.5, title: 14.0, gap: 10.0, two: window_w >= 960.0 }
+            Metrics {
+                label: 13.0,
+                small: 11.5,
+                title: 14.0,
+                gap: 10.0,
+                two: window_w >= 960.0,
+                pad: (14.0, 11.0),
+                body: [12.0, 10.0, 12.0, 12.0],
+                row: 10.0,
+                value: 17.0,
+                tile: 19.0,
+                hero: 40.0,
+                hero_unit: 16.0,
+                pin: 13.0,
+                seg_h: 15.0,
+                seg_gap: 3.0,
+                gpu_name: if window_w >= 960.0 { 19.0 } else { 18.0 },
+            }
         }
     }
 }
@@ -289,7 +345,6 @@ fn diagnostics(f: &mut Flow, v: &View) {
 pub fn settings(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v: &View) -> Output {
     let m = Metrics::of(window_w);
     let mut out = Output::default();
-    let scroll_room = 10.0; // IRON's scrollbar, kept when the page is taller than the view
     let measure = |ink: &mut Ink, w: f64| -> f64 {
         let mut o = Output::default();
         let col_w = if m.two { (w - m.gap) / 2.0 } else { w };
@@ -306,7 +361,7 @@ pub fn settings(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v:
     };
     let mut content = measure(ink, w);
     let scrolls = content > h;
-    let w = if scrolls { w - scroll_room - 4.0 } else { w };
+    let w = if scrolls { w - SCROLL_ROOM - 4.0 } else { w };
     if scrolls {
         content = measure(ink, w);
     }
@@ -342,12 +397,20 @@ pub fn settings(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v:
     let mut d = Flow { ink, paint: true, x: x + 20.0, w: w - 40.0, y: dy + 14.0, m };
     diagnostics(&mut d, v);
     if scrolls {
-        let track = h;
-        let thumb = (track * h / content).max(16.0);
-        let ty = y + (track - thumb) * scroll / (content - h).max(1.0);
-        d.ink.fill(THUMB, x + w + 4.0 + 2.0, ty + 2.0, scroll_room - 4.0, thumb - 4.0);
+        scrollbar(d.ink, x + w + 4.0, y, h, content, scroll);
     }
-    // edit boxes outside the view are hidden
+    finish(out, y, h, content)
+}
+
+/// IRON's ScrollViewer thumb, `SCROLL_ROOM` wide at `x`.
+fn scrollbar(ink: &Ink, x: f64, y: f64, h: f64, content: f64, scroll: f64) {
+    let thumb = (h * h / content).max(16.0);
+    let ty = y + (h - thumb) * scroll / (content - h).max(1.0);
+    ink.fill(THUMB, x + 2.0, ty + 2.0, SCROLL_ROOM - 4.0, thumb - 4.0);
+}
+
+/// Hides the edit boxes outside the view and records the page's height.
+fn finish(mut out: Output, y: f64, h: f64, content: f64) -> Output {
     for f in out.fields.iter_mut() {
         if let Some((_, fy, _, fh)) = *f
             && (fy < y || fy + fh > y + h)
@@ -357,4 +420,524 @@ pub fn settings(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v:
     }
     out.content = content;
     out
+}
+
+// ---- 전력 · WireView (Views/PowerView.xaml) ----
+
+const CHASSIS: COLORREF = hex(0xd1d1c5);
+const CHASSIS_EDGE: COLORREF = hex(0xa7ac9f); // IronChassisBevel's middle stop
+const INK_CHASSIS: COLORREF = hex(0x20251f);
+const INK_CHASSIS_MUTED: COLORREF = hex(0x53594f);
+const ORANGE_ON_BEZEL: COLORREF = hex(0xea985a);
+const NVML_INK: COLORREF = hex(0xa6c8e8);
+const NVML_EDGE: COLORREF = hex(0x5e7a93);
+const CHART_GRID: COLORREF = hex(0x333733);
+const THRESHOLD: COLORREF = hex(0x8c6a3a);
+const PIN_TRACK: COLORREF = hex(0x3b3e3a);
+const PIN_SCALE: COLORREF = hex(0x5a5e58);
+const LED_OFF: COLORREF = hex(0x666963);
+const AMBER_ACCENT: COLORREF = hex(0xf4c66a);
+use crate::power::{device_texts, power_texts, DeviceTexts, PowerTexts, PIN_SCALE_A};
+const HANDOVER: &str = "읽기 전용   /   기존 WireView2 유지   ·   IRON은 USB 포트를 직접 열지 않습니다.";
+const EMPTY_CHART: &str = "측정값 없음 — 센서 미연결 또는 초기화 중";
+
+type Rect = (f64, f64, f64, f64);
+
+/// "0.#" (InvariantCulture).
+fn one_hash(v: f64) -> String {
+    let r = (v * 10.0).round() / 10.0;
+    if r.fract() == 0.0 { format!("{}", r + 0.0) } else { format!("{r:.1}") }
+}
+
+/// A stone strip (Iron.Module's surface with the chassis bevel).
+fn chassis(ink: &Ink, x: f64, y: f64, w: f64, h: f64) {
+    ink.fill(CHASSIS_EDGE, x, y, w, h);
+    ink.fill(CHASSIS, x + 1.0, y + 1.0, w - 2.0, h - 2.0);
+}
+
+/// RatioSplitPanel with FirstShare 0.46: side by side, or stacked with the second keeping `second_min`.
+fn split(x: f64, y: f64, w: f64, h: f64, m: Metrics, second_min: f64) -> (Rect, Rect) {
+    if m.two {
+        let avail = (w - m.gap).max(0.0);
+        let first = (avail * 0.46).round();
+        ((x, y, first, h), (x + first + m.gap, y, (avail - first).max(0.0), h))
+    } else {
+        let total = (h - m.gap).max(0.0);
+        let top = (total * 0.46).min((total - second_min).max(0.0)).round();
+        ((x, y, w, top), (x, y + top + m.gap, w, (total - top).max(0.0)))
+    }
+}
+
+/// A bezel panel's content box (Iron.Bezel: 1 px edge and Iron.PanelPad): left, width, top, bottom.
+fn inside(r: Rect, m: Metrics) -> (f64, f64, f64, f64) {
+    let (x, y, w, h) = r;
+    (x + 1.0 + m.pad.0, (w - 2.0 - 2.0 * m.pad.0).max(0.0), y + 1.0 + m.pad.1, y + h - 1.0 - m.pad.1)
+}
+
+/// A one-device-pixel line (scale lines and thresholds).
+fn hair(ink: &Ink, color: COLORREF, x: f64, y: f64, w: f64, thickness_px: i32) {
+    let r = ink.rect(x, y, w, 0.0);
+    let top = ink.px(y);
+    ink.fill_px(color, windows_sys::Win32::Foundation::RECT { left: r.left, top, right: r.right, bottom: top + thickness_px.max(1) });
+}
+
+/// SegmentBar: whole cells lit by the rounded ratio.
+#[allow(clippy::too_many_arguments)]
+fn segments(ink: &Ink, x: f64, y: f64, w: f64, h: f64, n: usize, gap: f64, ratio: Option<f64>, on: COLORREF, off: COLORREF) {
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let cell = (w - gap * (n - 1) as f64) / n as f64;
+    let lit = ratio.filter(|r| r.is_finite()).map_or(0, |r| (r.clamp(0.0, 1.0) * n as f64).round_ties_even() as usize);
+    for i in 0..n {
+        ink.fill(if i < lit { on } else { off }, x + i as f64 * (cell + gap), y, cell, h);
+    }
+}
+
+/// The device strip; returns its height (draws only when `paint`).
+fn device_strip(ink: &mut Ink, x: f64, y: f64, w: f64, m: Metrics, t: &PowerTexts, paint: bool) -> f64 {
+    let state_w = ink.measure(t.state.1, MONO_BOLD, m.small);
+    let right_w = 10.0 + 8.0 + state_w;
+    let text_w = (w - 2.0 - 32.0 - right_w - 12.0).max(40.0);
+    let title_h = ink.line_height(UI_BOLD, m.title);
+    let sub_h = ink.para_height(t.subtitle, UI, m.small, text_w, None);
+    let h = 2.0 + 20.0 + (title_h + 2.0 + sub_h).max(ink.line_height(MONO_BOLD, m.small).max(10.0));
+    if paint {
+        chassis(ink, x, y, w, h);
+        let (l, top) = (x + 17.0, y + 11.0);
+        ink.text(&t.title, UI_BOLD, m.title, INK_CHASSIS, l, top + title_h / 2.0, text_w, Align::Left);
+        ink.para(t.subtitle, UI, m.small, INK_CHASSIS_MUTED, l, top + title_h + 2.0, text_w, None);
+        let mid = y + h / 2.0;
+        let rx = x + w - 17.0 - right_w;
+        let color = match t.state.0 {
+            StatusKind::Online => ONLINE,
+            StatusKind::Alert => ERROR_EDGE,
+            StatusKind::Loading => AMBER_ACCENT,
+            StatusKind::Disconnected => LED_OFF,
+        };
+        ink.ellipse(rx, mid - 5.0, 10.0, 10.0, color);
+        ink.text(t.state.1, MONO_BOLD, m.small, INK_CHASSIS, rx + 18.0, mid, state_w + 1.0, Align::Left);
+    }
+    h
+}
+
+/// "커넥터 실측 전력": the badge, the hero reading, the rating bar, voltage / connector / fan, and the NVML comparison.
+fn connector(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts) {
+    bezel(ink, r.0, r.1, r.2, r.3);
+    let (l, w, top, bot) = inside(r, m);
+    let lab_h = ink.line_height(UI_SEMI, m.label);
+    let badge_h = ink.line_height(MONO, m.small) + 4.0 + 2.0;
+    let head_h = lab_h.max(badge_h);
+    let mid = top + head_h / 2.0;
+    let lw = ink.text("커넥터 실측 전력", UI_SEMI, m.label, INK_MUTED, l, mid, w, Align::Left);
+    let sw = ink.measure(t.source, MONO, m.small);
+    let bx = l + lw + 10.0;
+    if bx + sw + 16.0 <= l + w {
+        ink.frame(ACCENT, bx, mid - badge_h / 2.0, sw + 16.0, badge_h, 1.0);
+        ink.text(t.source, MONO, m.small, ORANGE_ON_BEZEL, bx + 8.0, mid, sw + 1.0, Align::Left);
+    }
+    // bottom: the NVML board power of the card the WireView sits on, and the difference
+    let lab_s = ink.line_height(UI_SEMI, m.small);
+    let nvml_h = ink.line_height(MONO, 11.0) + 2.0;
+    let val_h = ink.line_height(MONO_BOLD, m.value);
+    let line1 = lab_s.max(nvml_h);
+    let by = bot - (1.0 + 10.0 + (line1 + 3.0 + val_h).max(lab_s + 3.0 + val_h));
+    ink.fill(DIVIDER, l, by, w, 1.0);
+    let cw = (w - 12.0) / 2.0;
+    let ry = by + 11.0;
+    let nw = ink.measure("NVML", MONO, 11.0) + 12.0;
+    let bl = ink.text(&t.board_label, UI_SEMI, m.small, INK_MUTED, l, ry + line1 / 2.0, (cw - nw - 8.0).max(6.0), Align::Left);
+    ink.frame(NVML_EDGE, l + bl + 8.0, ry + line1 / 2.0 - nvml_h / 2.0, nw, nvml_h, 1.0);
+    ink.text("NVML", MONO, 11.0, NVML_INK, l + bl + 14.0, ry + line1 / 2.0, nw, Align::Left);
+    ink.text(&t.board, MONO_BOLD, m.value, NVML_INK, l, ry + line1 + 3.0 + val_h / 2.0, cw, Align::Left);
+    let x2 = l + cw + 12.0;
+    ink.text("Δ PCIe 슬롯 + 오차", UI_SEMI, m.small, INK_MUTED, x2, ry + lab_s / 2.0, cw, Align::Left);
+    ink.text(&t.slot, MONO_BOLD, m.value, INK_STRONG, x2, ry + lab_s + 3.0 + val_h / 2.0, cw, Align::Left);
+    // the reading
+    let mut y = top + head_h + 8.0;
+    let hero_h = ink.line_height(MONO_BOLD, m.hero);
+    let pw = ink.text(&t.power, MONO_BOLD, m.hero, INK_STRONG, l, y + hero_h / 2.0, w, Align::Left);
+    let unit_h = ink.line_height(MONO, m.hero_unit);
+    ink.text("W", MONO, m.hero_unit, ORANGE_ON_BEZEL, l + pw + 8.0, y + hero_h - 8.0 - unit_h / 2.0, 40.0, Align::Left);
+    y += hero_h + 10.0;
+    let rw = ink.measure(&t.rating_text, MONO, m.small);
+    let row_h = m.seg_h.max(ink.line_height(MONO, m.small));
+    let bar_w = (w - 12.0 - rw).max(0.0);
+    segments(ink, l, y + (row_h - m.seg_h) / 2.0, bar_w, m.seg_h, 24, m.seg_gap, t.rating, ACCENT, SEGMENT_OFF);
+    ink.text(&t.rating_text, MONO, m.small, INK_MUTED, l + bar_w + 12.0, y + row_h / 2.0, rw + 1.0, Align::Left);
+    y += row_h + 16.0;
+    let c3 = (w - 24.0) / 3.0;
+    let connector_ink = if t.alert { ERROR_INK } else { INK_STRONG };
+    for (i, (label, value, color)) in [("전압", &t.voltage, INK_STRONG), ("커넥터 IN/OUT", &t.connector, connector_ink), ("팬 듀티 · 케이블 정격", &t.fan, INK_STRONG)].into_iter().enumerate() {
+        let cx = l + i as f64 * (c3 + 12.0);
+        ink.text(label, UI_SEMI, m.small, INK_MUTED, cx, y + lab_s / 2.0, c3, Align::Left);
+        ink.text(value, MONO_BOLD, m.value, color, cx, y + lab_s + 3.0 + val_h / 2.0, c3, Align::Left);
+    }
+}
+
+/// PinMeter: track, engraved 2 A scale lines, the current from the bottom, and the threshold tick.
+#[allow(clippy::too_many_arguments)]
+fn pin_meter(ink: &Ink, x: f64, y: f64, w: f64, h: f64, value: Option<f64>, threshold: f64, level: PinLevel) {
+    ink.fill(PIN_TRACK, x, y, w, h);
+    let mut a = 2.0;
+    while a < PIN_SCALE_A {
+        hair(ink, PIN_SCALE, x, y + h - h * a / PIN_SCALE_A, w * 0.18, 1);
+        a += 2.0;
+    }
+    if let Some(v) = value.filter(|v| v.is_finite() && *v > 0.0) {
+        let fill = h * (v / PIN_SCALE_A).clamp(0.0, 1.0);
+        let color = match level {
+            PinLevel::Over => ERROR_EDGE,
+            PinLevel::Approaching => AMBER_ACCENT,
+            PinLevel::Normal => ACCENT,
+            PinLevel::Inactive => SEGMENT_OFF,
+        };
+        ink.fill(color, x, y + h - fill, w, fill);
+    }
+    if threshold > 0.0 && threshold < PIN_SCALE_A {
+        hair(ink, THRESHOLD, x - 3.0, y + h - h * threshold / PIN_SCALE_A, w + 6.0, ink.s.round() as i32);
+    }
+}
+
+/// "핀 전류 · 12V 6핀 (A)": MAX−MIN Δ, the six meters, and the threshold lines under them.
+fn pins(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, limit: f64) {
+    bezel(ink, r.0, r.1, r.2, r.3);
+    let (l, w, top, bot) = inside(r, m);
+    let lab_h = ink.line_height(UI_SEMI, m.label);
+    let mid = top + lab_h / 2.0;
+    let dw = ink.measure(&t.delta, MONO_BOLD, m.small);
+    let prefix = "MAX−MIN Δ ";
+    let pw = ink.measure(prefix, MONO, m.small);
+    ink.text(&t.delta, MONO_BOLD, m.small, if t.alert { ERROR_INK } else { INK_BEZEL }, l + w - dw, mid, dw + 1.0, Align::Left);
+    ink.text(prefix, MONO, m.small, INK_MUTED, l + w - dw - pw, mid, pw + 1.0, Align::Left);
+    ink.text("핀 전류 · 12V 6핀 (A)", UI_SEMI, m.label, INK_MUTED, l, mid, (w - dw - pw - 8.0).max(6.0), Align::Left);
+    let ml = ink.line_height(MONO, m.small);
+    let block = 10.0 + t.confirm.as_ref().map_or(0.0, |_| ml + 4.0) + ml + 2.0 + ml;
+    let mut y = bot - block + 10.0;
+    if let Some(c) = &t.confirm {
+        ink.text(c, MONO, m.small, AMBER, l, y + ml / 2.0, w, Align::Left);
+        y += ml + 4.0;
+    }
+    ink.text(&t.threshold, MONO, m.small, INK_MUTED, l, y + ml / 2.0, w, Align::Left);
+    y += ml + 2.0;
+    ink.text("무CRC 방어(Stage 2): 응답 길이 · 물리 범위 · 3회 연속 확인 후 경고", MONO, m.small, INK_MUTED, l, y + ml / 2.0, w, Align::Left);
+    // the meters: GapGrid of 6, gap 12, stretched to the room left
+    let gy = top + lab_h + 14.0;
+    let room = bot - block - gy;
+    let cw = ((w - 60.0) / 6.0).max(0.0);
+    let val_h = ink.line_height(MONO_BOLD, m.pin);
+    let meter_h = (room - ml - 6.0 - 8.0 - val_h).max(80.0);
+    for (i, (value, level)) in t.pins.iter().enumerate() {
+        let center = l + i as f64 * (cw + 12.0) + cw / 2.0;
+        ink.text(&format!("P{}", i + 1), MONO, m.small, INK_MUTED, center, gy + ml / 2.0, cw, Align::Center);
+        let mw = cw.min(58.0);
+        let my = gy + ml + 6.0;
+        pin_meter(ink, center - mw / 2.0, my, mw, meter_h, *value, limit, *level);
+        let color = match level {
+            PinLevel::Over => ERROR_INK,
+            PinLevel::Inactive => INK_MUTED,
+            _ => INK_BEZEL,
+        };
+        let text = value.map_or_else(|| "—".into(), |a| format!("{a:.2}"));
+        ink.text(&text, MONO_BOLD, m.pin, color, center, my + meter_h + 8.0 + val_h / 2.0, cw + 12.0, Align::Center);
+    }
+}
+
+/// "GPU 전력 합계 · 전기요금": total, hourly estimate, the tariff (a NumericField without its range), and the note.
+fn totals(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, v: &View, out: &mut Output) {
+    bezel(ink, r.0, r.1, r.2, r.3);
+    let (l, w, top, bot) = inside(r, m);
+    let lab_h = ink.line_height(UI_SEMI, m.label);
+    ink.text("GPU 전력 합계 · 전기요금 (NVML 보드 합계)", UI_SEMI, m.label, INK_MUTED, l, top + lab_h / 2.0, w, Align::Left);
+    let note_h = ink.para_height(&t.note, MONO, m.small, w, None);
+    ink.para(&t.note, MONO, m.small, if t.partial { AMBER } else { INK_MUTED }, l, bot - note_h, w, None);
+    let c3 = (w - 28.0) / 3.0;
+    let lab_s = ink.line_height(UI_SEMI, m.small);
+    let tile_h = ink.line_height(MONO_BOLD, m.tile);
+    let f = Field::Tariff;
+    let spec = f.spec();
+    let i = f.index();
+    let error = v.field_errors.get(i).and_then(|e| e.as_deref());
+    let label_h = ink.para_height(spec.label, UI_SEMI, m.small, c3, None);
+    let line = ink.line_height(MONO, m.label);
+    let box_h = line + 8.0 + 2.0;
+    let err_h = error.map_or(0.0, |e| 4.0 + ink.para_height(e, UI, m.small, c3, None));
+    let gh = (lab_s + 4.0 + tile_h).max(label_h + 4.0 + box_h + err_h);
+    let avail_top = top + lab_h;
+    let avail = bot - note_h - avail_top;
+    let gy = avail_top + 14.0 + ((avail - 24.0 - gh) / 2.0).max(0.0);
+    let cells = [
+        ("합계 GPU 전력", &t.total, if t.partial { ERROR_INK } else { INK_STRONG }),
+        ("시간당 추정", &t.cost, if t.partial { ERROR_INK } else { ORANGE_ON_BEZEL }),
+    ];
+    for (k, (label, value, color)) in cells.into_iter().enumerate() {
+        let cx = l + k as f64 * (c3 + 14.0);
+        ink.text(label, UI_SEMI, m.small, INK_MUTED, cx, gy + lab_s / 2.0, c3, Align::Left);
+        ink.text(value, MONO_BOLD, m.tile, color, cx, gy + lab_s + 4.0 + tile_h / 2.0, c3, Align::Left);
+    }
+    // the tariff, clipped to its cell as IRON's StackPanel is
+    let cx = l + 2.0 * (c3 + 14.0);
+    let right = cx + c3;
+    ink.para(spec.label, UI_SEMI, m.small, INK_MUTED, cx, gy, c3, None);
+    let by = gy + label_h + 4.0;
+    let bw = 92.0_f64.min(c3);
+    let edge = if error.is_some() { ERROR_EDGE } else if v.focused_field == Some(i) { ACCENT } else { INPUT_EDGE };
+    ink.fill(edge, cx, by, bw, box_h);
+    ink.fill(INPUT_BG, cx + 1.0, by + 1.0, bw - 2.0, box_h - 2.0);
+    let mid = by + box_h / 2.0;
+    if v.draw_field_text {
+        ink.text(&f.text(v.settings), MONO, m.label, hex(0xffffff), cx + 8.0, mid, bw - 16.0, Align::Left);
+    }
+    out.fields[i] = Some((cx + 1.0 + 7.0, by + 1.0 + 4.0, bw - 2.0 - 14.0, line));
+    let mut x = cx + bw + 8.0;
+    let uw = ink.measure(spec.unit, MONO, m.small);
+    if x + uw <= right {
+        ink.text(spec.unit, MONO, m.small, INK_MUTED, x, mid, uw + 1.0, Align::Left);
+        x += uw + 12.0;
+        let hw = ink.measure("미설정", MONO, m.small);
+        if spec.optional && f.current(v.settings).is_none() && x + hw <= right {
+            ink.text("미설정", MONO, m.small, AMBER, x, mid, hw + 1.0, Align::Left);
+        }
+    }
+    if let Some(e) = error {
+        ink.para(e, UI, m.small, ERROR_INK, cx, by + box_h + 4.0, c3, None);
+    }
+}
+
+/// TrendChart with the power view's two fixed series: the attached card's NVML power (solid) and the WireView (dashed).
+#[allow(clippy::too_many_arguments)]
+fn chart(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, nvml: &[Option<f64>], wire: &[Option<f64>], maximum: f64) {
+    if w <= 40.0 || h <= 30.0 {
+        return;
+    }
+    let size = 12.0;
+    if !nvml.iter().chain(wire).any(|v| v.is_some()) {
+        ink.text(EMPTY_CHART, MONO, size, INK_MUTED, x + w / 2.0, y + h / 2.0, w, Align::Center);
+        return;
+    }
+    let lh = ink.line_height(MONO, size);
+    let pad_l = ink.measure(&one_hash(maximum), MONO, size) + 10.0;
+    let pad_b = lh + 6.0;
+    let pad_t = lh / 2.0 + 2.0;
+    let cw = w - pad_l - 4.0;
+    let ch = h - pad_t - pad_b;
+    let k = ink.s;
+    let snap = |d: f64| ((d * k).round() + 0.5) / k;
+    for i in 0..=4 {
+        let value = maximum * i as f64 / 4.0;
+        let gy = snap(y + pad_t + ch - ch * i as f64 / 4.0);
+        ink.dashed(&[(x + pad_l, gy), (x + w - 4.0, gy)], CHART_GRID, 1.0 / ink.s, &[2.0, 3.0]);
+        ink.text(&one_hash(value), MONO, size, INK_MUTED, x + pad_l - 6.0, gy, pad_l, Align::Right);
+    }
+    ink.text("-60초", MONO, size, INK_MUTED, x + pad_l, y + h - lh / 2.0, cw / 2.0, Align::Left);
+    ink.text("지금 (W)", MONO, size, INK_MUTED, x + w - 4.0, y + h - lh / 2.0, cw / 2.0, Align::Right);
+    if maximum <= 0.0 {
+        return;
+    }
+    // Capacity 60 slots across the width; the snapshot has 61 values, newest at the right edge
+    let slots = 60.0;
+    for (series, color, thickness, dash) in [(nvml, NVML_INK, 2.0, None), (wire, ACCENT, 1.8, Some([3.0f32, 1.5]))] {
+        let offset = slots - series.len() as f64;
+        let mut run: Vec<(f64, f64)> = Vec::new();
+        let flush = |run: &mut Vec<(f64, f64)>, ink: &mut Ink| {
+            match dash {
+                Some(p) => ink.dashed(run, color, thickness, &p),
+                None => ink.polyline(run, color, thickness, false),
+            }
+            run.clear();
+        };
+        for (i, v) in series.iter().enumerate() {
+            match v.filter(|v| v.is_finite()) {
+                Some(v) => run.push((x + pad_l + cw * (offset + i as f64) / (slots - 1.0), y + pad_t + ch - ch * (v / maximum).clamp(0.0, 1.0))),
+                None => flush(&mut run, ink),
+            }
+        }
+        flush(&mut run, ink);
+    }
+}
+
+/// "전력 추세 · 최근 60초" with its legend and chart.
+fn trend(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, v: &View) {
+    bezel(ink, r.0, r.1, r.2, r.3);
+    let (l, w, top, bot) = inside(r, m);
+    let lab_h = ink.line_height(UI_SEMI, m.label);
+    let mid = top + lab_h / 2.0;
+    let wire_label = "WireView 12V-2x6";
+    let nw = ink.measure(&t.trend_label, MONO, m.small);
+    let ww = ink.measure(wire_label, MONO, m.small);
+    let legend = 22.0 + nw + 14.0 + 22.0 + ww;
+    let mut x = l + w - legend;
+    ink.text("전력 추세 · 최근 60초", UI_SEMI, m.label, INK_MUTED, l, mid, (x - l - 8.0).max(6.0), Align::Left);
+    ink.fill(NVML_INK, x, mid - 1.0, 16.0, 2.0);
+    ink.text(&t.trend_label, MONO, m.small, INK_MUTED, x + 22.0, mid, nw + 1.0, Align::Left);
+    x += 22.0 + nw + 14.0;
+    ink.fill(ACCENT, x, mid - 1.0, 16.0, 2.0);
+    ink.text(wire_label, MONO, m.small, INK_MUTED, x + 22.0, mid, ww + 1.0, Align::Left);
+    let nvml = match t.attached {
+        Some(i) => crate::timeline::slots(v.hist.gpu.get(i).map(|g| &g.power)),
+        None => vec![None; crate::model::HISTORY],
+    };
+    let wire = crate::timeline::slots(Some(&v.hist.wire_power));
+    let maximum = crate::timeline::maximum_of(crate::ui::Metric::Power, v.snap, v.hist);
+    let cy = top + lab_h + 8.0;
+    chart(ink, l, cy, w, bot - cy, &nvml, &wire, maximum);
+}
+
+/// The power page in the body (x, y, w, h): MinHeight 760 (1320 narrow), so it scrolls in a short window.
+pub fn power(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v: &View) -> Output {
+    let m = Metrics::of(window_w);
+    let content = h.max(if m.two { 760.0 } else { 1320.0 });
+    let scrolls = content > h;
+    let w = if scrolls { w - SCROLL_ROOM - 4.0 } else { w };
+    let scroll = v.ui.page_scroll.clamp(0.0, (content - h).max(0.0));
+    let t = power_texts(v.snap, v.settings, v.status.kind == StatusKind::Loading, v.pin_alert, v.pin_over);
+    let mut out = Output::default();
+    let [bl, bt, br, bb] = m.body;
+    let (ix, iw) = (x + bl, (w - bl - br).max(0.0));
+    let mut top = y - scroll + bt;
+    let bottom = y - scroll + content - bb;
+    let strip_h = device_strip(ink, ix, top, iw, m, &t, false);
+    let hand_h = 22.0 + ink.para_height(HANDOVER, UI_SEMI, m.label, iw - 34.0, None);
+    let low_h = if m.two { 250.0 } else { 520.0 };
+    let split_h = (bottom - top - strip_h - hand_h - low_h - 3.0 * m.row).max(0.0);
+    device_strip(ink, ix, top, iw, m, &t, true);
+    top += strip_h + m.row;
+    let (a, b) = split(ix, top, iw, split_h, m, 300.0);
+    connector(ink, a, m, &t);
+    pins(ink, b, m, &t, v.settings.pin_current_limit_a);
+    top += split_h + m.row;
+    chassis(ink, ix, top, iw, hand_h);
+    ink.para(HANDOVER, UI_SEMI, m.label, INK_CHASSIS, ix + 17.0, top + 11.0, iw - 34.0, None);
+    top += hand_h + m.row;
+    let (a, b) = split(ix, top, iw, low_h, m, 0.0);
+    totals(ink, a, m, &t, v, &mut out);
+    trend(ink, b, m, &t, v);
+    if scrolls {
+        scrollbar(ink, x + w + 4.0, y, h, content, scroll);
+    }
+    finish(out, y, h, content)
+}
+
+// ---- 외부 장치 (Views/DevicesView.xaml) ----
+
+const CHASSIS_HI: COLORREF = hex(0xe3e1d8);
+const BUTTON_BORDER: COLORREF = hex(0x8e8c80);
+const OK_ON_BEZEL: COLORREF = hex(0x9ac066);
+const LAG: COLORREF = hex(0xf4c66a);
+const DEVICE_TITLE: COLORREF = hex(0xf3f1ea);
+
+/// Antec FLUX PRO: name, the output state, what it does, and the preview line. Returns the height (Padding 22,18).
+fn flux_panel(f: &mut Flow, t: &DeviceTexts) {
+    let h = f.text_h(UI_BOLD, f.m.gpu_name);
+    if f.paint {
+        f.ink.text("Antec FLUX PRO", UI_BOLD, f.m.gpu_name, INK_BEZEL, f.x, f.y + h / 2.0, f.w, Align::Left);
+    }
+    f.y += h;
+    f.para(&t.flux_status, UI_SEMI, f.m.label, LAG, 16.0, None);
+    f.para("설정에서 케이스 온도 표시를 켤 수 있습니다. iUnity 실행 시에는 송신을 보류합니다.", UI, f.m.label, INK_BEZEL, 6.0, None);
+    f.divider(14.0, 14.0);
+    f.para(&t.preview, MONO, f.m.small, INK_MUTED, 0.0, None);
+    f.y += 8.0;
+}
+
+/// Thermal Grizzly WireView Pro II: kind and name with the badge, the facts grid, "6핀 상세 →", and the note.
+fn wireview_panel(f: &mut Flow, t: &DeviceTexts) {
+    let m = f.m;
+    // header: two lines on the left, the badge top right (Padding 7,2,8,2)
+    let bw = f.ink.measure(t.badge, MONO, m.small) + 15.0 + 2.0;
+    let bh = f.text_h(MONO, m.small) + 4.0 + 2.0;
+    let left_w = (f.w - bw - 8.0).max(40.0);
+    let kind_h = f.text_h(UI_SEMI, m.small);
+    let name_h = f.text_h(UI_BOLD, m.gpu_name);
+    if f.paint {
+        f.ink.text("전력 계측기 · 12V-2x6", UI_SEMI, m.small, INK_MUTED, f.x, f.y + kind_h / 2.0, left_w, Align::Left);
+        f.ink.text("Thermal Grizzly WireView Pro II", UI_BOLD, m.gpu_name, DEVICE_TITLE, f.x, f.y + kind_h + 4.0 + name_h / 2.0, left_w, Align::Left);
+        let bx = f.x + f.w - bw;
+        f.ink.frame(ACCENT, bx, f.y, bw, bh, 1.0);
+        f.ink.text(t.badge, MONO, m.small, ORANGE_ON_BEZEL, bx + 8.0, f.y + bh / 2.0, bw, Align::Left);
+    }
+    f.y += (kind_h + 4.0 + name_h).max(bh) + 16.0;
+    // the facts: labels (auto width) and values, mono FontLabel, margin 0,0,16,9
+    let rows: [(&str, &str, COLORREF, Face); 5] = [
+        ("대상 GPU", &t.card, INK_STRONG, MONO_BOLD),
+        ("펌웨어", t.firmware, INK_STRONG, MONO_BOLD),
+        ("하드웨어 보호", "장치 펌웨어에서 독립 동작 (IRON은 차단을 대신하지 않음)", OK_ON_BEZEL, MONO_BOLD),
+        ("포트 소유", t.port_owner, OK_ON_BEZEL, MONO_BOLD),
+        ("현재 상태", t.state, INK_STRONG, MONO),
+    ];
+    let label_w = rows.iter().map(|r| f.ink.measure(r.0, MONO, m.label)).fold(0.0, f64::max) + 16.0;
+    let vx = f.x + label_w;
+    let vw = (f.w - label_w - 16.0).max(40.0);
+    let line = f.text_h(MONO, m.label);
+    for (label, value, color, face) in rows {
+        let vh = f.ink.para_height(value, face, m.label, vw, None).max(line);
+        if f.paint {
+            f.ink.text(label, MONO, m.label, INK_MUTED, f.x, f.y + line / 2.0, label_w, Align::Left);
+            f.ink.para(value, face, m.label, color, vx, f.y, vw, None);
+        }
+        f.y += vh + 9.0;
+    }
+    // Iron.Button.Secondary, Padding 16,9
+    f.y += 8.0;
+    let label = "6핀 상세 →";
+    let h = f.text_h(MONO_BOLD, m.small) + 18.0 + 2.0;
+    let w = f.ink.measure(label, MONO_BOLD, m.small) + 32.0 + 2.0;
+    if f.paint {
+        f.ink.fill(BUTTON_BORDER, f.x, f.y, w, h);
+        f.ink.fill(CHASSIS_HI, f.x + 1.0, f.y + 1.0, w - 2.0, h - 2.0);
+        f.ink.text(label, MONO_BOLD, m.small, INK_CHASSIS, f.x + w / 2.0, f.y + h / 2.0, w, Align::Center);
+        f.ink.hit(f.x, f.y, w, h, Hit::Tab(crate::ui::Tab::Power));
+    }
+    f.y += h + 10.0;
+    f.divider(6.0, 12.0);
+    f.para("공식 WireView2가 장치 기록과 보호를 계속 담당합니다. IRON은 HWiNFO에 표시된 값만 읽습니다.", MONO, m.small, INK_MUTED, 0.0, None);
+}
+
+/// The devices page in the body (x, y, w, h): the two device panels side by side (stacked when narrow), and the footnote.
+pub fn devices(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v: &View) -> Output {
+    let m = Metrics::of(window_w);
+    let t = device_texts(v.snap, v.status.kind == StatusKind::Loading, v.pin_alert);
+    let [bl, bt, br, bb] = m.body;
+    let heights = |ink: &mut Ink, w: f64| -> (f64, f64, f64, f64) {
+        let iw = (w - bl - br).max(0.0);
+        let col = if m.two { (iw - m.gap) / 2.0 } else { iw };
+        let mut a = Flow { ink, paint: false, x: 0.0, w: col - 46.0, y: 0.0, m };
+        flux_panel(&mut a, &t);
+        let ha = a.y + 38.0;
+        let mut b = Flow { ink: a.ink, paint: false, x: 0.0, w: col - 46.0, y: 0.0, m };
+        wireview_panel(&mut b, &t);
+        let hb = b.y + 38.0;
+        let foot = 14.0 + b.ink.para_height(t.footnote, UI, m.small, iw - 2.0, None);
+        let panels = if m.two { ha.max(hb) } else { ha + m.gap + hb };
+        (ha, hb, foot, bt + panels + foot + bb)
+    };
+    let (mut ha, mut hb, mut foot, mut content) = heights(ink, w);
+    let scrolls = content > h;
+    let w = if scrolls { w - SCROLL_ROOM - 4.0 } else { w };
+    if scrolls {
+        (ha, hb, foot, content) = heights(ink, w);
+    }
+    let _ = foot;
+    let scroll = v.ui.page_scroll.clamp(0.0, (content - h).max(0.0));
+    let iw = (w - bl - br).max(0.0);
+    let col = if m.two { (iw - m.gap) / 2.0 } else { iw };
+    let top = y - scroll + bt;
+    let (ra, rb) = if m.two {
+        let row = ha.max(hb);
+        ((x + bl, top, col, row), (x + bl + col + m.gap, top, col, row))
+    } else {
+        ((x + bl, top, col, ha), (x + bl, top + ha + m.gap, col, hb))
+    };
+    bezel(ink, ra.0, ra.1, ra.2, ra.3);
+    bezel(ink, rb.0, rb.1, rb.2, rb.3);
+    let mut a = Flow { ink, paint: true, x: ra.0 + 23.0, w: col - 46.0, y: ra.1 + 19.0, m };
+    flux_panel(&mut a, &t);
+    let mut b = Flow { ink: a.ink, paint: true, x: rb.0 + 23.0, w: col - 46.0, y: rb.1 + 19.0, m };
+    wireview_panel(&mut b, &t);
+    let fy = rb.1 + rb.3 + 14.0;
+    b.ink.para(t.footnote, UI, m.small, INK_CHASSIS_MUTED, x + bl + 2.0, fy, iw - 2.0, None);
+    if scrolls {
+        scrollbar(b.ink, x + w + 4.0, y, h, content, scroll);
+    }
+    finish(Output::default(), y, h, content)
 }

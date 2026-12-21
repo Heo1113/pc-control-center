@@ -712,6 +712,16 @@ impl<'a> Ink<'a> {
 
     /// A polyline in DIP points (chart lines); `dash` draws it dashed.
     pub fn polyline(&mut self, points: &[(f64, f64)], color: COLORREF, thickness: f64, dash: bool) {
+        self.lines(points, color, thickness, if dash { Some(&[]) } else { None });
+    }
+
+    /// A polyline with WPF's DashStyle pattern (dash and gap lengths in pen widths).
+    pub fn dashed(&mut self, points: &[(f64, f64)], color: COLORREF, thickness: f64, pattern: &[f32]) {
+        self.lines(points, color, thickness, Some(pattern));
+    }
+
+    /// `dash`: None solid, Some(&[]) GDI+'s dash, else the pattern.
+    fn lines(&mut self, points: &[(f64, f64)], color: COLORREF, thickness: f64, dash: Option<&[f32]>) {
         if points.len() < 2 {
             return;
         }
@@ -725,8 +735,14 @@ impl<'a> Ink<'a> {
             let mut pen = std::ptr::null_mut();
             gp::GdipCreatePen1(argb(color), (thickness * self.s) as f32, gp::UnitPixel, &mut pen);
             gp::GdipSetPenLineJoin(pen, gp::LineJoinRound);
-            if dash {
-                gp::GdipSetPenDashStyle(pen, gp::DashStyleDash);
+            match dash {
+                Some([]) => {
+                    gp::GdipSetPenDashStyle(pen, gp::DashStyleDash);
+                }
+                Some(p) => {
+                    gp::GdipSetPenDashArray(pen, p.as_ptr(), p.len() as i32);
+                }
+                None => {}
             }
             gp::GdipDrawLines(g, pen, pts.as_ptr(), pts.len() as i32);
             gp::GdipDeletePen(pen);

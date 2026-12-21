@@ -240,6 +240,7 @@ impl App {
         if self.ui.tab != t {
             self.prev_tab = self.ui.tab;
             self.ui.tab = t;
+            self.ui.page_scroll = 0.0; // each page has its own ScrollViewer
             self.settings.last_tab = t.key().into();
             self.mark_dirty();
         }
@@ -794,12 +795,12 @@ unsafe fn place_search(hwnd: HWND) {
     }
 }
 
-/// Puts the settings' number boxes where the last paint drew them (settings tab only).
+/// Puts the number boxes where the last paint drew them (the settings and power pages; hidden elsewhere).
 unsafe fn place_fields() {
     unsafe {
-        let Some((fields, rects, on)) = with_app(|a| (a.fields, a.frame.fields, a.ui.tab == Tab::Settings)) else { return };
+        let Some((fields, rects)) = with_app(|a| (a.fields, a.frame.fields)) else { return };
         for (f, r) in fields.iter().zip(rects) {
-            match r.filter(|_| on) {
+            match r {
                 Some(r) => {
                     SetWindowPos(*f, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
                 }
@@ -1050,7 +1051,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                             let total = a.frame.table_pids.len();
                             a.ui.scroll_by(-delta / 40, total, a.frame.visible_rows);
                         }
-                        Tab::Settings => {
+                        Tab::Settings | Tab::Power | Tab::Devices => {
                             // IRON's ScrollViewer: 48 DIP a notch
                             let (content, view) = a.frame.page;
                             a.ui.page_scroll = (a.ui.page_scroll - delta as f64 / 120.0 * 48.0).clamp(0.0, (content - view).max(0.0));

@@ -19,7 +19,7 @@ struct Row {
 }
 
 /// The 61 slots (−60 s … now) of a series, the newest last.
-fn slots(series: Option<&crate::model::Series>) -> Vec<Option<f64>> {
+pub fn slots(series: Option<&crate::model::Series>) -> Vec<Option<f64>> {
     let mut out = vec![None; HISTORY];
     if let Some(s) = series {
         let start = HISTORY.saturating_sub(s.len());
@@ -36,7 +36,7 @@ fn nice_ceiling(observed: f64, step: f64, minimum: f64) -> f64 {
 }
 
 /// TrendPanelViewModel.MaximumOf: 100 for load and temperature; VRAM and power from the largest size and what was seen.
-fn maximum_of(metric: Metric, snap: &Snapshot, hist: &History) -> f64 {
+pub fn maximum_of(metric: Metric, snap: &Snapshot, hist: &History) -> f64 {
     let vram = match metric {
         Metric::Load | Metric::Temperature => return 100.0,
         Metric::Vram => true,

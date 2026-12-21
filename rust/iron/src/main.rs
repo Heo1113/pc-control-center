@@ -30,6 +30,7 @@ mod identity_win;
 mod matrix;
 mod model;
 mod numeric;
+mod power;
 mod alerts;
 mod procview;
 mod settings;
