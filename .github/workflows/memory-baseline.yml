@@ -62,20 +62,29 @@ jobs:
         id: kit
         run: ./tools/memory-baseline/Build-Kit.ps1 -Kit dist/memory-baseline-kit
 
-      - name: IRON Rust screenshots (real readers on the runner, and demo data at 100 %, 150 % and narrow)
+      - name: IRON Rust screenshots (every tab with demo data, real readers on the runner, 150 % and narrow)
         if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
         run: |
           $exe = (Resolve-Path dist/memory-baseline-kit/iron/iron.exe).Path
           $dir = New-Item -ItemType Directory -Force -Path dist/iron-rust-screens
           $cases = @(
-            @('real-1100x760', '--screenshot', "$dir/real-1100x760.bmp"),
-            @('demo-1100x760', '--demo', '--screenshot', "$dir/demo-1100x760.bmp"),
-            @('demo-1100x760-150', '--demo', '--screenshot', "$dir/demo-1100x760-150.bmp", '--dpi', '144'),
-            @('demo-560x700', '--demo', '--screenshot', "$dir/demo-560x700.bmp", '--size', '560x700')
+            @('real-overview', '--tab', 'overview'),
+            @('real-processes', '--tab', 'processes'),
+            @('real-settings', '--tab', 'settings'),
+            @('demo-overview', '--demo', '--tab', 'overview'),
+            @('demo-processes', '--demo', '--tab', 'processes'),
+            @('demo-trends', '--demo', '--tab', 'trends'),
+            @('demo-power', '--demo', '--tab', 'power'),
+            @('demo-devices', '--demo', '--tab', 'devices'),
+            @('demo-settings', '--demo', '--tab', 'settings'),
+            @('demo-popup', '--demo', '--popup'),
+            @('demo-processes-150', '--demo', '--tab', 'processes', '--dpi', '144'),
+            @('demo-processes-560x700', '--demo', '--tab', 'processes', '--size', '560x700'),
+            @('demo-overview-560x700', '--demo', '--tab', 'overview', '--size', '560x700')
           )
           $failed = 0
           foreach ($c in $cases) {
-            $p = Start-Process $exe -ArgumentList $c[1..($c.Count - 1)] -Wait -PassThru
+            $p = Start-Process $exe -ArgumentList ($c[1..($c.Count - 1)] + @('--screenshot', "$dir/$($c[0]).bmp")) -Wait -PassThru
             $file = Get-Item "$dir/$($c[0]).bmp" -ErrorAction SilentlyContinue
             "{0}: exit {1}, {2}" -f $c[0], $p.ExitCode, $(if ($file) { '{0:N0} bytes' -f $file.Length } else { 'no file' })
             if ($p.ExitCode -ne 0 -or -not $file) { $failed++ }

@@ -14,17 +14,90 @@ pub struct GpuReading {
     pub mem_total: Option<u64>,
     pub temp_c: Option<u32>,
     pub power_w: Option<f32>,
+    /// NVML's enforced power limit: scales the board power meter.
+    pub power_limit_w: Option<f32>,
+    pub clock_mhz: Option<u32>,
+}
+
+/// CPU readings beyond the load: from HWiNFO (REST) or PawnIO. None = that source has no value (N/A).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CpuSensors {
+    pub tctl_c: Option<f64>,
+    pub package_power_w: Option<f64>,
+    /// Where the values come from, in words ("HWiNFO", "PawnIO").
+    pub source: Option<String>,
+}
+
+/// One DIMM temperature reading set (PawnIO SPD): the valid sensors' temperatures.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DimmTemps {
+    pub temps_c: Vec<f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Storage {
+    /// The hottest NVMe disk's temperature.
+    pub temp_c: Option<f64>,
+    /// Where the temperature came from ("Windows 저장장치 드라이버", "HWiNFO").
+    pub temp_source: Option<String>,
+    /// How many disks gave a value, or why it is N/A.
+    pub temp_detail: Option<String>,
+    pub read_mbps: Option<f64>,
+}
+
+/// Thermal Grizzly WireView Pro II as HWiNFO shows it (read only). Measures only the 12V-2x6 connector; never added to
+/// or substituted for the NVML board power.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WireView {
+    pub power_w: Option<f64>,
+    pub voltage_v: Option<f64>,
+    pub connector_in_c: Option<f64>,
+    pub connector_out_c: Option<f64>,
+    pub fan_duty_pct: Option<f64>,
+    pub cable_rating_w: Option<i64>,
+    /// Currents of the six 12 V pins P1..P6 (empty when not read).
+    pub pins_a: Vec<f64>,
+    /// HWiNFO's measurement count for these values (continuity of the pin warning).
+    pub sample_id: Option<i64>,
+    /// The last consecutive measurements' pin sets as HWiNFO gave them, oldest first (at most three).
+    pub pin_run: Option<Vec<Vec<f64>>>,
+}
+
+/// Antec FLUX PRO side display (one-way USB HID temperature output).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FluxStatus {
+    /// Windows lists the display's USB device; None = not checked.
+    pub device_present: Option<bool>,
+    pub iunity_running: bool,
+    /// What the output is doing now, in words.
+    pub state: String,
+    /// The last values sent (CPU, GPU 00) and when, in words.
+    pub last_sent: Option<String>,
+}
+
+/// How a source is doing, for the diagnostics list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SourceRow {
+    pub name: &'static str,
+    pub ok: bool,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     /// CPU busy share of the whole machine since the previous sample; None on the first sample.
     pub cpu_pct: Option<f32>,
+    pub cpu_name: Option<String>,
+    pub cpu: CpuSensors,
+    pub dimms: Option<DimmTemps>,
     pub ram_used: u64,
     pub ram_total: u64,
     pub commit_used: u64,
     pub commit_limit: u64,
     pub gpus: Vec<GpuReading>,
+    pub storage: Storage,
+    pub wireview: Option<WireView>,
+    pub flux: Option<FluxStatus>,
     /// Processes holding GPU memory, one row each (the adapter with most dedicated memory shown), largest dedicated
     /// first. Empty when the counters were not read (hidden window) or are missing.
     pub procs: Vec<ProcessRow>,
@@ -36,20 +109,48 @@ pub struct Snapshot {
     pub proc_basis: Option<&'static str>,
     /// Why adapters show by LUID instead of a name (DXGI failed); None when named.
     pub adapters_note: Option<String>,
+    /// Every source's state, for the diagnostics section.
+    pub sources: Vec<SourceRow>,
+    /// Synthetic data (--demo / --source mock): every screen says so.
+    pub mock: bool,
+}
+
+impl Snapshot {
+    /// GPU board power summed over the GPUs that report it; None when none does.
+    pub fn gpu_power_total(&self) -> Option<f64> {
+        let v: Vec<f64> = self.gpus.iter().filter_map(|g| g.power_w.map(f64::from)).collect();
+        (!v.is_empty()).then(|| v.iter().sum())
+    }
 }
 
 pub const HISTORY: usize = 60;
 
-/// The last HISTORY samples of each series, in percent (0–100); None marks a sample without a value.
+pub type Series = VecDeque<Option<f32>>;
+
 #[derive(Default)]
-pub struct History {
-    pub cpu: VecDeque<Option<f32>>,
-    pub ram: VecDeque<Option<f32>>,
-    pub gpu_util: Vec<VecDeque<Option<f32>>>,
-    pub gpu_mem: Vec<VecDeque<Option<f32>>>,
+pub struct GpuHistory {
+    pub util: Series,
+    pub vram_pct: Series,
+    pub temp: Series,
+    pub power: Series,
 }
 
-fn push(series: &mut VecDeque<Option<f32>>, value: Option<f32>) {
+/// The last HISTORY samples of each series, in its own unit; None marks a sample without a value.
+#[derive(Default)]
+pub struct History {
+    pub cpu: Series,
+    pub ram: Series,
+    pub cpu_temp: Series,
+    pub cpu_power: Series,
+    pub dimm_max: Series,
+    pub wire_power: Series,
+    pub gpu_total_power: Series,
+    pub gpu: Vec<GpuHistory>,
+    /// Dedicated memory (GB, the shown adapter) of the processes in the latest sample, by PID.
+    pub procs: std::collections::HashMap<u32, Series>,
+}
+
+pub fn push(series: &mut Series, value: Option<f32>) {
     if series.len() == HISTORY {
         series.pop_front();
     }
@@ -60,21 +161,39 @@ pub fn percent(part: u64, whole: u64) -> Option<f32> {
     (whole > 0).then(|| (part as f64 / whole as f64 * 100.0) as f32)
 }
 
+/// Most processes kept in the history (largest first), as IRON keeps per point.
+const PROC_HISTORY: usize = 64;
+
 impl History {
     pub fn add(&mut self, s: &Snapshot) {
         push(&mut self.cpu, s.cpu_pct);
         push(&mut self.ram, percent(s.ram_used, s.ram_total));
+        push(&mut self.cpu_temp, s.cpu.tctl_c.map(|v| v as f32));
+        push(&mut self.cpu_power, s.cpu.package_power_w.map(|v| v as f32));
+        push(&mut self.dimm_max, s.dimms.as_ref().and_then(|d| d.temps_c.iter().copied().reduce(f64::max)).map(|v| v as f32));
+        push(&mut self.wire_power, s.wireview.as_ref().and_then(|w| w.power_w).map(|v| v as f32));
+        push(&mut self.gpu_total_power, s.gpu_power_total().map(|v| v as f32));
         // a GPU that appears later starts with an empty history; one that disappears keeps its old one until it returns
-        while self.gpu_util.len() < s.gpus.len() {
-            self.gpu_util.push(VecDeque::new());
-            self.gpu_mem.push(VecDeque::new());
+        while self.gpu.len() < s.gpus.len() {
+            self.gpu.push(GpuHistory::default());
         }
         for (i, g) in s.gpus.iter().enumerate() {
-            push(&mut self.gpu_util[i], g.util_pct.map(|v| v as f32));
-            push(&mut self.gpu_mem[i], match (g.mem_used, g.mem_total) {
+            let h = &mut self.gpu[i];
+            push(&mut h.util, g.util_pct.map(|v| v as f32));
+            push(&mut h.vram_pct, match (g.mem_used, g.mem_total) {
                 (Some(u), Some(t)) => percent(u, t),
                 _ => None,
             });
+            push(&mut h.temp, g.temp_c.map(|v| v as f32));
+            push(&mut h.power, g.power_w);
+        }
+        if !s.procs.is_empty() {
+            let keep: Vec<u32> = s.procs.iter().take(PROC_HISTORY).map(|p| p.pid).collect();
+            self.procs.retain(|pid, _| keep.contains(pid));
+            for p in s.procs.iter().take(PROC_HISTORY) {
+                let gb = p.shown.dedicated.map(|b| (b as f64 / GIB) as f32);
+                push(self.procs.entry(p.pid).or_default(), gb);
+            }
         }
     }
 }
@@ -148,14 +267,33 @@ pub fn tooltip(s: &Snapshot) -> String {
     out
 }
 
-/// A synthetic sample for `--demo` (screens without an NVIDIA GPU): smooth, deterministic waves, never real data.
+/// A synthetic sample for `--demo` / `--source mock` (screens without the hardware): smooth, deterministic waves, never
+/// real data; every screen marks it as such.
 pub fn demo(tick: u64) -> Snapshot {
     let t = tick as f64;
     let wave = |period: f64, phase: f64| ((t / period + phase) * std::f64::consts::TAU).sin() * 0.5 + 0.5;
     let gib = |v: f64| (v * GIB) as u64;
     let vram0 = 14.0 + 6.0 * wave(40.0, 0.1);
+    let share = |adapter: &str, luid, dedicated, shared, util, engine, software| AdapterShare {
+        adapter: String::from(adapter),
+        luid,
+        dedicated: Some(dedicated),
+        shared: Some(shared),
+        util,
+        engine,
+        software,
+    };
+    let row = |pid, name: &str, shown, others, cmd: &str| ProcessRow { pid, name: name.into(), shown, others, command_line: cmd.into() };
+    let pin = |i: f64| 4.4 + 0.5 * wave(9.0, i / 6.0) + if i == 1.0 { 1.4 * wave(31.0, 0.0) } else { 0.0 };
     Snapshot {
         cpu_pct: Some((12.0 + 30.0 * wave(23.0, 0.0)) as f32),
+        cpu_name: Some("Ryzen 7 9800X3D (데모)".into()),
+        cpu: CpuSensors {
+            tctl_c: Some(58.0 + 12.0 * wave(23.0, 0.0)),
+            package_power_w: Some(45.0 + 50.0 * wave(23.0, 0.0)),
+            source: Some("데모 데이터".into()),
+        },
+        dimms: Some(DimmTemps { temps_c: vec![41.0 + 2.0 * wave(60.0, 0.0), 42.5, 40.25, 43.0] }),
         ram_used: gib(28.0 + 6.0 * wave(50.0, 0.3)),
         ram_total: gib(64.0),
         commit_used: gib(41.0 + 6.0 * wave(50.0, 0.3)),
@@ -167,47 +305,66 @@ pub fn demo(tick: u64) -> Snapshot {
                 util_pct: Some((40.0 + 55.0 * wave(17.0, 0.2)) as u32),
                 mem_used: Some(gib(vram0)),
                 mem_total: Some(gib(24.0)),
-                temp_c: Some((55.0 + 15.0 * wave(30.0, 0.0)) as u32),
+                temp_c: Some((55.0 + 20.0 * wave(30.0, 0.0)) as u32),
                 power_w: Some((180.0 + 200.0 * wave(17.0, 0.2)) as f32),
+                power_limit_w: Some(450.0),
+                clock_mhz: Some((2200.0 + 500.0 * wave(17.0, 0.2)) as u32),
             },
             GpuReading {
                 index: 1,
                 name: "NVIDIA GeForce RTX 3060 (데모)".into(),
                 util_pct: Some((5.0 + 10.0 * wave(29.0, 0.5)) as u32),
-                mem_used: Some(gib(1.1)),
+                mem_used: Some(gib(1.6)),
                 mem_total: Some(gib(12.0)),
                 temp_c: Some(41),
                 power_w: Some(22.5),
+                power_limit_w: Some(170.0),
+                clock_mhz: Some(1320),
             },
         ],
-        procs: [
-            (18_204, "ollama_llama_server.exe", gib(vram0 - 2.2), gib(0.4), Some(93.0), "Compute"),
-            (9_120, "python.exe", gib(1.3), gib(0.2), Some(4.0), "Compute"),
-            (4_412, "chrome.exe", gib(0.45), gib(0.3), Some(2.5), "3D"),
-            (2_096, "dwm.exe", gib(0.31), gib(0.05), Some(6.0), "3D"),
-            (7_788, "Code.exe", 180 << 20, 64 << 20, Some(0.0), ""),
-            (11_032, "explorer.exe", 96 << 20, 12 << 20, None, ""),
-        ]
-        .into_iter()
-        .map(|(pid, name, dedicated, shared, util, engine)| ProcessRow {
-            pid,
-            name: name.into(),
-            shown: AdapterShare {
-                adapter: "RTX 4090 (데모)".into(),
-                luid: 0xC2A1,
-                dedicated: Some(dedicated),
-                shared: Some(shared),
-                util,
-                engine,
-                software: false,
-            },
-            others: Vec::new(),
-        })
-        .collect(),
+        storage: Storage {
+            temp_c: Some(46.0 + 4.0 * wave(45.0, 0.0)),
+            temp_source: Some("데모 데이터".into()),
+            temp_detail: Some("NVMe 2개 중 최고".into()),
+            read_mbps: Some(120.0 * wave(13.0, 0.0)),
+        },
+        wireview: Some(WireView {
+            power_w: Some(160.0 + 190.0 * wave(17.0, 0.2)),
+            voltage_v: Some(12.07),
+            connector_in_c: Some(38.0 + 4.0 * wave(30.0, 0.0)),
+            connector_out_c: Some(36.5 + 4.0 * wave(30.0, 0.0)),
+            fan_duty_pct: Some(35.0),
+            cable_rating_w: Some(600),
+            pins_a: (0..6).map(|i| pin(i as f64)).collect(),
+            sample_id: Some(tick as i64),
+            pin_run: None,
+        }),
+        flux: Some(FluxStatus {
+            device_present: Some(true),
+            iunity_running: false,
+            state: "송신 꺼짐 (데모)".into(),
+            last_sent: None,
+        }),
+        procs: vec![
+            row(18_204, "ollama_llama_server.exe", share("RTX 4090 (데모)", 0xC2A1, gib(vram0 - 2.2), gib(0.4), Some(93.0), "Compute", false),
+                vec![share("RTX 3060 (데모)", 0xC2B7, gib(0.9), gib(0.1), Some(12.0), "Compute", false)],
+                "ollama_llama_server.exe runner --model <경로> --port 51234"),
+            row(9_120, "python.exe", share("RTX 4090 (데모)", 0xC2A1, gib(1.3), gib(0.2), Some(4.0), "Compute", false), vec![], "python -m vllm.entrypoints.openai.api_server"),
+            row(4_412, "chrome.exe", share("RTX 4090 (데모)", 0xC2A1, gib(0.45), gib(0.3), Some(2.5), "3D", false), vec![], ""),
+            row(2_096, "dwm.exe", share("RTX 4090 (데모)", 0xC2A1, gib(0.31), gib(0.05), Some(6.0), "3D", false), vec![], ""),
+            row(7_788, "Code.exe", share("RTX 3060 (데모)", 0xC2B7, 180 << 20, 64 << 20, Some(0.0), "", false), vec![], ""),
+            row(11_032, "explorer.exe", share("RTX 4090 (데모)", 0xC2A1, 96 << 20, 12 << 20, None, "", false), vec![], ""),
+            row(1_244, "WmiPrvSE.exe", share("Basic Render Driver", 0x9F00, 0, 40 << 20, Some(0.0), "", true), vec![], ""),
+        ],
         nvml_note: None,
         proc_note: None,
         proc_basis: Some("데모 데이터"),
         adapters_note: None,
+        sources: vec![
+            SourceRow { name: "NVML", ok: true, text: "데모 데이터 (실측 아님)".into() },
+            SourceRow { name: "WDDM 카운터", ok: true, text: "데모 데이터 (실측 아님)".into() },
+        ],
+        mock: true,
     }
 }
 
@@ -237,8 +394,9 @@ mod tests {
         }
         assert_eq!(h.cpu.len(), HISTORY);
         assert_eq!(h.cpu.back(), Some(&None));
-        assert_eq!(h.gpu_util.len(), 2);
-        assert_eq!(h.gpu_mem[0].len(), HISTORY);
+        assert_eq!(h.gpu.len(), 2);
+        assert_eq!(h.gpu[0].vram_pct.len(), HISTORY);
+        assert_eq!(h.procs[&18_204].len(), HISTORY);
     }
 
     #[test]

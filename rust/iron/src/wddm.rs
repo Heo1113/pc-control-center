@@ -274,6 +274,30 @@ pub struct ProcessRow {
     pub name: String,
     pub shown: AdapterShare,
     pub others: Vec<AdapterShare>,
+    /// The redacted command line from process identity; empty when not known.
+    pub command_line: String,
+}
+
+impl ProcessRow {
+    /// Every adapter the process uses, the shown one first.
+    pub fn usages(&self) -> impl Iterator<Item = &AdapterShare> {
+        std::iter::once(&self.shown).chain(self.others.iter())
+    }
+
+    /// The same process with the values of its use of `luid` (the others move beside it); None when it does not use it.
+    pub fn on(&self, luid: Luid) -> Option<ProcessRow> {
+        if self.shown.luid == luid {
+            return Some(self.clone());
+        }
+        let u = self.others.iter().find(|o| o.luid == luid)?;
+        Some(ProcessRow {
+            pid: self.pid,
+            name: self.name.clone(),
+            shown: u.clone(),
+            others: self.usages().filter(|o| o.luid != luid).cloned().collect(),
+            command_line: self.command_line.clone(),
+        })
+    }
 }
 
 fn share(p: &ProcessMemory, adapters: &HashMap<Luid, AdapterInfo>, engines: Option<&ProcessEngines>) -> AdapterShare {
@@ -330,6 +354,7 @@ pub fn compose(
                 name: name_of(pid),
                 shown: share(primary, adapters, engines),
                 others: others.into_iter().map(|x| share(x, adapters, engines)).collect(),
+                command_line: String::new(),
             }
         })
         .collect()

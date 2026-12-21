@@ -15,11 +15,12 @@ pub const HIDDEN_EVERY: Duration = Duration::from_secs(5);
 /// A sample asked for sooner than this after the last one waits: CPU % over a few milliseconds would be noise.
 const MIN_GAP: Duration = Duration::from_millis(500);
 
-#[derive(Default)]
 struct State {
     shown: bool,
     kick: bool,
     stop: bool,
+    /// The period while shown (the refresh setting).
+    every: Duration,
 }
 
 struct Shared {
@@ -36,7 +37,7 @@ pub struct Collector {
 impl Collector {
     /// Starts sampling (synthetic data with `demo_mode`). `notify` runs on the sampling thread after each sample.
     pub fn start(demo_mode: bool, shown: bool, notify: impl Fn() + Send + 'static) -> Collector {
-        let shared = Arc::new(Shared { state: Mutex::new(State { shown, ..State::default() }), wake: Condvar::new() });
+        let shared = Arc::new(Shared { state: Mutex::new(State { shown, kick: false, stop: false, every: SHOWN_EVERY }), wake: Condvar::new() });
         let (tx, rx) = channel();
         let s = Arc::clone(&shared);
         let thread = std::thread::Builder::new()
@@ -62,7 +63,7 @@ impl Collector {
                         if st.stop {
                             return;
                         }
-                        let every = if st.shown { SHOWN_EVERY } else { HIDDEN_EVERY };
+                        let every = if st.shown { st.every } else { HIDDEN_EVERY };
                         let due = if st.kick { last + MIN_GAP } else { last + every };
                         let now = Instant::now();
                         if now >= due {
@@ -85,6 +86,14 @@ impl Collector {
         if let Ok(mut st) = self.shared.state.lock() {
             st.kick |= shown && !st.shown;
             st.shown = shown;
+        }
+        self.shared.wake.notify_all();
+    }
+
+    /// The period while shown (IRON's "화면 갱신 주기"; the hidden period stays 5 s).
+    pub fn set_interval(&self, every: Duration) {
+        if let Ok(mut st) = self.shared.state.lock() {
+            st.every = every.max(MIN_GAP);
         }
         self.shared.wake.notify_all();
     }

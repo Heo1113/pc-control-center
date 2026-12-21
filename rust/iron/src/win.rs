@@ -1,26 +1,42 @@
-//! The window, the notification area icon, the timer and the screenshot mode.
+//! The window, the tray icon and popup, input, settings autosave and the screenshot mode.
 
+use crate::alerts::{self, Phase, PinMonitor, PinStep};
 use crate::collector::Collector;
 use crate::model::{demo, tooltip, History, Snapshot, HISTORY};
-use crate::paint::{draw, Fonts, View};
+use crate::paint::{Fonts, PAPER};
+use crate::screens::{self, Frame, View};
 use crate::sensors::Sensors;
-use crate::Options;
+use crate::settings::{self, Settings, Store};
+use crate::ui::{self, Hit, Tab, Target, Ui};
+use crate::{procview, Layout, Options};
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::ptr::{null, null_mut};
+use std::time::Duration;
 use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
-use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW};
+use windows_sys::Win32::UI::Controls::{EM_SETLIMITTEXT, EM_SETSEL};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+use windows_sys::Win32::UI::Shell::{
+    DefSubclassProc, SetWindowSubclass, Shell_NotifyIconGetRect, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE,
+    NIM_MODIFY, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-const CLASS: &str = "IronRust.Main";
+const MAIN_CLASS: &str = "IronRust.Main";
+const POPUP_CLASS: &str = "IronRust.Popup";
 const TRAY_MESSAGE: u32 = WM_APP + 1;
 const SHOW_MESSAGE: u32 = WM_APP + 2; // from a second start: bring the window up
 const SAMPLE_MESSAGE: u32 = WM_APP + 3; // from the sampling thread: new samples are waiting
+const SAVE_TIMER: usize = 1;
 const MENU_OPEN: usize = 1;
-const MENU_EXIT: usize = 2;
+const MENU_POPUP: usize = 2;
+const MENU_TRENDS: usize = 3;
+const MENU_EXIT: usize = 4;
+const SEARCH_ID: usize = 100;
 pub const TITLE: &str = "IRON · Rust";
 
 static APP_ICON: &[u8] = include_bytes!("../../../src/Iron.App/Assets/iron.ico");
@@ -31,15 +47,37 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 struct App {
-    collector: Option<Collector>, // started once the window exists
+    collector: Option<Collector>,
     demo: bool,
     snap: Snapshot,
+    sampled: bool,
     hist: History,
     fonts: Fonts,
+    main: HWND,
     shown: bool,
+    popup: HWND,
+    popup_targets: Vec<Target>,
+    search: HWND,
+    edit_brush: HBRUSH,
     tip: String,
     tray_icon: HICON,
     taskbar_created: u32,
+    settings: Settings,
+    store: Store,
+    notes: Vec<String>,
+    ui: Ui,
+    prev_tab: Tab,
+    frame: Frame,
+    /// A filter saved by name, applied once that GPU appears.
+    pending_filter: Option<String>,
+    /// Scroll the selected row into view after the next paint (the table order is known only then).
+    reveal: bool,
+    pins: PinMonitor,
+    last_pin_id: Option<i64>,
+    gpu_hot: Vec<bool>,
+    layout: Layout,
+    layout_applied: bool,
+    external_override: Option<bool>,
 }
 
 thread_local! {
@@ -47,34 +85,119 @@ thread_local! {
 }
 
 fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
-    APP.with(|a| a.borrow_mut().as_mut().map(f))
+    APP.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
 }
 
 impl App {
-    /// Takes the samples the thread sent; true when there was one.
-    fn take(&mut self) -> bool {
-        let Some(c) = &self.collector else { return false };
-        let new = c.take();
-        for s in &new {
-            self.hist.add(s);
-        }
-        match new.into_iter().last() {
-            Some(s) => {
-                self.snap = s;
-                true
-            }
-            None => false,
+    fn show_external(&self) -> bool {
+        self.external_override.unwrap_or(self.settings.show_external_devices)
+    }
+
+    fn effective_settings(&self) -> Settings {
+        let mut s = self.settings.clone();
+        s.show_external_devices = self.show_external();
+        s
+    }
+
+    fn phase(&self) -> Phase {
+        if !self.sampled {
+            Phase::Initializing
+        } else if self.snap.gpus.is_empty() {
+            Phase::NoDevice
+        } else {
+            Phase::Ready
         }
     }
 
-    fn status(&self) -> String {
-        let every = if self.shown { "1초 갱신" } else { "5초 갱신" };
+    fn refresh_text(&self) -> String {
         if self.demo {
-            return format!("데모 데이터 (실측 아님) · {every}");
+            return "모의 데이터 (실측 아님)".into();
         }
-        match self.snap.gpus.len() {
-            0 => format!("NVIDIA GPU 없음 · {every}"),
-            n => format!("NVML GPU {n}개 · {every}"),
+        if self.shown { format!("{:.1}초 갱신", self.settings.refresh_interval_ms / 1000.0).replace(".0초", "초") } else { "5초 갱신".into() }
+    }
+
+    /// Takes the samples the thread sent and updates the warnings; true when there was one.
+    fn take(&mut self) -> bool {
+        let Some(c) = &self.collector else { return false };
+        let new = c.take();
+        if new.is_empty() {
+            return false;
+        }
+        for s in new {
+            self.hist.add(&s);
+            self.update_alerts(&s);
+            self.snap = s;
+        }
+        self.sampled = true;
+        if let Some(name) = &self.pending_filter
+            && let Some(slot) = procview::slots(&self.snap.procs).into_iter().find(|s| &s.name == name)
+        {
+            self.ui.set_filter(Some(slot.luid));
+            self.pending_filter = None;
+        }
+        true
+    }
+
+    fn update_alerts(&mut self, s: &Snapshot) {
+        let limit = self.settings.gpu_temperature_limit_c;
+        self.gpu_hot = s.gpus.iter().map(|g| alerts::is_hot(g.temp_c.map(f64::from), limit)).collect();
+        let pin_limit = self.settings.pin_current_limit_a;
+        match &s.wireview {
+            Some(w) if w.pin_run.is_some() => self.pins.evaluate_run(w.pin_run.as_deref(), pin_limit, Some(&w.pins_a)),
+            Some(w) => {
+                let step = PinStep::between(self.last_pin_id, w.sample_id);
+                self.pins.add(Some(&w.pins_a), pin_limit, step);
+                self.last_pin_id = w.sample_id;
+            }
+            None => {
+                self.pins.reset();
+                self.last_pin_id = None;
+            }
+        }
+    }
+
+    fn view<'a>(&'a self, settings: &'a Settings) -> View<'a> {
+        View {
+            snap: &self.snap,
+            hist: &self.hist,
+            ui: &self.ui,
+            settings,
+            status: alerts::status(self.phase(), self.gpu_hot.contains(&true), self.pins.alert),
+            gpu_hot: self.gpu_hot.clone(),
+            pin_alert: self.pins.alert,
+            pin_over: self.pins.over_readings(),
+            refresh: self.refresh_text(),
+            settings_path: self.store.path().display().to_string(),
+            notes: &self.notes,
+        }
+    }
+
+    fn mark_dirty(&self) {
+        // SAFETY: the app's own window; a timer restarts when set again, so edits within a second write once.
+        unsafe { SetTimer(self.main, SAVE_TIMER, 1000, None) };
+    }
+
+    fn save(&mut self) {
+        if let Err(e) = self.store.save(&self.settings) {
+            let note = format!("설정을 저장하지 못했습니다 ({e}).");
+            if !self.notes.contains(&note) {
+                self.notes.push(note);
+            }
+        }
+    }
+
+    fn set_tab(&mut self, t: Tab) {
+        if self.ui.tab != t {
+            self.prev_tab = self.ui.tab;
+            self.ui.tab = t;
+            self.settings.last_tab = t.key().into();
+            self.mark_dirty();
+        }
+    }
+
+    fn collector_shown(&self) {
+        if let Some(c) = &self.collector {
+            c.set_shown(self.shown || !self.popup.is_null());
         }
     }
 }
@@ -91,7 +214,6 @@ fn icon_from_ico(ico: &[u8], size: i32) -> HICON {
         if off.checked_add(len).is_none_or(|end| end > ico.len()) {
             continue;
         }
-        // the smallest entry at least as large as asked for, else the largest
         let better = match best {
             None => true,
             Some((bw, _, _)) => (w >= size && (bw < size || w < bw)) || (bw < size && w > bw),
@@ -120,21 +242,62 @@ fn tray_data(hwnd: HWND, icon: HICON, tip: &str) -> NOTIFYICONDATAW {
     nid
 }
 
-/// SAFETY (for the unsafe fns below): called on the UI thread with the app's own window.
+fn work_area(hwnd: HWND) -> RECT {
+    // SAFETY: a plain struct with its size set.
+    unsafe {
+        let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = size_of::<MONITORINFO>() as u32;
+        GetMonitorInfoW(mon, &mut mi);
+        mi.rcWork
+    }
+}
+
+/// SAFETY (for the unsafe fns below): called on the UI thread with the app's own windows.
+unsafe fn apply_layout(hwnd: HWND, layout: Layout) {
+    unsafe {
+        let w = work_area(hwnd);
+        let dpi = GetDpiForWindow(hwnd).max(96) as i32;
+        match layout {
+            Layout::Full => {
+                ShowWindow(hwnd, SW_MAXIMIZE);
+            }
+            Layout::Half => {
+                ShowWindow(hwnd, SW_RESTORE);
+                SetWindowPos(hwnd, null_mut(), w.left, w.top, (w.right - w.left) / 2, w.bottom - w.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+            Layout::Viewer => {
+                ShowWindow(hwnd, SW_RESTORE);
+                let (ww, wh) = ((1100 * dpi / 96).min(w.right - w.left), (820 * dpi / 96).min(w.bottom - w.top));
+                let (x, y) = (w.left + (w.right - w.left - ww) / 2, w.top + (w.bottom - w.top - wh) / 2);
+                SetWindowPos(hwnd, null_mut(), x, y, ww, wh, SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        }
+    }
+}
+
 unsafe fn show(hwnd: HWND, visible: bool) {
     unsafe {
-        with_app(|a| {
+        let first = with_app(|a| {
             a.shown = visible;
-            // shown: a sample with the process table comes at once instead of at the next tick
-            if let Some(c) = &a.collector {
-                c.set_shown(visible);
+            a.collector_shown();
+            let first = visible && !a.layout_applied;
+            if first {
+                a.layout_applied = true;
             }
+            (first, a.layout)
         });
         if visible {
-            ShowWindow(hwnd, SW_SHOW);
-            if IsIconic(hwnd) != 0 {
-                ShowWindow(hwnd, SW_RESTORE);
+            match first {
+                Some((true, layout)) => apply_layout(hwnd, layout),
+                _ => {
+                    ShowWindow(hwnd, SW_SHOW);
+                    if IsIconic(hwnd) != 0 {
+                        ShowWindow(hwnd, SW_RESTORE);
+                    }
+                }
             }
+            ShowWindow(hwnd, SW_SHOW);
             SetForegroundWindow(hwnd);
             InvalidateRect(hwnd, null(), 0);
         } else {
@@ -143,13 +306,35 @@ unsafe fn show(hwnd: HWND, visible: bool) {
     }
 }
 
+unsafe fn cycle_layout(hwnd: HWND, to: Option<Layout>) {
+    unsafe {
+        let next = with_app(|a| {
+            let next = to.unwrap_or(match a.layout {
+                Layout::Viewer => Layout::Half,
+                Layout::Half => Layout::Full,
+                Layout::Full => Layout::Viewer,
+            });
+            a.layout = next;
+            a.settings.half_width = next == Layout::Half;
+            a.settings.start_maximized = next == Layout::Full;
+            a.mark_dirty();
+            next
+        });
+        if let Some(l) = next {
+            apply_layout(hwnd, l);
+        }
+    }
+}
+
 unsafe fn tray_menu(hwnd: HWND) {
     unsafe {
         let menu = CreatePopupMenu();
-        let open = wide("열기");
-        let exit = wide("완전 종료");
-        AppendMenuW(menu, MF_STRING, MENU_OPEN, open.as_ptr());
+        for (id, label) in [(MENU_OPEN, "열기"), (MENU_POPUP, "트레이 팝업  T"), (MENU_TRENDS, "추세 분석  G")] {
+            let w = wide(label);
+            AppendMenuW(menu, MF_STRING, id, w.as_ptr());
+        }
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
+        let exit = wide("완전 종료");
         AppendMenuW(menu, MF_STRING, MENU_EXIT, exit.as_ptr());
         let mut pt = POINT { x: 0, y: 0 };
         GetCursorPos(&mut pt);
@@ -158,6 +343,11 @@ unsafe fn tray_menu(hwnd: HWND) {
         DestroyMenu(menu);
         match cmd as usize {
             MENU_OPEN => show(hwnd, true),
+            MENU_POPUP => open_popup(hwnd),
+            MENU_TRENDS => {
+                with_app(|a| a.set_tab(Tab::Trends));
+                show(hwnd, true);
+            }
             MENU_EXIT => {
                 DestroyWindow(hwnd);
             }
@@ -166,7 +356,351 @@ unsafe fn tray_menu(hwnd: HWND) {
     }
 }
 
-unsafe fn paint_window(hwnd: HWND) {
+// ---- tray popup ----
+
+unsafe fn popup_rect(main: HWND) -> RECT {
+    unsafe {
+        let (dpi, hdip) = with_app(|a| (a.fonts.dpi as i32, screens::popup_height_dip(&a.snap))).unwrap_or((96, 300.0));
+        let (w, h) = (360 * dpi / 96, (hdip * dpi as f32 / 96.0) as i32);
+        let id = NOTIFYICONIDENTIFIER { cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: main, uID: 1, guidItem: std::mem::zeroed() };
+        let mut icon = RECT::default();
+        let anchor = if Shell_NotifyIconGetRect(&id, &mut icon) == 0 {
+            POINT { x: (icon.left + icon.right) / 2, y: icon.top }
+        } else {
+            let mut p = POINT { x: 0, y: 0 };
+            GetCursorPos(&mut p);
+            p
+        };
+        let mon = MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST);
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = size_of::<MONITORINFO>() as u32;
+        GetMonitorInfoW(mon, &mut mi);
+        let wa = mi.rcWork;
+        let gap = 8 * dpi / 96;
+        let x = (anchor.x - w / 2).clamp(wa.left + gap, wa.right - w - gap);
+        let y = if anchor.y > (wa.top + wa.bottom) / 2 { wa.bottom - h - gap } else { wa.top + gap };
+        RECT { left: x, top: y, right: x + w, bottom: y + h }
+    }
+}
+
+unsafe fn open_popup(main: HWND) {
+    unsafe {
+        if let Some(p) = with_app(|a| a.popup).filter(|p| !p.is_null()) {
+            SetForegroundWindow(p);
+            return;
+        }
+        let r = popup_rect(main);
+        let class = wide(POPUP_CLASS);
+        let p = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, class.as_ptr(), null(), WS_POPUP, r.left, r.top, r.right - r.left, r.bottom - r.top,
+            null_mut(), null_mut(), GetModuleHandleW(null()), null());
+        if p.is_null() {
+            return;
+        }
+        with_app(|a| {
+            a.popup = p;
+            a.collector_shown(); // the popup shows the top processes: read them while it is open
+        });
+        ShowWindow(p, SW_SHOW);
+        SetForegroundWindow(p);
+    }
+}
+
+unsafe fn close_popup() {
+    unsafe {
+        if let Some(p) = with_app(|a| a.popup).filter(|p| !p.is_null()) {
+            DestroyWindow(p);
+        }
+    }
+}
+
+unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // SAFETY: Windows calls this on the UI thread with the popup window.
+    unsafe {
+        match msg {
+            WM_PAINT => {
+                buffered_paint(hwnd, |hdc, w, h| {
+                    with_app(|a| {
+                        let s = a.effective_settings();
+                        a.popup_targets = screens::draw_popup(hdc, w, h, &a.fonts, &a.snap, &s);
+                    });
+                });
+                0
+            }
+            WM_ERASEBKGND => 1,
+            WM_LBUTTONDOWN => {
+                let (x, y) = ((lparam & 0xffff) as i16 as i32, ((lparam >> 16) & 0xffff) as i16 as i32);
+                if let Some(hit) = with_app(|a| ui::hit_at(&a.popup_targets, x, y)).flatten() {
+                    let main = with_app(|a| a.main).unwrap_or(null_mut());
+                    DestroyWindow(hwnd);
+                    on_hit(main, hit);
+                }
+                0
+            }
+            WM_KEYDOWN => {
+                match wparam as u16 {
+                    VK_ESCAPE | 0x54 => {
+                        DestroyWindow(hwnd);
+                    }
+                    0x47 => {
+                        let main = with_app(|a| a.main).unwrap_or(null_mut());
+                        DestroyWindow(hwnd);
+                        on_hit(main, Hit::OpenTrends);
+                    }
+                    _ => {}
+                }
+                0
+            }
+            WM_ACTIVATE => {
+                if (wparam & 0xffff) as u32 == WA_INACTIVE {
+                    DestroyWindow(hwnd);
+                }
+                0
+            }
+            WM_DESTROY => {
+                with_app(|a| {
+                    a.popup = null_mut();
+                    a.collector_shown();
+                });
+                0
+            }
+            _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+        }
+    }
+}
+
+// ---- input ----
+
+unsafe fn on_hit(hwnd: HWND, hit: Hit) {
+    unsafe {
+        let mut need_show = false;
+        let mut layout = None;
+        let mut hide = false;
+        let mut clear_search = false;
+        with_app(|a| match hit {
+            Hit::Tab(t) => a.set_tab(t),
+            Hit::Header(f) => a.ui.click_header(f),
+            Hit::Row(pid) => {
+                if a.ui.selected == Some(pid) {
+                    a.ui.detail_open = !a.ui.detail_open;
+                } else {
+                    a.ui.selected = Some(pid);
+                    a.ui.detail_open = true;
+                }
+            }
+            Hit::Filter(f) => {
+                a.ui.set_filter(f);
+                a.pending_filter = None;
+                a.settings.process_filter = f
+                    .and_then(|l| procview::slots(&a.snap.procs).into_iter().find(|s| s.luid == l))
+                    .map_or(settings::ALL.to_string(), |s| s.name);
+                a.mark_dirty();
+            }
+            Hit::ClearSearch => clear_search = true,
+            Hit::ToggleDetail => a.ui.detail_open = !a.ui.detail_open,
+            Hit::Setting(act) => {
+                if ui::apply(&mut a.settings, act) {
+                    if matches!(act, ui::SettingAction::ShowExternal) {
+                        a.external_override = None;
+                    }
+                    if let (ui::SettingAction::Refresh(_), Some(c)) = (act, &a.collector) {
+                        c.set_interval(Duration::from_millis(a.settings.refresh_interval_ms as u64));
+                    }
+                    if matches!(act, ui::SettingAction::GpuLimit(_) | ui::SettingAction::GpuLimitDefault | ui::SettingAction::PinLimit(_) | ui::SettingAction::PinLimitDefault) {
+                        let s = a.snap.clone();
+                        let limit = a.settings.gpu_temperature_limit_c;
+                        a.gpu_hot = s.gpus.iter().map(|g| alerts::is_hot(g.temp_c.map(f64::from), limit)).collect();
+                    }
+                    a.mark_dirty();
+                }
+                if !ui::tabs(a.show_external()).contains(&a.ui.tab) {
+                    a.ui.tab = Tab::Settings;
+                }
+            }
+            Hit::OpenProcesses => a.set_tab(Tab::Processes),
+            Hit::Status => a.set_tab(Tab::Settings),
+            Hit::LayoutCycle => layout = Some(None),
+            Hit::HideToTray => hide = true,
+            Hit::OpenProcess(pid, luid) => {
+                a.set_tab(Tab::Processes);
+                let slots = procview::slots(&a.snap.procs);
+                a.ui.set_filter(slots.iter().find(|s| s.luid == luid).map(|s| s.luid));
+                a.ui.search.clear();
+                clear_search = true;
+                a.ui.selected = Some(pid);
+                a.ui.detail_open = true;
+                a.reveal = true;
+                need_show = true;
+            }
+            Hit::OpenWindow => need_show = true,
+            Hit::OpenTrends => {
+                a.set_tab(Tab::Trends);
+                need_show = true;
+            }
+        });
+        if clear_search && let Some(s) = with_app(|a| a.search) {
+            SetWindowTextW(s, wide("").as_ptr());
+        }
+        if let Some(to) = layout {
+            cycle_layout(hwnd, to);
+        }
+        if hide {
+            show(hwnd, false);
+        }
+        if need_show {
+            show(hwnd, true);
+        }
+        InvalidateRect(hwnd, null(), 0);
+    }
+}
+
+/// Keys of the main window (and those the search box passes up). Returns true when handled.
+unsafe fn on_key(hwnd: HWND, vk: u16, from_search: bool) -> bool {
+    unsafe {
+        let ctrl = GetKeyState(VK_CONTROL as i32) < 0;
+        let shift = GetKeyState(VK_SHIFT as i32) < 0;
+        let digit = (0x30..=0x39).contains(&vk).then(|| (vk - 0x30) as usize);
+        if ctrl {
+            match (vk, digit) {
+                (_, Some(0)) => cycle_layout(hwnd, Some(Layout::Viewer)),
+                (_, Some(n)) => {
+                    with_app(|a| {
+                        if let Some(t) = ui::tabs(a.show_external()).get(n - 1) {
+                            a.set_tab(*t);
+                        }
+                    });
+                }
+                (0x46, _) => focus_search(hwnd), // Ctrl+F
+                _ => return false,
+            }
+            InvalidateRect(hwnd, null(), 0);
+            return true;
+        }
+        let in_table = with_app(|a| a.ui.tab == Tab::Processes).unwrap_or(false);
+        match vk {
+            VK_ESCAPE => {
+                let had_popup = with_app(|a| !a.popup.is_null()).unwrap_or(false);
+                if had_popup {
+                    close_popup();
+                } else {
+                    let cleared = with_app(|a| {
+                        let had_search = !a.ui.search.is_empty();
+                        (a.ui.escape(), had_search)
+                    });
+                    if let (Some((_, true)), Some(s)) = (cleared, with_app(|a| a.search)) {
+                        SetWindowTextW(s, wide("").as_ptr());
+                    }
+                    if from_search {
+                        SetFocus(hwnd);
+                    }
+                }
+            }
+            VK_UP | VK_DOWN | VK_HOME | VK_END | VK_PRIOR | VK_NEXT if in_table => {
+                with_app(|a| {
+                    let page = a.frame.visible_rows.max(1) as i32;
+                    let delta = match vk {
+                        VK_UP => -1,
+                        VK_DOWN => 1,
+                        VK_HOME => i32::MIN,
+                        VK_END => i32::MAX,
+                        VK_PRIOR => -page,
+                        _ => page,
+                    };
+                    let pids = a.frame.table_pids.clone();
+                    a.ui.move_selection(&pids, delta, a.frame.visible_rows);
+                });
+            }
+            VK_RETURN if in_table => {
+                with_app(|a| {
+                    if a.ui.selected.is_none() {
+                        let pids = a.frame.table_pids.clone();
+                        a.ui.move_selection(&pids, 1, a.frame.visible_rows);
+                    } else {
+                        a.ui.detail_open = !a.ui.detail_open;
+                    }
+                });
+                if from_search {
+                    SetFocus(hwnd);
+                }
+            }
+            _ if from_search => return false,
+            VK_OEM_2 if !shift => focus_search(hwnd), // '/'
+            VK_OEM_4 | VK_OEM_6 => {
+                let step = if vk == VK_OEM_4 { -1 } else { 1 };
+                with_app(|a| {
+                    let slots = procview::slots(&a.snap.procs);
+                    a.ui.cycle_filter(&slots, step);
+                });
+            }
+            0x30 => {
+                with_app(|a| a.ui.set_filter(None));
+            }
+            0x47 => {
+                // G: the trend analysis, and back
+                with_app(|a| {
+                    let t = if a.ui.tab == Tab::Trends { a.prev_tab } else { Tab::Trends };
+                    a.set_tab(t);
+                });
+            }
+            0x54 => open_popup(hwnd), // T
+            _ => return false,
+        }
+        InvalidateRect(hwnd, null(), 0);
+        true
+    }
+}
+
+unsafe fn focus_search(hwnd: HWND) {
+    unsafe {
+        with_app(|a| a.set_tab(Tab::Processes));
+        place_search(hwnd);
+        if let Some(s) = with_app(|a| a.search) {
+            SetFocus(s);
+            SendMessageW(s, EM_SETSEL, 0, -1);
+        }
+    }
+}
+
+/// Puts the search box where the last paint left room for it (processes tab only).
+unsafe fn place_search(hwnd: HWND) {
+    unsafe {
+        let Some((s, r, on)) = with_app(|a| (a.search, a.frame.search, a.ui.tab == Tab::Processes)) else { return };
+        match r.filter(|_| on) {
+            Some(r) => {
+                SetWindowPos(s, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            }
+            None => {
+                if GetFocus() == s {
+                    SetFocus(hwnd);
+                }
+                ShowWindow(s, SW_HIDE);
+            }
+        }
+    }
+}
+
+unsafe extern "system" fn search_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, _data: usize) -> LRESULT {
+    // SAFETY: the subclassed search box on the UI thread.
+    unsafe {
+        let parent = GetParent(hwnd);
+        match msg {
+            WM_KEYDOWN => {
+                let vk = wparam as u16;
+                let pass = matches!(vk, VK_ESCAPE | VK_UP | VK_DOWN | VK_RETURN | VK_PRIOR | VK_NEXT) || GetKeyState(VK_CONTROL as i32) < 0 && vk != 0x41 && vk != 0x43 && vk != 0x56 && vk != 0x58;
+                if pass && on_key(parent, vk, true) {
+                    return 0;
+                }
+            }
+            // no beep for the keys handled above
+            WM_CHAR if matches!(wparam as u32, 0x1b | 0x0d) => return 0,
+            _ => {}
+        }
+        DefSubclassProc(hwnd, msg, wparam, lparam)
+    }
+}
+
+// ---- painting ----
+
+unsafe fn buffered_paint(hwnd: HWND, draw: impl FnOnce(HDC, i32, i32)) {
     unsafe {
         let mut ps: PAINTSTRUCT = std::mem::zeroed();
         let hdc = BeginPaint(hwnd, &mut ps);
@@ -178,16 +712,40 @@ unsafe fn paint_window(hwnd: HWND) {
             let mem = CreateCompatibleDC(hdc);
             let bmp = CreateCompatibleBitmap(hdc, w, h);
             let old = SelectObject(mem, bmp as HGDIOBJ);
-            with_app(|a| {
-                let view = View { snap: &a.snap, hist: &a.hist, status: a.status() };
-                draw(mem, w, h, &a.fonts, &view);
-            });
+            draw(mem, w, h);
             BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
             SelectObject(mem, old);
             DeleteObject(bmp as HGDIOBJ);
             DeleteDC(mem);
         }
         EndPaint(hwnd, &ps);
+    }
+}
+
+unsafe fn paint_main(hwnd: HWND) {
+    unsafe {
+        buffered_paint(hwnd, |hdc, w, h| {
+            with_app(|a| {
+                let s = a.effective_settings();
+                let frame = screens::draw(hdc, w, h, &a.fonts, &a.view(&s));
+                a.frame = frame;
+            });
+        });
+        place_search(hwnd);
+        // after the table order is known: bring the selected row into view (from the tray popup)
+        let again = with_app(|a| {
+            if !a.reveal {
+                return false;
+            }
+            a.reveal = false;
+            let Some(i) = a.ui.selected.and_then(|p| a.frame.table_pids.iter().position(|x| *x == p)) else { return false };
+            let before = a.ui.scroll;
+            a.ui.ensure_visible(i, a.frame.visible_rows);
+            a.ui.scroll != before
+        });
+        if again == Some(true) {
+            InvalidateRect(hwnd, null(), 0);
+        }
     }
 }
 
@@ -208,21 +766,27 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             SAMPLE_MESSAGE => {
                 let update = with_app(|a| {
                     if !a.take() {
-                        return (None, false);
+                        return None;
                     }
                     let tip = tooltip(&a.snap);
                     let changed = tip != a.tip;
                     if changed {
                         a.tip = tip;
                     }
-                    (changed.then(|| (a.tray_icon, a.tip.clone())), a.shown)
-                });
-                if let Some((tip, shown)) = update {
+                    Some((changed.then(|| (a.tray_icon, a.tip.clone())), a.shown, a.popup))
+                })
+                .flatten();
+                if let Some((tip, shown, popup)) = update {
                     if let Some((icon, tip)) = tip {
                         Shell_NotifyIconW(NIM_MODIFY, &tray_data(hwnd, icon, &tip));
                     }
                     if shown {
                         InvalidateRect(hwnd, null(), 0);
+                    }
+                    if !popup.is_null() {
+                        let r = popup_rect(hwnd);
+                        SetWindowPos(popup, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+                        InvalidateRect(popup, null(), 0);
                     }
                 }
                 0
@@ -230,8 +794,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             TRAY_MESSAGE => {
                 match lparam as u32 {
                     WM_LBUTTONUP => {
-                        let shown = with_app(|a| a.shown).unwrap_or(false);
-                        show(hwnd, !shown || IsIconic(hwnd) != 0);
+                        // a shown window comes to the front (or out of the taskbar); a hidden one opens the popup
+                        if IsWindowVisible(hwnd) != 0 {
+                            show(hwnd, true);
+                        } else {
+                            open_popup(hwnd);
+                        }
                     }
                     WM_RBUTTONUP => tray_menu(hwnd),
                     _ => {}
@@ -242,8 +810,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 show(hwnd, true);
                 0
             }
+            WM_TIMER if wparam == SAVE_TIMER => {
+                KillTimer(hwnd, SAVE_TIMER);
+                with_app(App::save);
+                0
+            }
             WM_PAINT => {
-                paint_window(hwnd);
+                paint_main(hwnd);
                 0
             }
             WM_ERASEBKGND => 1,
@@ -251,13 +824,70 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 InvalidateRect(hwnd, null(), 0);
                 0
             }
+            WM_LBUTTONDOWN => {
+                let (x, y) = ((lparam & 0xffff) as i16 as i32, ((lparam >> 16) & 0xffff) as i16 as i32);
+                if let Some(hit) = with_app(|a| ui::hit_at(&a.frame.targets, x, y)).flatten() {
+                    on_hit(hwnd, hit);
+                } else {
+                    SetFocus(hwnd);
+                }
+                0
+            }
+            WM_MOUSEWHEEL => {
+                let delta = ((wparam >> 16) & 0xffff) as i16 as i32;
+                with_app(|a| {
+                    if a.ui.tab == Tab::Processes {
+                        let total = a.frame.table_pids.len();
+                        a.ui.scroll_by(-delta / 40, total, a.frame.visible_rows);
+                    }
+                });
+                InvalidateRect(hwnd, null(), 0);
+                0
+            }
+            WM_KEYDOWN => {
+                if on_key(hwnd, wparam as u16, false) {
+                    0
+                } else {
+                    DefWindowProcW(hwnd, msg, wparam, lparam)
+                }
+            }
+            WM_COMMAND => {
+                if (wparam & 0xffff) == SEARCH_ID && ((wparam >> 16) & 0xffff) as u32 == EN_CHANGE {
+                    let s = lparam as HWND;
+                    let mut buf = [0u16; 256];
+                    let n = GetWindowTextW(s, buf.as_mut_ptr(), buf.len() as i32).max(0) as usize;
+                    let text = String::from_utf16_lossy(&buf[..n]);
+                    with_app(|a| {
+                        if a.ui.search != text {
+                            a.ui.search = text;
+                            a.ui.scroll = 0;
+                        }
+                    });
+                    InvalidateRect(hwnd, null(), 0);
+                }
+                0
+            }
+            WM_CTLCOLOREDIT => {
+                let hdc = wparam as HDC;
+                SetBkColor(hdc, PAPER);
+                SetTextColor(hdc, crate::paint::FG);
+                with_app(|a| a.edit_brush).unwrap_or(null_mut()) as LRESULT
+            }
             WM_CLOSE => {
-                show(hwnd, false); // the close button keeps it in the notification area; the tray menu exits
+                // the close button keeps it in the notification area unless the setting says otherwise
+                if with_app(|a| a.settings.close_to_tray).unwrap_or(true) {
+                    show(hwnd, false);
+                } else {
+                    DestroyWindow(hwnd);
+                }
                 0
             }
             WM_DPICHANGED => {
                 let dpi = (wparam & 0xffff) as u32;
-                with_app(|a| a.fonts = Fonts::new(dpi));
+                with_app(|a| {
+                    a.fonts = Fonts::new(dpi);
+                    SendMessageW(a.search, WM_SETFONT, a.fonts.normal as WPARAM, 0);
+                });
                 let r = &*(lparam as *const RECT);
                 SetWindowPos(hwnd, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
                 0
@@ -265,10 +895,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             WM_GETMINMAXINFO => {
                 let info = &mut *(lparam as *mut MINMAXINFO);
                 let dpi = GetDpiForWindow(hwnd).max(96) as i32;
-                info.ptMinTrackSize = POINT { x: 480 * dpi / 96, y: 360 * dpi / 96 };
+                info.ptMinTrackSize = POINT { x: 560 * dpi / 96, y: 420 * dpi / 96 };
                 0
             }
             WM_DESTROY => {
+                close_popup();
+                KillTimer(hwnd, SAVE_TIMER);
+                with_app(App::save);
                 if let Some(icon) = with_app(|a| a.tray_icon) {
                     Shell_NotifyIconW(NIM_DELETE, &tray_data(hwnd, icon, ""));
                 }
@@ -280,6 +913,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     }
 }
 
+fn store_for(o: &Options) -> (Store, Option<PathBuf>) {
+    match &o.settings_dir {
+        Some(d) => (Store { dir: PathBuf::from(d) }, None),
+        None => {
+            let (dir, import) = settings::default_dirs();
+            (Store { dir }, import)
+        }
+    }
+}
+
 pub fn run(o: Options) -> i32 {
     if let Some(path) = &o.screenshot {
         return screenshot(&o, path);
@@ -287,7 +930,7 @@ pub fn run(o: Options) -> i32 {
     // SAFETY: standard Win32 setup on the thread that runs the message loop; every handle is checked.
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let class = wide(CLASS);
+        let class = wide(MAIN_CLASS);
 
         // one instance per session: a second start brings the first one's window up
         let mutex_name = wide(if o.demo { "Local\\IronRust.Demo" } else { "Local\\IronRust.SingleInstance" });
@@ -305,45 +948,104 @@ pub fn run(o: Options) -> i32 {
         let big = icon_from_ico(APP_ICON, GetSystemMetrics(SM_CXICON));
         let small = icon_from_ico(APP_ICON, GetSystemMetrics(SM_CXSMICON));
         let tray_icon = icon_from_ico(TRAY_ICON, GetSystemMetrics(SM_CXSMICON));
+        let cursor = LoadCursorW(null_mut(), IDC_ARROW);
         let wc = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(wndproc),
             hInstance: instance,
             lpszClassName: class.as_ptr(),
-            hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+            hCursor: cursor,
             hIcon: big,
             hIconSm: small,
             ..std::mem::zeroed()
         };
-        if RegisterClassExW(&wc) == 0 {
+        let pclass = wide(POPUP_CLASS);
+        let pc = WNDCLASSEXW {
+            cbSize: size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(popup_proc),
+            hInstance: instance,
+            lpszClassName: pclass.as_ptr(),
+            hCursor: cursor,
+            style: CS_DROPSHADOW,
+            ..std::mem::zeroed()
+        };
+        if RegisterClassExW(&wc) == 0 || RegisterClassExW(&pc) == 0 {
             return 1;
         }
 
+        let (store, import) = store_for(&o);
+        let loaded = store.load(import.as_deref());
+        let settings = loaded.settings;
+        let layout = o.layout.unwrap_or(if settings.start_maximized {
+            Layout::Full
+        } else if settings.half_width {
+            Layout::Half
+        } else {
+            Layout::Viewer
+        });
+        let mut ui_settings = settings.clone();
+        if let Some(e) = o.external_devices {
+            ui_settings.show_external_devices = e;
+        }
+        let ui = Ui::new(&ui_settings, o.tab);
+        let pending_filter = (settings.process_filter != settings::ALL).then(|| settings.process_filter.clone());
+        let refresh = Duration::from_millis(settings.refresh_interval_ms as u64);
         APP.with(|a| {
             *a.borrow_mut() = Some(App {
                 collector: None,
                 demo: o.demo,
                 snap: Snapshot::default(),
+                sampled: false,
                 hist: History::default(),
                 fonts: Fonts::new(dpi),
+                main: null_mut(),
                 shown: false,
+                popup: null_mut(),
+                popup_targets: Vec::new(),
+                search: null_mut(),
+                edit_brush: CreateSolidBrush(PAPER),
                 tip: "IRON".into(),
                 tray_icon,
                 taskbar_created: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
+                prev_tab: if ui.tab == Tab::Trends { Tab::Overview } else { ui.tab },
+                ui,
+                settings,
+                store,
+                notes: loaded.notes,
+                frame: Frame::default(),
+                pending_filter,
+                reveal: false,
+                pins: PinMonitor::default(),
+                last_pin_id: None,
+                gpu_hot: Vec::new(),
+                layout,
+                layout_applied: false,
+                external_override: o.external_devices,
             })
         });
 
-        let title = wide(&if o.demo { format!("{TITLE} · 데모 데이터") } else { TITLE.to_string() });
-        let hwnd = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
-            o.size.0 * dpi as i32 / 96, o.size.1 * dpi as i32 / 96, null_mut(), null_mut(), instance, null());
+        let title = wide(&if o.demo { format!("{TITLE} · 모의 데이터") } else { TITLE.to_string() });
+        let hwnd = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
+            1100 * dpi as i32 / 96, 820 * dpi as i32 / 96, null_mut(), null_mut(), instance, null());
         if hwnd.is_null() {
             return 1;
         }
+        let edit_class = wide("EDIT");
+        let search = CreateWindowExW(0, edit_class.as_ptr(), null(), WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL as u32, 0, 0, 10, 10, hwnd,
+            SEARCH_ID as HMENU, instance, null());
+        SetWindowSubclass(search, Some(search_proc), 1, 0);
+        with_app(|a| {
+            a.main = hwnd;
+            a.search = search;
+            SendMessageW(search, WM_SETFONT, a.fonts.normal as WPARAM, 0);
+            SendMessageW(search, EM_SETLIMITTEXT, 120, 0);
+        });
         Shell_NotifyIconW(NIM_ADD, &tray_data(hwnd, tray_icon, "IRON"));
         let target = hwnd as usize; // a window handle may be posted to from any thread
         let collector = Collector::start(o.demo, !o.tray, move || {
             PostMessageW(target as HWND, SAMPLE_MESSAGE, 0, 0);
         });
+        collector.set_interval(refresh);
         with_app(|a| a.collector = Some(collector));
         show(hwnd, !o.tray);
 
@@ -352,21 +1054,41 @@ pub fn run(o: Options) -> i32 {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+        let brush = with_app(|a| a.edit_brush);
         APP.with(|a| a.borrow_mut().take()); // stops the sampling thread: NVML shutdown and counters closed before exit
+        if let Some(b) = brush {
+            DeleteObject(b as HGDIOBJ);
+        }
         0
     }
 }
 
-/// Draws one frame into a 32-bit DIB and writes it as a bottom-up 24-bit BMP. Real data: a minute is not waited for;
-/// three samples one second apart give CPU % and the process table.
+/// Draws one screen into a 32-bit DIB and writes it as a bottom-up 24-bit BMP. Real data: three samples one second
+/// apart give CPU % and the process table; mock data: a minute of history. The processes screen selects its first row
+/// so the detail shows.
 fn screenshot(o: &Options, path: &str) -> i32 {
-    let (w, h) = (o.size.0 * o.dpi as i32 / 96, o.size.1 * o.dpi as i32 / 96);
     let mut hist = History::default();
+    let mut pins = PinMonitor::default();
+    let mut last_id = None;
+    let mut settings = Settings::default();
+    if let Some(e) = o.external_devices {
+        settings.show_external_devices = e;
+    }
+    if matches!(o.tab, Some(Tab::Power | Tab::Devices)) {
+        settings.show_external_devices = true;
+    }
+    let mut add = |s: &Snapshot, hist: &mut History| {
+        hist.add(s);
+        if let Some(w) = &s.wireview {
+            pins.add(Some(&w.pins_a), settings.pin_current_limit_a, PinStep::between(last_id, w.sample_id));
+            last_id = w.sample_id;
+        }
+    };
     let snap = if o.demo {
         let mut last = Snapshot::default();
         for t in 0..HISTORY as u64 {
             last = demo(t);
-            hist.add(&last);
+            add(&last, &mut hist);
         }
         last
     } else {
@@ -374,18 +1096,35 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         let mut last = Snapshot::default();
         for i in 0..3 {
             if i > 0 {
-                std::thread::sleep(std::time::Duration::from_secs(1));
+                std::thread::sleep(Duration::from_secs(1));
             }
             last = sensors.sample(true);
-            hist.add(&last);
+            add(&last, &mut hist);
         }
         last
     };
-    let gpus = snap.gpus.len();
-    let status = match (o.demo, gpus) {
-        (true, _) => "데모 데이터 (실측 아님) · 스크린샷".to_string(),
-        (false, 0) => "NVIDIA GPU 없음 · 스크린샷".to_string(),
-        (false, n) => format!("NVML GPU {n}개 · 스크린샷"),
+    // the popup is as tall as its content, like the real one
+    let size = if o.popup { (360, screens::popup_height_dip(&snap).ceil() as i32) } else { o.size };
+    let (w, h) = (size.0 * o.dpi as i32 / 96, size.1 * o.dpi as i32 / 96);
+    let mut ui = Ui::new(&settings, o.tab);
+    if ui.tab == Tab::Processes {
+        let t = procview::table(&snap.procs, None, "", settings.show_software_adapter, ui.sort);
+        ui.selected = t.rows.first().map(|r| r.pid);
+    }
+    let gpu_hot: Vec<bool> = snap.gpus.iter().map(|g| alerts::is_hot(g.temp_c.map(f64::from), settings.gpu_temperature_limit_c)).collect();
+    let phase = if snap.gpus.is_empty() { Phase::NoDevice } else { Phase::Ready };
+    let view = View {
+        snap: &snap,
+        hist: &hist,
+        ui: &ui,
+        settings: &settings,
+        status: alerts::status(phase, gpu_hot.contains(&true), pins.alert),
+        gpu_hot,
+        pin_alert: pins.alert,
+        pin_over: pins.over_readings(),
+        refresh: if o.demo { "모의 데이터 (실측 아님) · 스크린샷".into() } else { "스크린샷".into() },
+        settings_path: "(스크린샷: 설정 파일 사용 안 함)".into(),
+        notes: &[],
     };
     // SAFETY: a memory DC and a DIB section owned here; the pixel pointer is valid until the bitmap is deleted.
     unsafe {
@@ -404,7 +1143,11 @@ fn screenshot(o: &Options, path: &str) -> i32 {
             return 1;
         }
         let old = SelectObject(dc, bmp as HGDIOBJ);
-        draw(dc, w, h, &fonts, &View { snap: &snap, hist: &hist, status });
+        if o.popup {
+            screens::draw_popup(dc, w, h, &fonts, &snap, &settings);
+        } else {
+            screens::draw(dc, w, h, &fonts, &view);
+        }
         GdiFlush();
         let px = std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize);
         let ok = write_bmp(path, w, h, px).is_ok();

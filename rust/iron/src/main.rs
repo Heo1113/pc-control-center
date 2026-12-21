@@ -4,22 +4,44 @@
 //! local AI workloads.
 //!
 //!   iron.exe                      window and tray icon, 1 s updates (5 s while hidden, without the process table)
-//!   iron.exe --tray               start hidden in the notification area
+//!   iron.exe --tray | --minimized start hidden in the notification area
 //!   iron.exe --demo               synthetic data (title says so), for screens without an NVIDIA GPU
-//!   iron.exe --screenshot F.bmp [--size 1100x760] [--dpi 96]   draw once to a BMP file and exit (no window)
+//!   iron.exe --source mock        the same as --demo (IRON's option)
+//!   iron.exe --tab processes      start on a tab (overview, processes, trends, power, devices, settings)
+//!   iron.exe --layout half        start layout for this run (viewer, half, full)
+//!   iron.exe --settings-dir DIR   keep settings.json in DIR
+//!   iron.exe --external-devices on|off   show or hide the power and devices tabs for this run
+//!   iron.exe --screenshot F.bmp [--tab T | --popup] [--size 1100x820] [--dpi 96]   draw once to a BMP file and exit (no window)
 #![windows_subsystem = "windows"]
 #![cfg_attr(not(windows), allow(dead_code))]
 
 #[cfg(windows)]
 mod collector;
 mod model;
+mod alerts;
+mod procview;
+mod settings;
+mod ui;
 #[cfg(windows)]
 mod paint;
+#[cfg(windows)]
+mod screens;
 #[cfg(windows)]
 mod sensors;
 mod wddm;
 #[cfg(windows)]
 mod win;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Layout {
+    /// 1,100 × 820 DIP, centered on the work area (smaller when the work area is).
+    #[default]
+    Viewer,
+    /// The left half of the work area.
+    Half,
+    /// Maximized.
+    Full,
+}
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Options {
@@ -28,18 +50,51 @@ pub struct Options {
     pub screenshot: Option<String>,
     pub size: (i32, i32),
     pub dpi: u32,
+    pub tab: Option<ui::Tab>,
+    pub layout: Option<Layout>,
+    pub settings_dir: Option<String>,
+    pub external_devices: Option<bool>,
+    /// Screenshot the tray popup in place of the window.
+    pub popup: bool,
 }
 
 pub fn parse(args: &[String]) -> Result<Options, String> {
-    let mut o = Options { size: (1100, 760), dpi: 96, ..Options::default() };
+    let mut o = Options { size: (1100, 820), dpi: 96, ..Options::default() };
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        match a.as_str() {
-            "--tray" => o.tray = true,
+        let mut next = |what: &str| it.next().cloned().ok_or(format!("{a} needs {what}"));
+        match a.to_ascii_lowercase().as_str() {
+            "--tray" | "--minimized" => o.tray = true,
             "--demo" => o.demo = true,
-            "--screenshot" => o.screenshot = Some(it.next().ok_or("--screenshot needs a file")?.clone()),
+            "--source" => match next("real|mock")?.to_ascii_lowercase().as_str() {
+                "real" => o.demo = false,
+                "mock" => o.demo = true,
+                v => return Err(format!("--source {v}: real or mock")),
+            },
+            "--tab" => {
+                let v = next("a tab")?;
+                o.tab = Some(ui::Tab::from_key(&v).ok_or(format!("--tab {v}: overview|processes|trends|power|devices|settings"))?);
+            }
+            "--layout" => {
+                o.layout = Some(match next("viewer|half|full")?.to_ascii_lowercase().as_str() {
+                    "viewer" => Layout::Viewer,
+                    "half" => Layout::Half,
+                    "full" => Layout::Full,
+                    v => return Err(format!("--layout {v}: viewer, half or full")),
+                })
+            }
+            "--settings-dir" => o.settings_dir = Some(next("a folder")?).filter(|d| !d.is_empty()),
+            "--external-devices" => {
+                o.external_devices = Some(match next("on|off")?.to_ascii_lowercase().as_str() {
+                    "on" => true,
+                    "off" => false,
+                    v => return Err(format!("--external-devices {v}: on or off")),
+                })
+            }
+            "--screenshot" => o.screenshot = Some(next("a file")?),
+            "--popup" => o.popup = true,
             "--size" => {
-                let v = it.next().ok_or("--size needs WxH")?;
+                let v = next("WxH")?;
                 let (w, h) = v.split_once('x').ok_or("--size needs WxH")?;
                 o.size = (w.parse().map_err(|_| "bad --size")?, h.parse().map_err(|_| "bad --size")?);
                 if o.size.0 < 200 || o.size.1 < 200 || o.size.0 > 8000 || o.size.1 > 8000 {
@@ -47,7 +102,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                 }
             }
             "--dpi" => {
-                o.dpi = it.next().ok_or("--dpi needs a number")?.parse().map_err(|_| "bad --dpi")?;
+                o.dpi = next("a number")?.parse().map_err(|_| "bad --dpi")?;
                 if !(48..=480).contains(&o.dpi) {
                     return Err("--dpi out of range (48..480)".into());
                 }
@@ -87,7 +142,12 @@ mod tests {
 
     #[test]
     fn options_parse() {
-        assert_eq!(parse(&args("")).unwrap(), Options { size: (1100, 760), dpi: 96, ..Options::default() });
+        assert_eq!(parse(&args("")).unwrap(), Options { size: (1100, 820), dpi: 96, ..Options::default() });
+        let o = parse(&args("--source mock --tab Processes --layout half --settings-dir s --external-devices on --minimized")).unwrap();
+        assert!(o.demo && o.tray);
+        assert_eq!((o.tab, o.layout, o.settings_dir.as_deref(), o.external_devices), (Some(ui::Tab::Processes), Some(Layout::Half), Some("s"), Some(true)));
+        assert!(parse(&args("--source fake")).is_err());
+        assert!(parse(&args("--tab nowhere")).is_err());
         let o = parse(&args("--tray --demo --screenshot a.bmp --size 800x600 --dpi 144")).unwrap();
         assert!(o.tray && o.demo);
         assert_eq!((o.screenshot.as_deref(), o.size, o.dpi), (Some("a.bmp"), (800, 600), 144));

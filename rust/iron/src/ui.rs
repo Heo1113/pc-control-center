@@ -1,0 +1,295 @@
+//! The window's state and what a click or key does (IRON's ShellViewModel commands), without Windows calls so the
+//! rules are tested on any platform. Drawing records click targets (`Hit`) as it goes; the window looks them up.
+
+use crate::procview::{self, Field, Slot, Sort, DEFAULT_SORT};
+use crate::settings::{Settings, GPU_LIMIT_RANGE, PIN_LIMIT_RANGE, REFRESH_RANGE, TARIFF_MAX};
+use crate::wddm::Luid;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Overview,
+    Processes,
+    Trends,
+    Power,
+    Devices,
+    Settings,
+}
+
+impl Tab {
+    pub fn key(self) -> &'static str {
+        match self {
+            Tab::Overview => "overview",
+            Tab::Processes => "processes",
+            Tab::Trends => "trends",
+            Tab::Power => "power",
+            Tab::Devices => "devices",
+            Tab::Settings => "settings",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<Tab> {
+        [Tab::Overview, Tab::Processes, Tab::Trends, Tab::Power, Tab::Devices, Tab::Settings].into_iter().find(|t| t.key().eq_ignore_ascii_case(s))
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Tab::Overview => "01  계측",
+            Tab::Processes => "02  프로세스",
+            Tab::Trends => "03  추세 분석",
+            Tab::Power => "전력 · WireView",
+            Tab::Devices => "외부 장치",
+            Tab::Settings => "설정",
+        }
+    }
+}
+
+/// The tabs in order; power and devices only while external devices are shown.
+pub fn tabs(show_external: bool) -> Vec<Tab> {
+    let mut v = vec![Tab::Overview, Tab::Processes, Tab::Trends];
+    if show_external {
+        v.extend([Tab::Power, Tab::Devices]);
+    }
+    v.push(Tab::Settings);
+    v
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SettingAction {
+    CloseToTray,
+    ShowSoftware,
+    ShowExternal,
+    Flux,
+    GpuLimit(f64),
+    GpuLimitDefault,
+    PinLimit(f64),
+    PinLimitDefault,
+    Tariff(f64),
+    TariffClear,
+    Refresh(f64),
+}
+
+/// Something on screen that answers a click.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hit {
+    Tab(Tab),
+    Header(Field),
+    Row(u32),
+    Filter(Option<Luid>),
+    ClearSearch,
+    ToggleDetail,
+    Setting(SettingAction),
+    /// The overview's "전체 보기 →": the processes tab.
+    OpenProcesses,
+    /// The header status: diagnostics (in settings).
+    Status,
+    LayoutCycle,
+    HideToTray,
+    /// A process in the tray popup: open the window on it, filtered to its GPU.
+    OpenProcess(u32, Luid),
+    OpenWindow,
+    OpenTrends,
+}
+
+/// A rectangle (left, top, right, bottom) in client pixels and what it does.
+pub type Target = ((i32, i32, i32, i32), Hit);
+
+pub fn hit_at(targets: &[Target], x: i32, y: i32) -> Option<Hit> {
+    // later targets are drawn on top
+    targets.iter().rev().find(|((l, t, r, b), _)| x >= *l && x < *r && y >= *t && y < *b).map(|(_, h)| *h)
+}
+
+/// The window's own state (not saved, except what goes into the settings).
+#[derive(Debug)]
+pub struct Ui {
+    pub tab: Tab,
+    pub sort: Sort,
+    pub filter: Option<Luid>,
+    pub search: String,
+    pub selected: Option<u32>,
+    pub detail_open: bool,
+    /// First table row shown (mouse wheel and keyboard move it).
+    pub scroll: usize,
+}
+
+impl Ui {
+    pub fn new(s: &Settings, tab: Option<Tab>) -> Ui {
+        let mut tab = tab.or_else(|| Tab::from_key(&s.last_tab)).unwrap_or(Tab::Overview);
+        if !tabs(s.show_external_devices).contains(&tab) {
+            tab = Tab::Overview;
+        }
+        Ui { tab, sort: DEFAULT_SORT, filter: None, search: String::new(), selected: None, detail_open: true, scroll: 0 }
+    }
+
+    pub fn set_filter(&mut self, filter: Option<Luid>) {
+        if self.filter != filter {
+            self.filter = filter;
+            self.sort = DEFAULT_SORT; // IRON resets the order when the GPU changes
+            self.scroll = 0;
+        }
+    }
+
+    pub fn click_header(&mut self, f: Field) {
+        self.sort = self.sort.clicked(f);
+    }
+
+    /// Moves the selection by `delta` rows in `pids` (the table in order); i32::MIN / MAX go to the first / last row.
+    pub fn move_selection(&mut self, pids: &[u32], delta: i32, visible_rows: usize) {
+        if pids.is_empty() {
+            self.selected = None;
+            return;
+        }
+        let cur = self.selected.and_then(|p| pids.iter().position(|x| *x == p));
+        let next = match (cur, delta) {
+            (_, i32::MIN) => 0,
+            (_, i32::MAX) => pids.len() - 1,
+            (None, d) if d < 0 => pids.len() - 1,
+            (None, _) => 0,
+            (Some(c), d) => (c as i64 + d as i64).clamp(0, pids.len() as i64 - 1) as usize,
+        };
+        self.selected = Some(pids[next]);
+        self.ensure_visible(next, visible_rows);
+    }
+
+    pub fn ensure_visible(&mut self, index: usize, visible_rows: usize) {
+        let visible = visible_rows.max(1);
+        if index < self.scroll {
+            self.scroll = index;
+        } else if index >= self.scroll + visible {
+            self.scroll = index + 1 - visible;
+        }
+    }
+
+    pub fn scroll_by(&mut self, rows: i32, total: usize, visible_rows: usize) {
+        let max = total.saturating_sub(visible_rows.max(1));
+        self.scroll = (self.scroll as i64 + rows as i64).clamp(0, max as i64) as usize;
+    }
+
+    /// Esc: closes what is open, one thing at a time (search first, then the filter), and reports whether it did.
+    pub fn escape(&mut self) -> bool {
+        if !self.search.is_empty() {
+            self.search.clear();
+            return true;
+        }
+        if self.filter.is_some() {
+            self.set_filter(None);
+            return true;
+        }
+        false
+    }
+
+    pub fn cycle_filter(&mut self, slots: &[Slot], step: i32) {
+        self.set_filter(procview::cycle(slots, self.filter, step));
+    }
+}
+
+/// A setting change from the settings screen; returns whether the settings changed.
+pub fn apply(s: &mut Settings, a: SettingAction) -> bool {
+    let before = s.clone();
+    let step = |v: f64, d: f64| ((v + d) * 10.0).round() / 10.0;
+    match a {
+        SettingAction::CloseToTray => s.close_to_tray = !s.close_to_tray,
+        SettingAction::ShowSoftware => s.show_software_adapter = !s.show_software_adapter,
+        SettingAction::ShowExternal => s.show_external_devices = !s.show_external_devices,
+        SettingAction::Flux => s.flux_enabled = !s.flux_enabled,
+        SettingAction::GpuLimit(d) => s.gpu_temperature_limit_c = step(s.gpu_temperature_limit_c, d).clamp(GPU_LIMIT_RANGE.0, GPU_LIMIT_RANGE.1),
+        SettingAction::GpuLimitDefault => s.gpu_temperature_limit_c = 72.0,
+        SettingAction::PinLimit(d) => s.pin_current_limit_a = step(s.pin_current_limit_a, d).clamp(PIN_LIMIT_RANGE.0, PIN_LIMIT_RANGE.1),
+        SettingAction::PinLimitDefault => s.pin_current_limit_a = 7.0,
+        SettingAction::Tariff(d) => s.tariff_krw_per_kwh = Some((s.tariff_krw_per_kwh.unwrap_or(0.0) + d).clamp(0.0, TARIFF_MAX)),
+        SettingAction::TariffClear => s.tariff_krw_per_kwh = None,
+        SettingAction::Refresh(d) => s.refresh_interval_ms = (s.refresh_interval_ms + d).clamp(REFRESH_RANGE.0, REFRESH_RANGE.1),
+    }
+    *s != before
+}
+
+/// "₩1,234/h" from the GPU board power and the tariff; None without a tariff (nothing is assumed).
+pub fn hourly_cost(power_w: Option<f64>, tariff: Option<f64>) -> Option<String> {
+    let krw = power_w? / 1000.0 * tariff?;
+    let whole = krw.round() as i64;
+    let digits = whole.abs().to_string();
+    let mut grouped = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(c);
+    }
+    Some(format!("₩{grouped}/h"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tabs_follow_the_external_devices_setting() {
+        assert_eq!(tabs(false), vec![Tab::Overview, Tab::Processes, Tab::Trends, Tab::Settings]);
+        assert_eq!(tabs(true).len(), 6);
+        let mut s = Settings { last_tab: "power".into(), ..Settings::default() };
+        assert_eq!(Ui::new(&s, None).tab, Tab::Overview, "power is hidden without external devices");
+        s.show_external_devices = true;
+        assert_eq!(Ui::new(&s, None).tab, Tab::Power);
+        assert_eq!(Ui::new(&s, Some(Tab::Trends)).tab, Tab::Trends);
+    }
+
+    #[test]
+    fn hits_take_the_topmost_target() {
+        let t = vec![((0, 0, 100, 100), Hit::OpenWindow), ((10, 10, 20, 20), Hit::ClearSearch)];
+        assert_eq!(hit_at(&t, 15, 15), Some(Hit::ClearSearch));
+        assert_eq!(hit_at(&t, 50, 50), Some(Hit::OpenWindow));
+        assert_eq!(hit_at(&t, 100, 50), None);
+    }
+
+    #[test]
+    fn selection_moves_and_keeps_in_view() {
+        let s = Settings::default();
+        let mut ui = Ui::new(&s, None);
+        let pids = [1, 2, 3, 4, 5];
+        ui.move_selection(&pids, 1, 2);
+        assert_eq!(ui.selected, Some(1));
+        ui.move_selection(&pids, i32::MAX, 2);
+        assert_eq!((ui.selected, ui.scroll), (Some(5), 3));
+        ui.move_selection(&pids, -1, 2);
+        ui.move_selection(&pids, -1, 2);
+        assert_eq!((ui.selected, ui.scroll), (Some(3), 2));
+        ui.move_selection(&pids, i32::MIN, 2);
+        assert_eq!((ui.selected, ui.scroll), (Some(1), 0));
+        ui.scroll_by(10, 5, 2);
+        assert_eq!(ui.scroll, 3);
+    }
+
+    #[test]
+    fn escape_clears_search_then_filter() {
+        let mut ui = Ui::new(&Settings::default(), None);
+        ui.search = "py".into();
+        ui.filter = Some(7);
+        assert!(ui.escape());
+        assert_eq!((ui.search.as_str(), ui.filter), ("", Some(7)));
+        assert!(ui.escape());
+        assert_eq!(ui.filter, None);
+        assert!(!ui.escape());
+    }
+
+    #[test]
+    fn settings_steps_stay_in_range() {
+        let mut s = Settings::default();
+        assert!(apply(&mut s, SettingAction::GpuLimit(30.0)));
+        assert_eq!(s.gpu_temperature_limit_c, 95.0);
+        assert!(!apply(&mut s, SettingAction::GpuLimit(1.0)), "already at the maximum");
+        apply(&mut s, SettingAction::PinLimit(-0.1));
+        assert_eq!(s.pin_current_limit_a, 6.9);
+        apply(&mut s, SettingAction::Tariff(150.0));
+        assert_eq!(s.tariff_krw_per_kwh, Some(150.0));
+        apply(&mut s, SettingAction::TariffClear);
+        assert_eq!(s.tariff_krw_per_kwh, None);
+        apply(&mut s, SettingAction::Refresh(-10_000.0));
+        assert_eq!(s.refresh_interval_ms, 500.0);
+    }
+
+    #[test]
+    fn cost_needs_a_tariff() {
+        assert_eq!(hourly_cost(Some(450.0), None), None);
+        assert_eq!(hourly_cost(Some(450.0), Some(150.0)).as_deref(), Some("₩68/h"));
+        assert_eq!(hourly_cost(Some(9_000_000.0), Some(150.0)).as_deref(), Some("₩1,350,000/h"));
+    }
+}
