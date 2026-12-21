@@ -229,7 +229,7 @@ fn overview(c: &mut Canvas, body: RECT, v: &View) {
         let x_ded = x_sh - c.px(80.0);
         let x_gpu = x_ded - c.px(84.0);
         let name_r = x_gpu - c.px(130.0);
-        c.text(c.fonts.normal, FG, rect(area.left, yy, name_r - c.px(8.0), yy + row_h - c.px(4.0)), &p.name, LEFT);
+        c.text(c.fonts.normal, FG, rect(area.left, yy, name_r - c.px(8.0), yy + row_h - c.px(4.0)), &crate::procview::display_name(p), LEFT);
         let bw = ((name_r - c.px(8.0) - area.left) as f64 * p.shown.dedicated.unwrap_or(0) as f64 / max as f64) as i32;
         c.fill(rect(area.left, yy + row_h - c.px(4.0), area.left + bw, yy + row_h - c.px(2.0)), ACCENT);
         c.text(c.fonts.small, MUTED, rect(name_r, yy, x_gpu, yy + row_h), &p.shown.adapter, LEFT);
@@ -795,7 +795,7 @@ pub fn draw_popup(hdc: HDC, width: i32, height: i32, fonts: &Fonts, s: &Snapshot
             any = true;
             let r = rect(x0, y, x1, y + c.px(22.0));
             c.text(c.fonts.small, MUTED, rect(x0, y, x0 + c.px(110.0), y + c.px(22.0)), &p.shown.adapter, LEFT);
-            c.text(c.fonts.normal, FG, rect(x0 + c.px(110.0), y, x1 - c.px(70.0), y + c.px(22.0)), &p.name, LEFT);
+            c.text(c.fonts.normal, FG, rect(x0 + c.px(110.0), y, x1 - c.px(70.0), y + c.px(22.0)), &crate::procview::display_name(p), LEFT);
             c.text(c.fonts.normal, FG, rect(x1 - c.px(70.0), y, x1, y + c.px(22.0)), &opt_bytes(p.shown.dedicated), RIGHT);
             c.hit(r, Hit::OpenProcess(p.pid, p.shown.luid));
             y += c.px(24.0);
