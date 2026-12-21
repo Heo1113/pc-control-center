@@ -1,8 +1,8 @@
 [package]
-name = "iron-lite"
+name = "iron"
 version = "0.1.0"
 edition = "2024"
-description = "IRON lite: a native Win32 Rust prototype of IRON's core view (CPU, RAM, NVIDIA GPU, per-process GPU memory)"
+description = "IRON in Rust: native Win32 port of the WPF IRON hardware monitor (in progress)"
 publish = false
 
 [target.'cfg(windows)'.dependencies]

@@ -54,14 +54,14 @@ if (-not $SkipRust) {
     $candidates.Add([ordered]@{ label = 'Rust Win32 (트레이)'; exe = 'rust-tray/rust-tray.exe'; args = @('--tray') })
     $candidates.Add([ordered]@{ label = 'Rust egui/wgpu (창)'; exe = 'rust-egui/rust-egui.exe'; args = @() })
 
-    # the Rust prototype of IRON's core view (rust/iron-lite): real readers, the same window size as IRON
-    cargo build --release --locked --manifest-path (Join-Path $root 'rust/iron-lite/Cargo.toml') --target x86_64-pc-windows-msvc `
+    # IRON in Rust (rust/iron, the port in progress): real readers, the same window size as IRON
+    cargo build --release --locked --manifest-path (Join-Path $root 'rust/iron/Cargo.toml') --target x86_64-pc-windows-msvc `
         --target-dir (Join-Path $work 'cargo')
-    if ($LASTEXITCODE -ne 0) { throw "cargo build iron-lite failed ($LASTEXITCODE)" }
-    New-Item -ItemType Directory -Force -Path (Join-Path $Kit 'iron-lite') | Out-Null
-    Copy-Item (Join-Path $work 'cargo/x86_64-pc-windows-msvc/release/iron-lite.exe') (Join-Path $Kit 'iron-lite')
-    $candidates.Add([ordered]@{ label = 'IRON lite Rust (창)'; exe = 'iron-lite/iron-lite.exe'; args = @() })
-    $candidates.Add([ordered]@{ label = 'IRON lite Rust (트레이)'; exe = 'iron-lite/iron-lite.exe'; args = @('--tray') })
+    if ($LASTEXITCODE -ne 0) { throw "cargo build iron failed ($LASTEXITCODE)" }
+    New-Item -ItemType Directory -Force -Path (Join-Path $Kit 'iron') | Out-Null
+    Copy-Item (Join-Path $work 'cargo/x86_64-pc-windows-msvc/release/iron.exe') (Join-Path $Kit 'iron')
+    $candidates.Add([ordered]@{ label = 'IRON Rust (창)'; exe = 'iron/iron.exe'; args = @() })
+    $candidates.Add([ordered]@{ label = 'IRON Rust (트레이)'; exe = 'iron/iron.exe'; args = @('--tray') })
 }
 
 $candidates | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $Kit 'candidates.json') -Encoding utf8

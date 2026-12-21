@@ -1,7 +1,8 @@
 //! What one sample holds, the last minute of history, and the text shown for it. No Windows calls here, so all of it is
 //! tested on any platform.
 
-use std::collections::{HashMap, VecDeque};
+use crate::wddm::{AdapterShare, ProcessRow};
+use std::collections::VecDeque;
 
 /// One NVIDIA GPU as NVML reports it. A field is None when NVML did not give it (unsupported or failed), never zero.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -15,15 +16,6 @@ pub struct GpuReading {
     pub power_w: Option<f32>,
 }
 
-/// One process's GPU memory from the WDDM counters "GPU Process Memory", summed over its adapters.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ProcGpuMemory {
-    pub pid: u32,
-    pub name: String,
-    pub dedicated: u64,
-    pub shared: u64,
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     /// CPU busy share of the whole machine since the previous sample; None on the first sample.
@@ -33,12 +25,17 @@ pub struct Snapshot {
     pub commit_used: u64,
     pub commit_limit: u64,
     pub gpus: Vec<GpuReading>,
-    /// Largest dedicated use first. Empty when the counters were not read (hidden window) or are missing.
-    pub procs: Vec<ProcGpuMemory>,
+    /// Processes holding GPU memory, one row each (the adapter with most dedicated memory shown), largest dedicated
+    /// first. Empty when the counters were not read (hidden window) or are missing.
+    pub procs: Vec<ProcessRow>,
     /// Why there is no NVML GPU row (no NVIDIA driver, init failed …); None when NVML works.
     pub nvml_note: Option<String>,
     /// Why there is no process table; None when the counters work.
     pub proc_note: Option<String>,
+    /// Which counters the process table comes from (Local/Non Local preferred), shown above it.
+    pub proc_basis: Option<&'static str>,
+    /// Why adapters show by LUID instead of a name (DXGI failed); None when named.
+    pub adapters_note: Option<String>,
 }
 
 pub const HISTORY: usize = 60;
@@ -82,37 +79,6 @@ impl History {
     }
 }
 
-/// "pid_1234_luid_0x00000000_0x0000C2A1_phys_0" (the instance name of "GPU Process Memory") → 1234.
-pub fn pid_from_instance(instance: &str) -> Option<u32> {
-    let rest = instance.strip_prefix("pid_")?;
-    let digits = rest.split('_').next()?;
-    digits.parse().ok()
-}
-
-/// Sums each process's counter instances (one per adapter) into one row, largest dedicated first, then by PID.
-/// `dedicated` and `shared` are (instance name, bytes) pairs from the two counters; negative values (a counter error)
-/// are dropped. `name_of` gives the program name of a PID.
-pub fn aggregate(dedicated: &[(String, i64)], shared: &[(String, i64)], mut name_of: impl FnMut(u32) -> String) -> Vec<ProcGpuMemory> {
-    let mut by_pid: HashMap<u32, (u64, u64)> = HashMap::new();
-    for (instance, bytes) in dedicated {
-        if let (Some(pid), Ok(b)) = (pid_from_instance(instance), u64::try_from(*bytes)) {
-            by_pid.entry(pid).or_default().0 += b;
-        }
-    }
-    for (instance, bytes) in shared {
-        if let (Some(pid), Ok(b)) = (pid_from_instance(instance), u64::try_from(*bytes)) {
-            by_pid.entry(pid).or_default().1 += b;
-        }
-    }
-    let mut rows: Vec<ProcGpuMemory> = by_pid
-        .into_iter()
-        .filter(|(pid, (d, s))| *pid != 0 && (*d > 0 || *s > 0))
-        .map(|(pid, (dedicated, shared))| ProcGpuMemory { pid, name: name_of(pid), dedicated, shared })
-        .collect();
-    rows.sort_by(|a, b| b.dedicated.cmp(&a.dedicated).then(b.shared.cmp(&a.shared)).then(a.pid.cmp(&b.pid)));
-    rows
-}
-
 const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 const MIB: f64 = 1024.0 * 1024.0;
 
@@ -125,6 +91,20 @@ pub fn bytes(b: u64) -> String {
         "<1 MB".to_string()
     } else {
         format!("{:.0} MB", f / MIB)
+    }
+}
+
+/// A counter value that was not read shows "—", never 0 (IRON-04).
+pub fn opt_bytes(b: Option<u64>) -> String {
+    b.map_or_else(|| "—".to_string(), bytes)
+}
+
+/// Engine load of one process on its adapter: "93% Compute", "0%" when idle, "—" when not read.
+pub fn engine_text(util: Option<f64>, engine: &str) -> String {
+    match util {
+        None => "—".to_string(),
+        Some(v) if engine.is_empty() => format!("{v:.0}%"),
+        Some(v) => format!("{v:.0}% {engine}"),
     }
 }
 
@@ -144,7 +124,7 @@ pub fn opt_pct(v: Option<f32>) -> String {
 /// The notification area tooltip: at most 127 UTF-16 units (NOTIFYICONDATAW.szTip), cut at a line end when longer.
 pub fn tooltip(s: &Snapshot) -> String {
     let mut lines = vec![
-        "IRON lite".to_string(),
+        "IRON".to_string(),
         format!("CPU {} · RAM {}", opt_pct(s.cpu_pct), used_of(s.ram_used, s.ram_total)),
     ];
     for g in &s.gpus {
@@ -200,45 +180,40 @@ pub fn demo(tick: u64) -> Snapshot {
                 power_w: Some(22.5),
             },
         ],
-        procs: vec![
-            ProcGpuMemory { pid: 18_204, name: "ollama_llama_server.exe".into(), dedicated: gib(vram0 - 2.2), shared: gib(0.4) },
-            ProcGpuMemory { pid: 9_120, name: "python.exe".into(), dedicated: gib(1.3), shared: gib(0.2) },
-            ProcGpuMemory { pid: 4_412, name: "chrome.exe".into(), dedicated: gib(0.45), shared: gib(0.3) },
-            ProcGpuMemory { pid: 2_096, name: "dwm.exe".into(), dedicated: gib(0.31), shared: gib(0.05) },
-            ProcGpuMemory { pid: 7_788, name: "Code.exe".into(), dedicated: 180 << 20, shared: 64 << 20 },
-            ProcGpuMemory { pid: 11_032, name: "explorer.exe".into(), dedicated: 96 << 20, shared: 12 << 20 },
-        ],
+        procs: [
+            (18_204, "ollama_llama_server.exe", gib(vram0 - 2.2), gib(0.4), Some(93.0), "Compute"),
+            (9_120, "python.exe", gib(1.3), gib(0.2), Some(4.0), "Compute"),
+            (4_412, "chrome.exe", gib(0.45), gib(0.3), Some(2.5), "3D"),
+            (2_096, "dwm.exe", gib(0.31), gib(0.05), Some(6.0), "3D"),
+            (7_788, "Code.exe", 180 << 20, 64 << 20, Some(0.0), ""),
+            (11_032, "explorer.exe", 96 << 20, 12 << 20, None, ""),
+        ]
+        .into_iter()
+        .map(|(pid, name, dedicated, shared, util, engine)| ProcessRow {
+            pid,
+            name: name.into(),
+            shown: AdapterShare {
+                adapter: "RTX 4090 (데모)".into(),
+                luid: 0xC2A1,
+                dedicated: Some(dedicated),
+                shared: Some(shared),
+                util,
+                engine,
+                software: false,
+            },
+            others: Vec::new(),
+        })
+        .collect(),
         nvml_note: None,
         proc_note: None,
+        proc_basis: Some("데모 데이터"),
+        adapters_note: None,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn pid_is_read_from_the_counter_instance_name() {
-        assert_eq!(pid_from_instance("pid_1234_luid_0x00000000_0x0000C2A1_phys_0"), Some(1234));
-        assert_eq!(pid_from_instance("pid_0_luid_0x0_0x1_phys_0"), Some(0));
-        assert_eq!(pid_from_instance("_Total"), None);
-        assert_eq!(pid_from_instance("pid_x_luid"), None);
-    }
-
-    #[test]
-    fn instances_of_one_process_are_summed_and_sorted_by_dedicated() {
-        let ded = vec![
-            ("pid_10_luid_0x0_0xA_phys_0".to_string(), 100),
-            ("pid_10_luid_0x0_0xB_phys_0".to_string(), 50),
-            ("pid_20_luid_0x0_0xA_phys_0".to_string(), 500),
-            ("pid_30_luid_0x0_0xA_phys_0".to_string(), -1), // counter error: dropped
-            ("pid_0_luid_0x0_0xA_phys_0".to_string(), 900), // idle "process": dropped
-        ];
-        let sh = vec![("pid_10_luid_0x0_0xA_phys_0".to_string(), 7), ("pid_40_luid_0x0_0xA_phys_0".to_string(), 3)];
-        let rows = aggregate(&ded, &sh, |pid| format!("p{pid}"));
-        let got: Vec<_> = rows.iter().map(|r| (r.pid, r.dedicated, r.shared, r.name.as_str())).collect();
-        assert_eq!(got, vec![(20, 500, 0, "p20"), (10, 150, 7, "p10"), (40, 0, 3, "p40")]);
-    }
 
     #[test]
     fn sizes_read_in_gb_from_0_9_gb() {
@@ -276,13 +251,17 @@ mod tests {
         }
         let tip = tooltip(&s);
         assert!(tip.encode_utf16().count() <= 127, "{tip}");
-        assert!(tip.starts_with("IRON lite\nCPU "));
+        assert!(tip.starts_with("IRON\nCPU "));
         assert!(!tip.ends_with('\n'));
     }
 
     #[test]
     fn a_missing_value_reads_na_not_zero() {
         assert_eq!(opt_pct(None), "N/A");
+        assert_eq!(opt_bytes(None), "—");
+        assert_eq!(engine_text(None, ""), "—");
+        assert_eq!(engine_text(Some(0.0), ""), "0%");
+        assert_eq!(engine_text(Some(93.04), "Compute"), "93% Compute");
         assert_eq!(percent(1, 0), None);
     }
 }

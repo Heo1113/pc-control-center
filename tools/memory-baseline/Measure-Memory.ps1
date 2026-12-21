@@ -11,7 +11,9 @@
   Per run: the first -WarmupSeconds are not counted, then a sample every -SampleSeconds until -Minutes in total:
     - Private MB      the process's private committed memory (PrivateMemorySize64, Task Manager's "Commit size")
     - Working set MB  the physical memory it holds now (shared pages included)
-    - GPU dedicated / shared MB   the WDDM counters "GPU Process Memory(pid_N_*)" — on a PC with a GPU only; N/A otherwise
+    - GPU dedicated / shared MB   the WDDM counters "GPU Process Memory(pid_N_*)" — on a PC with a GPU only; N/A otherwise.
+                      Dedicated also counts surfaces other processes own, so it can overstate a process's own use
+    - GPU local MB    "Local Usage" of the same counter set: what IRON shows per process (its own allocations)
     - CPU %           of the whole machine over the counted part
     - handles, threads, GDI and USER objects at the end
   The summary is the median of each candidate's runs. A program that exits early is reported with its exit code, never
@@ -44,12 +46,12 @@ function Join-ProcessArguments([string[]]$Items) {
 function Get-GpuMemoryMb([int]$ProcessId) {
     # WDDM per-process counters (instances "pid_<N>_luid_..._phys_<n>"); missing on a machine without a GPU driver
     try {
-        $set = Get-Counter -Counter "\GPU Process Memory(pid_$($ProcessId)_*)\Dedicated Usage", "\GPU Process Memory(pid_$($ProcessId)_*)\Shared Usage" -ErrorAction Stop
-        $dedicated = ($set.CounterSamples | Where-Object Path -like '*dedicated usage' | Measure-Object CookedValue -Sum).Sum
-        $shared = ($set.CounterSamples | Where-Object Path -like '*shared usage' | Measure-Object CookedValue -Sum).Sum
-        return @([Math]::Round($dedicated / 1MB, 1), [Math]::Round($shared / 1MB, 1))
+        $base = "\GPU Process Memory(pid_$($ProcessId)_*)"
+        $set = Get-Counter -Counter "$base\Dedicated Usage", "$base\Shared Usage", "$base\Local Usage" -ErrorAction Stop
+        $sum = { param($name) ($set.CounterSamples | Where-Object Path -like "*\$name" | Measure-Object CookedValue -Sum).Sum }
+        return @([Math]::Round((& $sum 'dedicated usage') / 1MB, 1), [Math]::Round((& $sum 'shared usage') / 1MB, 1), [Math]::Round((& $sum 'local usage') / 1MB, 1))
     } catch {
-        return @($null, $null)
+        return @($null, $null, $null)
     }
 }
 
@@ -88,7 +90,7 @@ for ($r = 1; $r -le $Rounds; $r++) {
         $warmEnd = [DateTime]::UtcNow.AddSeconds($WarmupSeconds)
         $exitCode = $null
         $cpu0 = $null; $t0 = $null; $cpu1 = $null; $t1 = $null
-        $private = @(); $working = @(); $gpuDed = @(); $gpuShared = @()
+        $private = @(); $working = @(); $gpuDed = @(); $gpuShared = @(); $gpuLocal = @()
         $last = $null
         while ([DateTime]::UtcNow -lt $end) {
             Start-Sleep -Seconds $SampleSeconds
@@ -101,11 +103,11 @@ for ($r = 1; $r -le $Rounds; $r++) {
             $pm = [Math]::Round($p.PrivateMemorySize64 / 1MB, 1)
             $ws = [Math]::Round($p.WorkingSet64 / 1MB, 1)
             $gpu = Get-GpuMemoryMb $p.Id
-            $private += $pm; $working += $ws; $gpuDed += $gpu[0]; $gpuShared += $gpu[1]
+            $private += $pm; $working += $ws; $gpuDed += $gpu[0]; $gpuShared += $gpu[1]; $gpuLocal += $gpu[2]
             $gdi = $null; $user = $null
             try { $gdi = [MemoryBaseline.Native]::GetGuiResources($handle, 0); $user = [MemoryBaseline.Native]::GetGuiResources($handle, 1) } catch { }
             $last = [pscustomobject]@{ Handles = $p.HandleCount; Threads = $p.Threads.Count; Gdi = $gdi; User = $user }
-            $samples.Add([pscustomobject]@{ Label = $c.label; Round = $r; Time = $now.ToString('o'); PrivateMb = $pm; WorkingSetMb = $ws; GpuDedicatedMb = $gpu[0]; GpuSharedMb = $gpu[1] })
+            $samples.Add([pscustomobject]@{ Label = $c.label; Round = $r; Time = $now.ToString('o'); PrivateMb = $pm; WorkingSetMb = $ws; GpuDedicatedMb = $gpu[0]; GpuSharedMb = $gpu[1]; GpuLocalMb = $gpu[2] })
         }
 
         if (-not $p.HasExited) {
@@ -122,6 +124,7 @@ for ($r = 1; $r -le $Rounds; $r++) {
             WorkingSetMb = Get-Median $working
             GpuDedicatedMb = Get-Median $gpuDed
             GpuSharedMb = Get-Median $gpuShared
+            GpuLocalMb = Get-Median $gpuLocal
             CpuPct = if ($span -gt 0) { [Math]::Round(($cpu1 - $cpu0) / $span / $logical * 100, 3) } else { $null }
             Handles = $last.Handles; Threads = $last.Threads; Gdi = $last.Gdi; User = $last.User
         })
@@ -140,6 +143,7 @@ $summary = foreach ($c in $candidates) {
         WorkingSetMb = Get-Median ($s.WorkingSetMb)
         GpuDedicatedMb = Get-Median ($s.GpuDedicatedMb)
         GpuSharedMb = Get-Median ($s.GpuSharedMb)
+        GpuLocalMb = Get-Median ($s.GpuLocalMb)
         CpuPct = Get-Median ($s.CpuPct)
         Handles = Get-Median ($s.Handles)
         Gdi = Get-Median ($s.Gdi)
@@ -168,9 +172,9 @@ if ($env:GITHUB_STEP_SUMMARY) {
         ''
         "GPU: $(Na $machine.Gpu) · 논리 프로세서 $logical"
         ''
-        '| 대상 | 성공 | Private MB | Working set MB | GPU 전용 MB | GPU 공유 MB | CPU % | 핸들 | GDI | 비고 |'
-        '|---|---|---|---|---|---|---|---|---|---|'
+        '| 대상 | 성공 | Private MB | Working set MB | GPU 전용 MB | GPU 공유 MB | GPU Local MB | CPU % | 핸들 | GDI | 비고 |'
+        '|---|---|---|---|---|---|---|---|---|---|---|'
     ) + ($summary | ForEach-Object {
-        "| $($_.Label) | $($_.Runs) | $(Na $_.PrivateMb) | $(Na $_.WorkingSetMb) | $(Na $_.GpuDedicatedMb) | $(Na $_.GpuSharedMb) | $(Na $_.CpuPct) | $(Na $_.Handles) | $(Na $_.Gdi) | $($_.Note) |"
+        "| $($_.Label) | $($_.Runs) | $(Na $_.PrivateMb) | $(Na $_.WorkingSetMb) | $(Na $_.GpuDedicatedMb) | $(Na $_.GpuSharedMb) | $(Na $_.GpuLocalMb) | $(Na $_.CpuPct) | $(Na $_.Handles) | $(Na $_.Gdi) | $($_.Note) |"
     }) | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
 }

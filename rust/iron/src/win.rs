@@ -1,5 +1,6 @@
 //! The window, the notification area icon, the timer and the screenshot mode.
 
+use crate::collector::Collector;
 use crate::model::{demo, tooltip, History, Snapshot, HISTORY};
 use crate::paint::{draw, Fonts, View};
 use crate::sensors::Sensors;
@@ -14,14 +15,13 @@ use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, SetProcess
 use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-const CLASS: &str = "IronLite.Main";
-const TIMER_ID: usize = 1;
+const CLASS: &str = "IronRust.Main";
 const TRAY_MESSAGE: u32 = WM_APP + 1;
 const SHOW_MESSAGE: u32 = WM_APP + 2; // from a second start: bring the window up
+const SAMPLE_MESSAGE: u32 = WM_APP + 3; // from the sampling thread: new samples are waiting
 const MENU_OPEN: usize = 1;
 const MENU_EXIT: usize = 2;
-const SHOWN_MS: u32 = 1000;
-const HIDDEN_MS: u32 = 5000;
+pub const TITLE: &str = "IRON · Rust";
 
 static APP_ICON: &[u8] = include_bytes!("../../../src/Iron.App/Assets/iron.ico");
 static TRAY_ICON: &[u8] = include_bytes!("../../../src/Iron.App/Assets/tray-on-dark.ico");
@@ -31,9 +31,8 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 struct App {
-    sensors: Option<Sensors>, // None with --demo
-    tick: u64,
-    last: Option<std::time::Instant>,
+    collector: Option<Collector>, // started once the window exists
+    demo: bool,
     snap: Snapshot,
     hist: History,
     fonts: Fonts,
@@ -52,19 +51,25 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 }
 
 impl App {
-    fn sample(&mut self) {
-        self.tick += 1;
-        self.last = Some(std::time::Instant::now());
-        self.snap = match &mut self.sensors {
-            Some(s) => s.sample(self.shown),
-            None => demo(self.tick),
-        };
-        self.hist.add(&self.snap);
+    /// Takes the samples the thread sent; true when there was one.
+    fn take(&mut self) -> bool {
+        let Some(c) = &self.collector else { return false };
+        let new = c.take();
+        for s in &new {
+            self.hist.add(s);
+        }
+        match new.into_iter().last() {
+            Some(s) => {
+                self.snap = s;
+                true
+            }
+            None => false,
+        }
     }
 
     fn status(&self) -> String {
         let every = if self.shown { "1초 갱신" } else { "5초 갱신" };
-        if self.sensors.is_none() {
+        if self.demo {
             return format!("데모 데이터 (실측 아님) · {every}");
         }
         match self.snap.gpus.len() {
@@ -118,25 +123,23 @@ fn tray_data(hwnd: HWND, icon: HICON, tip: &str) -> NOTIFYICONDATAW {
 /// SAFETY (for the unsafe fns below): called on the UI thread with the app's own window.
 unsafe fn show(hwnd: HWND, visible: bool) {
     unsafe {
-        with_app(|a| a.shown = visible);
+        with_app(|a| {
+            a.shown = visible;
+            // shown: a sample with the process table comes at once instead of at the next tick
+            if let Some(c) = &a.collector {
+                c.set_shown(visible);
+            }
+        });
         if visible {
             ShowWindow(hwnd, SW_SHOW);
             if IsIconic(hwnd) != 0 {
                 ShowWindow(hwnd, SW_RESTORE);
             }
             SetForegroundWindow(hwnd);
-            // fresh numbers and the process table at once, not after the next tick (unless a sample was just taken:
-            // CPU % over a few milliseconds would be noise)
-            with_app(|a| {
-                if a.last.is_none_or(|t| t.elapsed().as_millis() >= 500) {
-                    a.sample();
-                }
-            });
             InvalidateRect(hwnd, null(), 0);
         } else {
             ShowWindow(hwnd, SW_HIDE);
         }
-        SetTimer(hwnd, TIMER_ID, if visible { SHOWN_MS } else { HIDDEN_MS }, None);
     }
 }
 
@@ -202,9 +205,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             return 0;
         }
         match msg {
-            WM_TIMER => {
+            SAMPLE_MESSAGE => {
                 let update = with_app(|a| {
-                    a.sample();
+                    if !a.take() {
+                        return (None, false);
+                    }
                     let tip = tooltip(&a.snap);
                     let changed = tip != a.tip;
                     if changed {
@@ -285,7 +290,7 @@ pub fn run(o: Options) -> i32 {
         let class = wide(CLASS);
 
         // one instance per session: a second start brings the first one's window up
-        let mutex_name = wide(if o.demo { "Local\\IronLite.Demo" } else { "Local\\IronLite.SingleInstance" });
+        let mutex_name = wide(if o.demo { "Local\\IronRust.Demo" } else { "Local\\IronRust.SingleInstance" });
         let _mutex = CreateMutexW(null(), 0, mutex_name.as_ptr());
         if GetLastError() == ERROR_ALREADY_EXISTS {
             let other = FindWindowW(class.as_ptr(), null());
@@ -316,27 +321,30 @@ pub fn run(o: Options) -> i32 {
 
         APP.with(|a| {
             *a.borrow_mut() = Some(App {
-                sensors: (!o.demo).then(Sensors::new),
-                tick: 0,
-                last: None,
+                collector: None,
+                demo: o.demo,
                 snap: Snapshot::default(),
                 hist: History::default(),
                 fonts: Fonts::new(dpi),
                 shown: false,
-                tip: "IRON lite".into(),
+                tip: "IRON".into(),
                 tray_icon,
                 taskbar_created: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
             })
         });
 
-        let title = wide(if o.demo { "IRON lite · 데모 데이터" } else { "IRON lite" });
+        let title = wide(&if o.demo { format!("{TITLE} · 데모 데이터") } else { TITLE.to_string() });
         let hwnd = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
             o.size.0 * dpi as i32 / 96, o.size.1 * dpi as i32 / 96, null_mut(), null_mut(), instance, null());
         if hwnd.is_null() {
             return 1;
         }
-        with_app(App::sample); // the first CPU sample only sets the baseline
-        Shell_NotifyIconW(NIM_ADD, &tray_data(hwnd, tray_icon, "IRON lite"));
+        Shell_NotifyIconW(NIM_ADD, &tray_data(hwnd, tray_icon, "IRON"));
+        let target = hwnd as usize; // a window handle may be posted to from any thread
+        let collector = Collector::start(o.demo, !o.tray, move || {
+            PostMessageW(target as HWND, SAMPLE_MESSAGE, 0, 0);
+        });
+        with_app(|a| a.collector = Some(collector));
         show(hwnd, !o.tray);
 
         let mut msg: MSG = std::mem::zeroed();
@@ -344,7 +352,7 @@ pub fn run(o: Options) -> i32 {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
-        APP.with(|a| a.borrow_mut().take()); // NVML shutdown and counter close before exit
+        APP.with(|a| a.borrow_mut().take()); // stops the sampling thread: NVML shutdown and counters closed before exit
         0
     }
 }

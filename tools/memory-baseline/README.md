@@ -12,7 +12,7 @@ IRON을 Rust로 다시 만들 가치가 있는지 판단하려고, **같은 측�
 | 빈 WPF compressed / plain (창 / 트레이) | 창 1개 + 트레이 아이콘 + 1초 타이머뿐인 WPF 앱. .NET + WPF의 고정 비용 하한 |
 | Rust Win32 (창 / 트레이) | 같은 일을 하는 Rust + Win32 API 앱. Rust로 갔을 때의 하한 |
 | Rust egui/wgpu (창) | Rust GUI 툴킷(egui, GPU 렌더링)을 쓰면 하한이 얼마나 올라가는지 |
-| IRON lite Rust (창 / 트레이) | `rust/iron-lite`: IRON 핵심 화면(CPU·RAM·NVIDIA GPU·GPU 메모리 상위 프로세스)의 Rust 시제품 |
+| IRON Rust (창 / 트레이) | `rust/iron`: 진행 중인 IRON Rust 이식본 (CPU·RAM·NVIDIA GPU·어댑터별 GPU 메모리 상위 프로세스) |
 
 "IRON − 빈 WPF"는 IRON 자체 기능이 쓰는 몫이고, "빈 WPF − Rust"는 런타임·UI 프레임워크를 바꿔서 줄일 수 있는 최대치입니다.
 Rust로 다시 만들어도 IRON 기능 몫(센서 라이브러리, 데이터, 그래프)은 상당 부분 남습니다.
@@ -22,6 +22,7 @@ Rust로 다시 만들어도 IRON 기능 몫(센서 라이브러리, 데이터, �
 - **Private MB**: 프로세스 전용 커밋 메모리 (작업 관리자의 "커밋 크기"). 시스템 RAM을 실제로 점유하는 쪽에 가장 가까운 값
 - **Working set MB**: 지금 물리 메모리에 올라 있는 양 (공유 DLL 페이지 포함)
 - **GPU dedicated / shared MB**: WDDM 카운터 `GPU Process Memory`. 로컬 AI 모델과 VRAM을 나눠 쓰는 몫. GPU가 없는 CI에서는 N/A
+- **GPU local MB**: 같은 카운터의 `Local Usage`. IRON이 프로세스별로 표시하는 값입니다. Dedicated Usage는 다른 프로세스가 소유한 표면도 포함해 실제보다 크게 나올 수 있어 함께 기록합니다
 - CPU %(기계 전체 기준), 핸들, 스레드, GDI/USER 개체
 
 각 실행의 처음 60초(워밍업)는 제외하고 5초마다 표본을 잡아 중앙값을 냅니다. 후보는 라운드마다 번갈아 실행합니다.

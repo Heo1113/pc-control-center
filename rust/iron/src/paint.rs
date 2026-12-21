@@ -1,7 +1,7 @@
 //! Draws the whole window with GDI into a device context: header, one card per source (CPU, RAM, each NVIDIA GPU) with
 //! its last minute, and the processes holding the most GPU memory. Colors are IRON's light theme (Theme/Final.xaml).
 
-use crate::model::{bytes, opt_pct, used_of, History, Snapshot, HISTORY};
+use crate::model::{bytes, engine_text, opt_bytes, opt_pct, used_of, History, Snapshot, HISTORY};
 use std::collections::VecDeque;
 use windows_sys::Win32::Foundation::{COLORREF, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
@@ -157,7 +157,7 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, view: &View) {
     // header
     let head_h = p.px(40.0);
     p.fill(0, 0, width, head_h, HEAD);
-    p.text(fonts.bold, INK, RECT { left: p.px(16.0), top: 0, right: width / 2, bottom: head_h }, "IRON lite", DT_VCENTER | DT_LEFT);
+    p.text(fonts.bold, INK, RECT { left: p.px(16.0), top: 0, right: width / 2, bottom: head_h }, "IRON", DT_VCENTER | DT_LEFT);
     p.text(fonts.small, SHADE, RECT { left: width / 3, top: 0, right: width - p.px(16.0), bottom: head_h }, &view.status, DT_VCENTER | RIGHT);
 
     // cards
@@ -254,20 +254,33 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, view: &View) {
         y += p.px(20.0);
     }
 
-    // processes by GPU memory
+    if let Some(note) = &snap.adapters_note {
+        p.text(fonts.small, MUTED, RECT { left: m, top: y, right: width - m, bottom: y + p.px(18.0) }, &format!("GPU 이름: {note}"), DT_LEFT);
+        y += p.px(20.0);
+    }
+
+    // processes by GPU memory, one row each on the adapter where they hold the most dedicated memory
     let (l, r) = (m, width - m);
     p.text(fonts.bold, FG, RECT { left: l, top: y, right: r, bottom: y + p.px(22.0) }, "GPU 메모리 상위 프로세스", DT_LEFT);
-    p.text(fonts.small, MUTED, RECT { left: l, top: y, right: r, bottom: y + p.px(22.0) }, "WDDM 전용·공유 할당 (어댑터 합계)", RIGHT);
+    p.text(fonts.small, MUTED, RECT { left: l + p.px(200.0), top: y, right: r, bottom: y + p.px(22.0) }, snap.proc_basis.unwrap_or(""), RIGHT);
     y += p.px(26.0);
-    let (x_pid, x_ded, x_sh) = (r - p.px(250.0), r - p.px(130.0), r - p.px(12.0));
+    // columns from the right: engine, shared, dedicated, GPU, PID; the name takes the rest
+    let x_eng = r - p.px(12.0);
+    let x_sh = x_eng - p.px(120.0);
+    let x_ded = x_sh - p.px(84.0);
+    let x_gpu = x_ded - p.px(84.0);
+    let x_pid = x_gpu - p.px(150.0);
+    let x_name = x_pid - p.px(64.0);
     p.fill(l, y, r, y + p.px(24.0), SHADE);
     let head = |left: i32, right: i32, s: &str, f: DRAW_TEXT_FORMAT| {
         p.text(fonts.small, FG, RECT { left, top: y, right, bottom: y + p.px(24.0) }, s, f | DT_VCENTER);
     };
-    head(l + p.px(12.0), x_pid - p.px(70.0), "프로세스", DT_LEFT);
-    head(x_pid - p.px(70.0), x_pid, "PID", RIGHT);
-    head(x_pid, x_ded, "전용", RIGHT);
+    head(l + p.px(12.0), x_name, "프로세스", DT_LEFT);
+    head(x_name, x_pid, "PID", RIGHT);
+    head(x_pid + p.px(16.0), x_gpu, "GPU", DT_LEFT);
+    head(x_gpu, x_ded, "전용", RIGHT);
     head(x_ded, x_sh, "공유", RIGHT);
+    head(x_sh, x_eng, "엔진", RIGHT);
     y += p.px(24.0);
 
     if let Some(note) = &snap.proc_note {
@@ -279,22 +292,28 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, view: &View) {
         return;
     }
     let row_h = p.px(26.0);
-    let max = snap.procs.iter().map(|x| x.dedicated).max().unwrap_or(0).max(1);
+    let max = snap.procs.iter().filter_map(|x| x.shown.dedicated).max().unwrap_or(0).max(1);
     for (i, proc) in snap.procs.iter().enumerate() {
         if y + row_h > height - m {
             break;
         }
         p.fill(l, y, r, y + row_h, if i % 2 == 0 { PAPER } else { BG });
-        let bar_r = x_pid - p.px(80.0);
-        let bar_w = ((bar_r - l - p.px(12.0)) as f64 * proc.dedicated as f64 / max as f64) as i32;
+        let bar_r = x_name - p.px(8.0);
+        let bar_w = ((bar_r - l - p.px(12.0)) as f64 * proc.shown.dedicated.unwrap_or(0) as f64 / max as f64) as i32;
         p.fill(l + p.px(12.0), y + row_h - p.px(5.0), l + p.px(12.0) + bar_w, y + row_h - p.px(2.0), ACCENT);
-        let cell = |left: i32, right: i32, s: &str, f: DRAW_TEXT_FORMAT| {
-            p.text(fonts.normal, FG, RECT { left, top: y, right, bottom: y + row_h - p.px(3.0) }, s, f | DT_VCENTER);
+        let cell = |left: i32, right: i32, s: &str, f: DRAW_TEXT_FORMAT, color: COLORREF| {
+            p.text(fonts.normal, color, RECT { left, top: y, right, bottom: y + row_h - p.px(3.0) }, s, f | DT_VCENTER);
         };
-        cell(l + p.px(12.0), x_pid - p.px(80.0), &proc.name, DT_LEFT);
-        cell(x_pid - p.px(80.0), x_pid, &proc.pid.to_string(), RIGHT);
-        cell(x_pid, x_ded, &bytes(proc.dedicated), RIGHT);
-        cell(x_ded, x_sh, &bytes(proc.shared), RIGHT);
+        let gpu = match proc.others.len() {
+            0 => proc.shown.adapter.clone(),
+            n => format!("{} +{n}", proc.shown.adapter),
+        };
+        cell(l + p.px(12.0), x_name - p.px(8.0), &proc.name, DT_LEFT, FG);
+        cell(x_name, x_pid, &proc.pid.to_string(), RIGHT, FG);
+        cell(x_pid + p.px(16.0), x_gpu, &gpu, DT_LEFT, if proc.shown.software { MUTED } else { FG });
+        cell(x_gpu, x_ded, &opt_bytes(proc.shown.dedicated), RIGHT, FG);
+        cell(x_ded, x_sh, &opt_bytes(proc.shown.shared), RIGHT, FG);
+        cell(x_sh, x_eng, &engine_text(proc.shown.util, proc.shown.engine), RIGHT, FG);
         y += row_h;
     }
 }

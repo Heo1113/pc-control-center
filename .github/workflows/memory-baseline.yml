@@ -7,7 +7,7 @@ on:
     branches: [claude/hopeful-brown-aq92se]
     paths:
       - tools/memory-baseline/**
-      - rust/iron-lite/**
+      - rust/iron/**
       - scripts/iron-publish.ps1
       - .github/workflows/memory-baseline.yml
   workflow_dispatch:
@@ -51,22 +51,22 @@ jobs:
           "Iron.App.exe {0:N1} MB, zip {1:N1} MB" -f ($exe.Length / 1MB), ($zip.Length / 1MB)
           "## IRON 배포본 (압축 끈 단일 파일)`n`nIron.App.exe {0:N1} MB · zip {1:N1} MB`n" -f ($exe.Length / 1MB), ($zip.Length / 1MB) | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
 
-      - name: IRON lite tests
+      - name: IRON Rust tests
         run: |
           rustc --version
           cargo --version
-          cargo test --locked --manifest-path rust/iron-lite/Cargo.toml
+          cargo test --locked --manifest-path rust/iron/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw "cargo test failed ($LASTEXITCODE)" }
 
       - name: Build the kit
         id: kit
         run: ./tools/memory-baseline/Build-Kit.ps1 -Kit dist/memory-baseline-kit
 
-      - name: IRON lite screenshots (real readers on the runner, and demo data at 100 %, 150 % and narrow)
+      - name: IRON Rust screenshots (real readers on the runner, and demo data at 100 %, 150 % and narrow)
         if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
         run: |
-          $exe = (Resolve-Path dist/memory-baseline-kit/iron-lite/iron-lite.exe).Path
-          $dir = New-Item -ItemType Directory -Force -Path dist/iron-lite-screens
+          $exe = (Resolve-Path dist/memory-baseline-kit/iron/iron.exe).Path
+          $dir = New-Item -ItemType Directory -Force -Path dist/iron-rust-screens
           $cases = @(
             @('real-1100x760', '--screenshot', "$dir/real-1100x760.bmp"),
             @('demo-1100x760', '--demo', '--screenshot', "$dir/demo-1100x760.bmp"),
@@ -86,8 +86,8 @@ jobs:
         if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: iron-lite-screens
-          path: dist/iron-lite-screens/**
+          name: iron-rust-screens
+          path: dist/iron-rust-screens/**
           if-no-files-found: warn
           retention-days: 14
 
