@@ -1428,7 +1428,7 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         field_errors: Default::default(),
         focused_field: None,
         draw_field_text: true,
-        flux_available: false,
+        flux_available: !o.demo && o.cpu_pawnio,
     };
     // SAFETY: a memory DC and a DIB section owned here; the pixel pointer is valid until the bitmap is deleted.
     unsafe {
