@@ -41,6 +41,18 @@ impl Tab {
             Tab::Settings => "설정",
         }
     }
+
+    /// The label for a window too narrow for every full label.
+    pub fn short(self) -> &'static str {
+        match self {
+            Tab::Overview => "계측",
+            Tab::Processes => "프로세스",
+            Tab::Trends => "추세",
+            Tab::Power => "전력",
+            Tab::Devices => "장치",
+            Tab::Settings => "설정",
+        }
+    }
 }
 
 /// The tabs in order; power and devices only while external devices are shown.

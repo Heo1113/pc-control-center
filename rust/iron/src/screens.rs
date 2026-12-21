@@ -71,18 +71,28 @@ fn header(c: &mut Canvas, width: i32, v: &View) -> i32 {
     c.fill(rect(0, 0, width, h), HEAD);
     let x0 = c.px(16.0);
     c.text(c.fonts.bold, INK, rect(x0, 0, x0 + c.px(60.0), h - c.px(12.0)), "IRON", LEFT);
-    c.text(c.fonts.small, SHADE, rect(x0, c.px(22.0), x0 + c.px(170.0), h), if v.snap.mock { "모의 데이터" } else { "HARDWARE INSTRUMENTS" }, LEFT);
-    // tabs
-    let mut x = x0 + c.px(170.0);
-    for t in tabs(v.settings.show_external_devices) {
-        let w = c.width(c.fonts.normal, t.label()) + c.px(24.0);
+    // tabs: full labels when they fit beside the buttons and a status dot; else short labels after a
+    // narrower brand block, so a narrow window never draws tabs over the buttons
+    let tabs = tabs(v.settings.show_external_devices);
+    let room = width - c.px(12.0) - 2 * c.px(30.0) - c.px(14.0) - c.px(22.0);
+    let fits = |label: fn(Tab) -> &'static str, pad: f32| {
+        tabs.iter().map(|&t| c.width(c.fonts.normal, label(t)) + c.px(pad) + c.px(4.0)).sum::<i32>()
+    };
+    let wide = x0 + c.px(170.0) + fits(Tab::label, 24.0) <= room;
+    let brand = if wide { c.px(170.0) } else { c.px(64.0) };
+    let (label, pad): (fn(Tab) -> &'static str, f32) = if wide { (Tab::label, 24.0) } else { (Tab::short, 14.0) };
+    let sub = if v.snap.mock { "모의 데이터" } else if wide { "HARDWARE INSTRUMENTS" } else { "" };
+    c.text(c.fonts.small, SHADE, rect(x0, c.px(22.0), x0 + brand, h), sub, LEFT);
+    let mut x = x0 + brand;
+    for t in tabs {
+        let w = c.width(c.fonts.normal, label(t)) + c.px(pad);
         let r = rect(x, c.px(8.0), x + w, h - c.px(8.0));
         let active = v.ui.tab == t;
         if active {
             c.fill(r, HEAD2);
             c.fill(rect(r.left, r.bottom - c.px(2.0), r.right, r.bottom), ACCENT);
         }
-        c.text(c.fonts.normal, if active { INK } else { SHADE }, r, t.label(), CENTER);
+        c.text(c.fonts.normal, if active { INK } else { SHADE }, r, label(t), CENTER);
         c.hit(r, Hit::Tab(t));
         x += w + c.px(4.0);
     }
