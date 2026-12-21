@@ -308,7 +308,8 @@ pub fn draw(ink: &mut Ink, c: &Chrome, st: &ChromeState) {
     let mut x = c.inset + 4.0;
     let f = c.footer_font;
     if st.snap.mock {
-        x += ink.text("모의", UI_SEMI, f, MARKER, x, fm, f64::INFINITY, Align::Left) + 12.0;
+        // SemiBold in IRON, but WPF's screenshots show this one in the bold Hangul face
+        x += ink.text("모의", UI_BOLD, f, MARKER, x, fm, f64::INFINITY, Align::Left) + 12.0;
     }
     for (i, (state, name)) in [(nvml, "NVML"), (wddm, "WDDM")].into_iter().enumerate() {
         ink.ellipse(x, fm - 3.5, 7.0, 7.0, dot_color(state));

@@ -23,8 +23,7 @@ pub enum Family {
     Data,
     /// ReadoutFont: Bahnschrift, Arial Narrow, Segoe UI.
     Readout,
-    /// IronTokens' IronDisplayFont (Segoe UI, Malgun Gothic): the bezel pages' label styles. Same faces as `Ui`, but WPF
-    /// draws its SemiBold Hangul in Malgun Gothic's regular face, where UiFont's comes out bold.
+    /// IronTokens' IronDisplayFont (Segoe UI, Malgun Gothic): the bezel pages' label styles (the same faces as `Ui`).
     Display,
 }
 
@@ -122,8 +121,8 @@ impl FontCache {
         let f = fonts.entry((face, px10, fallback)).or_insert_with(|| {
             let name = if fallback { &self.fallback } else { &self.names[face.0 as usize] };
             let height = -((px10 as f64 / 10.0).round().max(1.0) as i32);
-            // Malgun Gothic has no semibold: through IronDisplayFont WPF draws it in the regular face (GDI would pick bold)
-            let weight = if fallback && face.0 == Family::Display && face.1 < 700 { 400 } else { face.1 as i32 };
+            // Malgun Gothic has no semibold: WPF draws IRON's SemiBold Hangul in the regular face (GDI would pick bold)
+            let weight = if fallback && face.1 < 700 { 400 } else { face.1 as i32 };
             // SAFETY: a NUL-terminated face name; the font is deleted in Drop or when the cache is cleared.
             unsafe {
                 let handle = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, name.as_ptr());
@@ -524,33 +523,44 @@ impl<'a> Ink<'a> {
         width
     }
 
-    /// Lines of `text` that fit `width` (WPF wrapping: at spaces; a word wider than the line is broken by characters).
+    /// Lines of `text` that fit `width`, broken as WPF breaks them: after spaces and between Hangul syllables (UAX #14's
+    /// ideographic class; not before closing or after opening punctuation); a piece wider than the line is broken by
+    /// characters.
     pub fn wrap(&self, text: &str, face: Face, size: f64, width: f64) -> Vec<String> {
         let mut lines = Vec::new();
         for para in text.split('\n') {
             let mut line = String::new();
-            for word in para.split(' ') {
-                let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-                if self.measure(&candidate, face, size) <= width || line.is_empty() && word.is_empty() {
+            for piece in crate::linebreak::pieces(para) {
+                let candidate = format!("{line}{piece}");
+                if line.is_empty() || self.measure(candidate.trim_end(), face, size) <= width {
                     line = candidate;
-                    continue;
+                } else {
+                    lines.push(line.trim_end().to_string());
+                    line = piece.trim_start().to_string();
                 }
-                if !line.is_empty() {
-                    lines.push(std::mem::take(&mut line));
-                }
-                // the word alone, broken by characters when it is still too wide
-                let mut part = String::new();
-                for c in word.chars() {
-                    part.push(c);
-                    if self.measure(&part, face, size) > width && part.chars().count() > 1 {
-                        part.pop();
-                        lines.push(std::mem::take(&mut part));
-                        part.push(c);
+                // a piece alone too wide: by characters
+                while self.measure(line.trim_end(), face, size) > width && line.trim_end().chars().count() > 1 {
+                    let mut part = String::new();
+                    let mut rest = String::new();
+                    for c in line.chars() {
+                        if rest.is_empty() {
+                            part.push(c);
+                            if self.measure(&part, face, size) > width && part.chars().count() > 1 {
+                                part.pop();
+                                rest.push(c);
+                            }
+                        } else {
+                            rest.push(c);
+                        }
                     }
+                    if rest.is_empty() {
+                        break;
+                    }
+                    lines.push(part);
+                    line = rest;
                 }
-                line = part;
             }
-            lines.push(line);
+            lines.push(line.trim_end().to_string());
         }
         lines
     }
@@ -858,3 +868,4 @@ mod tests {
         assert!(matches!(g.figures[1].1[1], Seg::Line(x, y) if x == 16.0 && y == 3.0));
     }
 }
+

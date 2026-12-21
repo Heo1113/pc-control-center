@@ -33,6 +33,10 @@ const BUTTON_EDGE: COLORREF = hex(0x4a4e49);
 const ALLOC: COLORREF = hex(0xcada9f);
 const ONLINE: COLORREF = hex(0x6f8743);
 const THUMB: COLORREF = hex(0x8a887e);
+/// Iron.TextBox as WPF lays it out (measured on its screenshots): the box is the line plus 16 DIP tall (border, Padding 7,4
+/// and the text host's own margins), and the text starts 17 DIP in.
+const BOX_EXTRA: f64 = 16.0;
+const TEXT_INSET: f64 = 17.0;
 /// IRON's scrollbar, kept beside a page taller than the view.
 const SCROLL_ROOM: f64 = 10.0;
 
@@ -190,7 +194,7 @@ impl Flow<'_, '_> {
         self.para(spec.label, LABEL, self.m.small, INK_MUTED, 0.0, None);
         self.y += 4.0;
         let line = self.text_h(MONO, self.m.label);
-        let h = line + 8.0 + 2.0;
+        let h = line + BOX_EXTRA;
         let i = f.index();
         let error = v.field_errors.get(i).and_then(|e| e.as_deref());
         if self.paint {
@@ -199,7 +203,7 @@ impl Flow<'_, '_> {
             self.ink.fill(INPUT_BG, self.x + 1.0, self.y + 1.0, 90.0, h - 2.0);
             let mid = self.y + h / 2.0;
             if v.draw_field_text {
-                self.ink.text(&f.text(v.settings), MONO, self.m.label, hex(0xffffff), self.x + 8.0, mid, 76.0, Align::Left);
+                self.ink.text(&f.text(v.settings), MONO, self.m.label, hex(0xffffff), self.x + TEXT_INSET, mid, 92.0 - TEXT_INSET - 8.0, Align::Left);
             }
             let mut x = self.x + 92.0 + 8.0;
             x += self.ink.text(spec.unit, MONO, self.m.small, INK_MUTED, x, mid, f64::INFINITY, Align::Left);
@@ -210,7 +214,7 @@ impl Flow<'_, '_> {
             x += 12.0;
             self.ink.text(&format!("허용 {}", spec.range_text()), MONO, self.m.small, INK_MUTED, x, mid, (self.x + self.w - x).max(0.0), Align::Left);
         }
-        out.fields[i] = Some((self.x + 1.0 + 7.0, self.y + 1.0 + 4.0, 92.0 - 2.0 - 14.0, line));
+        out.fields[i] = Some((self.x + TEXT_INSET - 1.0, self.y + (h - line) / 2.0, 92.0 - TEXT_INSET - 7.0, line));
         self.y += h;
         if let Some(e) = error {
             self.para(e, UI, self.m.small, ERROR_INK, 4.0, None);
@@ -660,7 +664,7 @@ fn totals(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, v: &View, out: &mu
     let error = v.field_errors.get(i).and_then(|e| e.as_deref());
     let label_h = ink.para_height(spec.label, LABEL, m.small, c3, None);
     let line = ink.line_height(MONO, m.label);
-    let box_h = line + 8.0 + 2.0;
+    let box_h = line + BOX_EXTRA;
     let err_h = error.map_or(0.0, |e| 4.0 + ink.para_height(e, UI, m.small, c3, None));
     let gh = (lab_s + 4.0 + tile_h).max(label_h + 4.0 + box_h + err_h);
     let avail_top = top + lab_h;
@@ -686,9 +690,9 @@ fn totals(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, v: &View, out: &mu
     ink.fill(INPUT_BG, cx + 1.0, by + 1.0, bw - 2.0, box_h - 2.0);
     let mid = by + box_h / 2.0;
     if v.draw_field_text {
-        ink.text(&f.text(v.settings), MONO, m.label, hex(0xffffff), cx + 8.0, mid, bw - 16.0, Align::Left);
+        ink.text(&f.text(v.settings), MONO, m.label, hex(0xffffff), cx + TEXT_INSET, mid, bw - TEXT_INSET - 8.0, Align::Left);
     }
-    out.fields[i] = Some((cx + 1.0 + 7.0, by + 1.0 + 4.0, bw - 2.0 - 14.0, line));
+    out.fields[i] = Some((cx + TEXT_INSET - 1.0, by + (box_h - line) / 2.0, bw - TEXT_INSET - 7.0, line));
     let mut x = cx + bw + 8.0;
     let uw = ink.measure(spec.unit, MONO, m.small);
     if x + uw <= right {

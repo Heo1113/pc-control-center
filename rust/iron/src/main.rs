@@ -27,6 +27,7 @@ mod hwmodel;
 mod identity;
 #[cfg(windows)]
 mod identity_win;
+mod linebreak;
 mod matrix;
 mod model;
 mod numeric;
