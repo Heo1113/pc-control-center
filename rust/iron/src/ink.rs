@@ -100,6 +100,11 @@ impl FontCache {
         FontCache { names, fallback: wide("Malgun Gothic"), fonts: RefCell::new(HashMap::new()) }
     }
 
+    /// The data family's face name (NUL-terminated), for the window's edit boxes.
+    pub fn data_face(&self) -> &[u16] {
+        &self.names[1]
+    }
+
     fn get(&self, hdc: HDC, face: Face, px10: u32, fallback: bool) -> (HFONT, i32, i32) {
         let mut fonts = self.fonts.borrow_mut();
         if fonts.len() > 160 {
@@ -509,6 +514,59 @@ impl<'a> Ink<'a> {
         let top = self.px(middle) - height / 2;
         self.draw_runs(face, size, color, &w, &runs, self.px(left), top + ascent);
         width
+    }
+
+    /// Lines of `text` that fit `width` (WPF wrapping: at spaces; a word wider than the line is broken by characters).
+    pub fn wrap(&self, text: &str, face: Face, size: f64, width: f64) -> Vec<String> {
+        let mut lines = Vec::new();
+        for para in text.split('\n') {
+            let mut line = String::new();
+            for word in para.split(' ') {
+                let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+                if self.measure(&candidate, face, size) <= width || line.is_empty() && word.is_empty() {
+                    line = candidate;
+                    continue;
+                }
+                if !line.is_empty() {
+                    lines.push(std::mem::take(&mut line));
+                }
+                // the word alone, broken by characters when it is still too wide
+                let mut part = String::new();
+                for c in word.chars() {
+                    part.push(c);
+                    if self.measure(&part, face, size) > width && part.chars().count() > 1 {
+                        part.pop();
+                        lines.push(std::mem::take(&mut part));
+                        part.push(c);
+                    }
+                }
+                line = part;
+            }
+            lines.push(line);
+        }
+        lines
+    }
+
+    /// Wrapped text from `top` (lines `pitch` DIP apart, or the font's line height); returns the height used.
+    #[allow(clippy::too_many_arguments)]
+    pub fn para(&self, text: &str, face: Face, size: f64, color: COLORREF, x: f64, top: f64, width: f64, pitch: Option<f64>) -> f64 {
+        if width <= 0.0 || text.is_empty() {
+            return 0.0;
+        }
+        let pitch = pitch.unwrap_or_else(|| self.line_height(face, size));
+        let lines = self.wrap(text, face, size, width);
+        for (i, l) in lines.iter().enumerate() {
+            self.text(l, face, size, color, x, top + pitch * (i as f64 + 0.5), width + 1.0, Align::Left);
+        }
+        pitch * lines.len() as f64
+    }
+
+    /// The height `para` would use.
+    pub fn para_height(&self, text: &str, face: Face, size: f64, width: f64, pitch: Option<f64>) -> f64 {
+        if width <= 0.0 || text.is_empty() {
+            return 0.0;
+        }
+        pitch.unwrap_or_else(|| self.line_height(face, size)) * self.wrap(text, face, size, width).len() as f64
     }
 
     /// InstrumentFace.Value: a readout number with a smaller unit on the same baseline; fitted together into `max`.

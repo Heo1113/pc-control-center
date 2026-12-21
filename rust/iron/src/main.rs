@@ -29,6 +29,7 @@ mod identity;
 mod identity_win;
 mod matrix;
 mod model;
+mod numeric;
 mod alerts;
 mod procview;
 mod settings;
@@ -38,6 +39,8 @@ mod ui;
 mod ink;
 #[cfg(windows)]
 mod instruments;
+#[cfg(windows)]
+mod pages;
 #[cfg(windows)]
 mod paint;
 #[cfg(windows)]

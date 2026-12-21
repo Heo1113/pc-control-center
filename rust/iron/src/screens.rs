@@ -2,11 +2,11 @@
 //! (Overview, Processes, Trends, Power, Devices, Settings, Tray); the layout is this port's own.
 
 use crate::alerts::{pin_level, PinLevel, Status, StatusKind};
-use crate::model::{bytes, opt_bytes, used_of, History, Snapshot};
+use crate::model::{History, Snapshot};
 use crate::paint::*;
-use crate::procview::{self, DEFAULT_SORT};
+use crate::procview;
 use crate::settings::Settings;
-use crate::ui::{hourly_cost, Hit, SettingAction, Tab, Target, Ui};
+use crate::ui::{hourly_cost, Tab, Target, Ui};
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::HDC;
 
@@ -23,6 +23,12 @@ pub struct View<'a> {
     pub refresh: String,
     pub settings_path: String,
     pub notes: &'a [String],
+    /// Why each typed number (numeric::FIELDS order) is not applied; None when it is.
+    pub field_errors: [Option<String>; 4],
+    /// The number box with the keyboard focus.
+    pub focused_field: Option<usize>,
+    /// A screenshot has no edit boxes: the page draws their text itself.
+    pub draw_field_text: bool,
 }
 
 /// What the window needs back from a paint.
@@ -36,6 +42,10 @@ pub struct Frame {
     pub visible_rows: usize,
     /// The row shown as selected (IRON selects the first row when the selection is gone).
     pub selected: Option<u32>,
+    /// Where the settings' number boxes go (numeric::FIELDS order); None hides one.
+    pub fields: [Option<RECT>; 4],
+    /// The settings page's height and the view's, in DIP (for the wheel).
+    pub page: (f64, f64),
 }
 
 fn gpu_label(i: u32, name: &str) -> String {
@@ -58,7 +68,6 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
     let (w, h) = (ink.dip(width), ink.dip(height));
     let chrome = crate::shell::Chrome::new(w, h, v.settings.show_external_devices);
     let alert = v.status.kind == StatusKind::Alert;
-    crate::shell::draw(&mut ink, &chrome, &crate::shell::ChromeState { snap: v.snap, tab: v.ui.tab, external: v.settings.show_external_devices, alert, alert_short: v.status.short });
     let (bx, by, bw, bh) = chrome.body();
     let k = ink.s;
     let px = move |x: f64, y: f64, w: f64, h: f64| {
@@ -91,8 +100,21 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
         }
         Tab::Power => power(&mut c, px(bx, by, bw, bh), v),
         Tab::Devices => devices(&mut c, px(bx, by, bw, bh), v),
-        Tab::Settings => settings(&mut c, px(bx, by, bw, bh), v),
+        Tab::Settings => {
+            let out = crate::pages::settings(&mut ink, bx, by, bw, bh, w, v);
+            // the page scrolls under the chrome: cover what lies outside the body, keep only the body's targets
+            ink.fill(crate::shell::BG, 0.0, 0.0, w, by);
+            ink.fill(crate::shell::BG, 0.0, by + bh, w, h - by - bh);
+            let body = px(bx, by, bw, bh);
+            ink.targets.retain(|((l, t, r, b), _)| *t < body.bottom && *b > body.top && *l < body.right && *r > body.left);
+            for (i, f) in out.fields.iter().enumerate() {
+                frame.fields[i] = f.map(|(x, y, w, h)| px(x, y, w, h));
+            }
+            frame.page = (out.content, bh);
+        }
     }
+    // the chrome last: over a scrolled page, and its targets on top
+    crate::shell::draw(&mut ink, &chrome, &crate::shell::ChromeState { snap: v.snap, tab: v.ui.tab, external: v.settings.show_external_devices, alert, alert_short: v.status.short });
     let mut targets = std::mem::take(&mut ink.targets);
     targets.append(&mut c.targets);
     frame.targets = targets;
@@ -238,77 +260,6 @@ fn devices(c: &mut Canvas, body: RECT, v: &View) {
     kv(c, &mut y, "하드웨어 보호", "장치 펌웨어에서 독립 동작", b);
     c.para(c.fonts.small, MUTED, rect(b.left + pad, y + c.px(6.0), b.right - pad, b.bottom - c.px(4.0)),
         "공식 WireView2가 장치 기록과 보호를 계속 담당합니다. IRON은 HWiNFO에 표시된 값만 읽습니다.");
-}
-
-// ---- 설정 ----
-
-fn settings(c: &mut Canvas, body: RECT, v: &View) {
-    let st = v.settings;
-    let gap = c.px(12.0);
-    let pad = c.px(14.0);
-    let w = (body.right - body.left - gap) / 2;
-    let a = rect(body.left, body.top, body.left + w, body.bottom);
-    c.card(a, false);
-    let x0 = a.left + pad;
-    let x1 = a.right - pad;
-    let mut y = a.top + c.px(8.0);
-    c.text(c.fonts.bold, FG, rect(x0, y, x1, y + c.px(24.0)), "01   일반", LEFT);
-    y += c.px(28.0);
-    y += c.checkbox(x0, y, x1, st.close_to_tray, "창 닫기(✕) 시 트레이로 숨기기", Hit::Setting(SettingAction::CloseToTray));
-    y += c.checkbox(x0, y, x1, st.show_external_devices, "외부 장치 정보 표시 (전력 · 외부 장치 탭)", Hit::Setting(SettingAction::ShowExternal));
-    y += c.checkbox(x0, y, x1, st.flux_enabled, "Antec FLUX PRO: 케이스에 CPU · GPU 00 온도 표시", Hit::Setting(SettingAction::Flux));
-    c.text(c.fonts.small, MUTED, rect(x0 + c.px(24.0), y, x1, y + c.px(18.0)), "약 1초 간격 · iUnity 실행 시 송신 보류 · 외부 장치 정보 표시와 독립", LEFT);
-    y += c.px(30.0);
-    c.text(c.fonts.bold, FG, rect(x0, y, x1, y + c.px(24.0)), "02   표시 · 주의 기준", LEFT);
-    y += c.px(30.0);
-    let stepper = |c: &mut Canvas, y: &mut i32, label: &str, value: String, minus: SettingAction, plus: SettingAction, extra: Option<(&str, SettingAction)>| {
-        c.text(c.fonts.normal, FG, rect(x0, *y, x1, *y + c.px(26.0)), label, LEFT);
-        let mut x = x1;
-        if let Some((t, act)) = extra {
-            let bw = c.width(c.fonts.small, t) + c.px(18.0);
-            c.button(rect(x - bw, *y + c.px(2.0), x, *y + c.px(24.0)), t, Hit::Setting(act), false);
-            x -= bw + c.px(8.0);
-        }
-        let bw = c.px(26.0);
-        c.button(rect(x - bw, *y + c.px(2.0), x, *y + c.px(24.0)), "+", Hit::Setting(plus), false);
-        x -= bw;
-        let vw = c.px(96.0);
-        c.text(c.fonts.bold, FG, rect(x - vw, *y, x - c.px(6.0), *y + c.px(26.0)), &value, RIGHT);
-        x -= vw;
-        c.button(rect(x - bw, *y + c.px(2.0), x, *y + c.px(24.0)), "−", Hit::Setting(minus), false);
-        *y += c.px(32.0);
-    };
-    stepper(c, &mut y, "GPU 온도 UI 주의 기준", format!("{:.0} °C", st.gpu_temperature_limit_c), SettingAction::GpuLimit(-1.0), SettingAction::GpuLimit(1.0), Some(("기본값 72°C", SettingAction::GpuLimitDefault)));
-    stepper(c, &mut y, "WireView 핀 전류 UI 주의 기준", format!("{:.1} A", st.pin_current_limit_a), SettingAction::PinLimit(-0.1), SettingAction::PinLimit(0.1), Some(("기본값 7.0 A", SettingAction::PinLimitDefault)));
-    stepper(c, &mut y, "전기요금 단가", st.tariff_krw_per_kwh.map_or("미설정".into(), |t| format!("{t:.0} ₩/kWh")), SettingAction::Tariff(-10.0), SettingAction::Tariff(10.0), Some(("단가 지우기", SettingAction::TariffClear)));
-    stepper(c, &mut y, "화면 갱신 주기", format!("{:.0} ms", st.refresh_interval_ms), SettingAction::Refresh(-250.0), SettingAction::Refresh(250.0), None);
-    y += c.checkbox(x0, y, x1, st.show_software_adapter, "소프트웨어 어댑터(Microsoft Basic Render 등) 프로세스도 표시", Hit::Setting(SettingAction::ShowSoftware));
-    y += c.px(8.0);
-    c.para(c.fonts.small, MUTED, rect(x0, y, x1, a.bottom - c.px(8.0)),
-        "온도 기준 이상인 GPU를 화면에 강조합니다. 하드웨어 동작에는 영향을 주지 않습니다. 단가를 입력했을 때만 시간당 요금을 계산합니다(GPU 보드 전력 합계 기준 추정).");
-    // diagnostics
-    let b = rect(body.left + w + gap, body.top, body.right, body.bottom);
-    c.card(b, false);
-    let x0 = b.left + pad;
-    let x1 = b.right - pad;
-    let mut y = b.top + c.px(8.0);
-    c.text(c.fonts.bold, FG, rect(x0, y, x1, y + c.px(24.0)), "03   진단 · 데이터 출처", LEFT);
-    y += c.px(30.0);
-    for src in &v.snap.sources {
-        c.dot(x0 + c.px(5.0), y + c.px(10.0), c.px(4.0), if src.ok { OK } else { HOT });
-        c.text(c.fonts.small, FG, rect(x0 + c.px(16.0), y, x0 + c.px(130.0), y + c.px(20.0)), src.name, LEFT);
-        let h = c.para(c.fonts.small, MUTED, rect(x0 + c.px(130.0), y + c.px(3.0), x1, y + c.px(60.0)), &src.text);
-        y += h.max(c.px(16.0)) + c.px(8.0);
-    }
-    y += c.px(6.0);
-    c.text(c.fonts.small, MUTED, rect(x0, y, x1, y + c.px(18.0)), "설정 파일", LEFT);
-    y += c.px(18.0);
-    y += c.para(c.fonts.small, FG, rect(x0, y, x1, y + c.px(40.0)), &v.settings_path) + c.px(8.0);
-    for n in v.notes {
-        y += c.para(c.fonts.small, HOT, rect(x0, y, x1, y + c.px(60.0)), n) + c.px(6.0);
-    }
-    c.para(c.fonts.small, MUTED, rect(x0, (b.bottom - c.px(56.0)).max(y), x1, b.bottom - c.px(6.0)),
-        "Ctrl + 숫자  탭 이동  ·  /  검색  ·  G  추세 분석  ·  T  트레이  ·  [ ] 0  GPU 필터  ·  Ctrl+0  기본 크기  ·  Esc  복귀");
 }
 
 // ---- tray popup ----

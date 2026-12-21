@@ -35,6 +35,8 @@ pub struct Fonts {
     pub bold: HFONT,
     pub big: HFONT,
     pub huge: HFONT,
+    /// The settings' number boxes (IRON's TextBox: the data font).
+    pub mono: HFONT,
     /// IRON's three families at any size (ink.rs).
     pub cache: crate::ink::FontCache,
 }
@@ -46,13 +48,18 @@ impl Fonts {
             // SAFETY: a NUL-terminated face name; the font is deleted in Drop.
             unsafe { CreateFontW(-(dip * dpi as i32 / 96), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, face.as_ptr()) }
         };
-        Fonts { dpi, small: make(12, 400), normal: make(14, 400), bold: make(14, 600), big: make(26, 600), huge: make(40, 600), cache: crate::ink::FontCache::new() }
+        let cache = crate::ink::FontCache::new();
+        // SAFETY: the cache's NUL-terminated face name; the font is deleted in Drop.
+        let mono = unsafe {
+            CreateFontW(-(14 * dpi as i32 / 96), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, cache.data_face().as_ptr())
+        };
+        Fonts { dpi, small: make(12, 400), normal: make(14, 400), bold: make(14, 600), big: make(26, 600), huge: make(40, 600), mono, cache }
     }
 }
 
 impl Drop for Fonts {
     fn drop(&mut self) {
-        for f in [self.small, self.normal, self.bold, self.big, self.huge] {
+        for f in [self.small, self.normal, self.bold, self.big, self.huge, self.mono] {
             // SAFETY: fonts made in new() and not selected into any DC after a paint ends.
             unsafe { DeleteObject(f as HGDIOBJ) };
         }

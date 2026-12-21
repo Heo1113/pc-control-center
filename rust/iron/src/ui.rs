@@ -101,6 +101,7 @@ pub enum SettingAction {
     ShowSoftware,
     ShowExternal,
     Flux,
+    /// Typed values (already checked by `numeric`): set, clamped to the range.
     GpuLimit(f64),
     GpuLimitDefault,
     PinLimit(f64),
@@ -108,6 +109,8 @@ pub enum SettingAction {
     Tariff(f64),
     TariffClear,
     Refresh(f64),
+    /// The diagnostics section (IRON's expander).
+    Diagnostics,
 }
 
 /// Something on screen that answers a click.
@@ -167,6 +170,10 @@ pub struct Ui {
     pub trend_thermal: bool,
     /// The time cursor: 0 (−60 s) to 60 (now).
     pub trend_index: u8,
+    /// The settings' diagnostics section is open (IRON's expander).
+    pub diagnostics_open: bool,
+    /// How far the settings page is scrolled, in DIP.
+    pub page_scroll: f64,
 }
 
 impl Ui {
@@ -175,7 +182,7 @@ impl Ui {
         if !tabs(s.show_external_devices).contains(&tab) {
             tab = Tab::Overview;
         }
-        Ui { tab, sort: DEFAULT_SORT, filter: None, search: String::new(), selected: None, detail_open: true, scroll: 0, trend_metric: Metric::Vram, trend_thermal: false, trend_index: 60 }
+        Ui { tab, sort: DEFAULT_SORT, filter: None, search: String::new(), selected: None, detail_open: true, scroll: 0, trend_metric: Metric::Vram, trend_thermal: false, trend_index: 60, diagnostics_open: false, page_scroll: 0.0 }
     }
 
     pub fn set_filter(&mut self, filter: Option<Luid>) {
@@ -258,13 +265,14 @@ pub fn apply(s: &mut Settings, a: SettingAction) -> bool {
         SettingAction::ShowSoftware => s.show_software_adapter = !s.show_software_adapter,
         SettingAction::ShowExternal => s.show_external_devices = !s.show_external_devices,
         SettingAction::Flux => s.flux_enabled = !s.flux_enabled,
-        SettingAction::GpuLimit(d) => s.gpu_temperature_limit_c = step(s.gpu_temperature_limit_c, d).clamp(GPU_LIMIT_RANGE.0, GPU_LIMIT_RANGE.1),
+        SettingAction::GpuLimit(v) => s.gpu_temperature_limit_c = v.round().clamp(GPU_LIMIT_RANGE.0, GPU_LIMIT_RANGE.1),
         SettingAction::GpuLimitDefault => s.gpu_temperature_limit_c = 72.0,
-        SettingAction::PinLimit(d) => s.pin_current_limit_a = step(s.pin_current_limit_a, d).clamp(PIN_LIMIT_RANGE.0, PIN_LIMIT_RANGE.1),
+        SettingAction::PinLimit(v) => s.pin_current_limit_a = step(v, 0.0).clamp(PIN_LIMIT_RANGE.0, PIN_LIMIT_RANGE.1),
         SettingAction::PinLimitDefault => s.pin_current_limit_a = 7.0,
-        SettingAction::Tariff(d) => s.tariff_krw_per_kwh = Some((s.tariff_krw_per_kwh.unwrap_or(0.0) + d).clamp(0.0, TARIFF_MAX)),
+        SettingAction::Tariff(v) => s.tariff_krw_per_kwh = Some(v.round().clamp(0.0, TARIFF_MAX)),
         SettingAction::TariffClear => s.tariff_krw_per_kwh = None,
-        SettingAction::Refresh(d) => s.refresh_interval_ms = (s.refresh_interval_ms + d).clamp(REFRESH_RANGE.0, REFRESH_RANGE.1),
+        SettingAction::Diagnostics => {}
+        SettingAction::Refresh(v) => s.refresh_interval_ms = v.round().clamp(REFRESH_RANGE.0, REFRESH_RANGE.1),
     }
     *s != before
 }
@@ -338,18 +346,18 @@ mod tests {
     }
 
     #[test]
-    fn settings_steps_stay_in_range() {
+    fn settings_stay_in_range() {
         let mut s = Settings::default();
-        assert!(apply(&mut s, SettingAction::GpuLimit(30.0)));
+        assert!(apply(&mut s, SettingAction::GpuLimit(130.0)));
         assert_eq!(s.gpu_temperature_limit_c, 95.0);
-        assert!(!apply(&mut s, SettingAction::GpuLimit(1.0)), "already at the maximum");
-        apply(&mut s, SettingAction::PinLimit(-0.1));
+        assert!(!apply(&mut s, SettingAction::GpuLimit(95.0)), "already at the maximum");
+        apply(&mut s, SettingAction::PinLimit(6.9));
         assert_eq!(s.pin_current_limit_a, 6.9);
         apply(&mut s, SettingAction::Tariff(150.0));
         assert_eq!(s.tariff_krw_per_kwh, Some(150.0));
         apply(&mut s, SettingAction::TariffClear);
         assert_eq!(s.tariff_krw_per_kwh, None);
-        apply(&mut s, SettingAction::Refresh(-10_000.0));
+        apply(&mut s, SettingAction::Refresh(100.0));
         assert_eq!(s.refresh_interval_ms, 500.0);
     }
 

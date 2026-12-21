@@ -41,6 +41,8 @@ const MENU_POPUP: usize = 2;
 const MENU_TRENDS: usize = 3;
 const MENU_EXIT: usize = 4;
 const SEARCH_ID: usize = 100;
+/// The settings' number boxes: FIELD_ID + numeric::FIELDS index.
+const FIELD_ID: usize = 110;
 pub const TITLE: &str = "IRON · Rust";
 
 static APP_ICON: &[u8] = include_bytes!("../../../src/Iron.App/Assets/iron.ico");
@@ -63,6 +65,11 @@ struct App {
     popup_targets: Vec<Target>,
     search: HWND,
     edit_brush: HBRUSH,
+    /// The settings' number boxes (numeric::FIELDS order), their brush, why a text is refused, and which has the focus.
+    fields: [HWND; 4],
+    field_brush: HBRUSH,
+    field_errors: [Option<String>; 4],
+    focused_field: Option<usize>,
     tip: String,
     tray_icon: HICON,
     taskbar_created: u32,
@@ -209,6 +216,9 @@ impl App {
             refresh: self.refresh_text(),
             settings_path: self.store.path().display().to_string(),
             notes: &self.notes,
+            field_errors: self.field_errors.clone(),
+            focused_field: self.focused_field,
+            draw_field_text: false,
         }
     }
 
@@ -523,6 +533,7 @@ unsafe fn on_hit(hwnd: HWND, hit: Hit) {
         let mut layout = None;
         let mut hide = false;
         let mut clear_search = false;
+        let mut resync = None;
         with_app(|a| match hit {
             Hit::Tab(t) => a.set_tab(t),
             Hit::Header(f, gpu) => a.ui.click_header(f, gpu),
@@ -540,7 +551,16 @@ unsafe fn on_hit(hwnd: HWND, hit: Hit) {
             }
             Hit::ClearSearch => clear_search = true,
             Hit::ToggleDetail => a.ui.detail_open = !a.ui.detail_open,
+            Hit::Setting(ui::SettingAction::Diagnostics) => a.ui.diagnostics_open = !a.ui.diagnostics_open,
             Hit::Setting(act) => {
+                if let Some(f) = match act {
+                    ui::SettingAction::GpuLimitDefault => Some(crate::numeric::Field::GpuLimit),
+                    ui::SettingAction::PinLimitDefault => Some(crate::numeric::Field::PinLimit),
+                    ui::SettingAction::TariffClear => Some(crate::numeric::Field::Tariff),
+                    _ => None,
+                } {
+                    resync = Some(f);
+                }
                 if ui::apply(&mut a.settings, act) {
                     if matches!(act, ui::SettingAction::ShowExternal) {
                         a.external_override = None;
@@ -564,7 +584,11 @@ unsafe fn on_hit(hwnd: HWND, hit: Hit) {
                 }
             }
             Hit::OpenProcesses => a.set_tab(Tab::Processes),
-            Hit::Status => a.set_tab(Tab::Settings),
+            Hit::Status => {
+                // IRON's OpenDiagnostics
+                a.set_tab(Tab::Settings);
+                a.ui.diagnostics_open = true;
+            }
             Hit::LayoutCycle => layout = Some(None),
             Hit::HideToTray => hide = true,
             Hit::OpenProcess(pid, luid) => {
@@ -608,6 +632,9 @@ unsafe fn on_hit(hwnd: HWND, hit: Hit) {
             Hit::TrendStep(d) => a.ui.trend_step(d),
             Hit::TrendAt(i) => a.ui.trend_index = i,
         });
+        if let Some(f) = resync {
+            sync_field(f);
+        }
         if clear_search && let Some(s) = with_app(|a| a.search) {
             SetWindowTextW(s, wide("").as_ptr());
         }
@@ -767,6 +794,89 @@ unsafe fn place_search(hwnd: HWND) {
     }
 }
 
+/// Puts the settings' number boxes where the last paint drew them (settings tab only).
+unsafe fn place_fields() {
+    unsafe {
+        let Some((fields, rects, on)) = with_app(|a| (a.fields, a.frame.fields, a.ui.tab == Tab::Settings)) else { return };
+        for (f, r) in fields.iter().zip(rects) {
+            match r.filter(|_| on) {
+                Some(r) => {
+                    SetWindowPos(*f, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                }
+                None => {
+                    if GetFocus() == *f {
+                        SetFocus(GetParent(*f));
+                    }
+                    ShowWindow(*f, SW_HIDE);
+                }
+            }
+        }
+    }
+}
+
+/// Sets a number box's text to the value in effect and clears its error (after a default or clear button).
+unsafe fn sync_field(f: crate::numeric::Field) {
+    unsafe {
+        let Some((h, text)) = with_app(|a| {
+            a.field_errors[f.index()] = None;
+            (a.fields[f.index()], f.text(&a.settings))
+        }) else {
+            return;
+        };
+        SetWindowTextW(h, wide(&text).as_ptr());
+    }
+}
+
+/// A number box changed or took or lost the focus: IRON's NumericSetting applies a valid text at once, keeps the last
+/// valid value otherwise and says why.
+unsafe fn on_field(hwnd: HWND, index: usize, code: u32, edit: HWND) {
+    unsafe {
+        let field = crate::numeric::FIELDS[index];
+        match code {
+            EN_SETFOCUS => {
+                with_app(|a| a.focused_field = Some(index));
+            }
+            EN_KILLFOCUS => {
+                with_app(|a| a.focused_field = None);
+            }
+            EN_CHANGE => {
+                let mut buf = [0u16; 32];
+                let n = GetWindowTextW(edit, buf.as_mut_ptr(), buf.len() as i32).max(0) as usize;
+                let text = String::from_utf16_lossy(&buf[..n]);
+                let current = with_app(|a| field.current(&a.settings).unwrap_or(field.spec().default)).unwrap_or(field.spec().default);
+                let act = match field.spec().validate(&text, current) {
+                    Err(why) => {
+                        with_app(|a| a.field_errors[index] = Some(why));
+                        None
+                    }
+                    Ok(value) => {
+                        with_app(|a| a.field_errors[index] = None);
+                        match (field, value) {
+                            (crate::numeric::Field::Tariff, None) => Some(ui::SettingAction::TariffClear),
+                            (_, None) => None,
+                            (crate::numeric::Field::Interval, Some(v)) => Some(ui::SettingAction::Refresh(v)),
+                            (crate::numeric::Field::PinLimit, Some(v)) => Some(ui::SettingAction::PinLimit(v)),
+                            (crate::numeric::Field::GpuLimit, Some(v)) => Some(ui::SettingAction::GpuLimit(v)),
+                            (crate::numeric::Field::Tariff, Some(v)) => Some(ui::SettingAction::Tariff(v)),
+                        }
+                    }
+                };
+                if let Some(act) = act
+                    && with_app(|a| {
+                        let mut s = a.settings.clone();
+                        ui::apply(&mut s, act)
+                    })
+                    .unwrap_or(false)
+                {
+                    on_hit(hwnd, Hit::Setting(act));
+                }
+            }
+            _ => return,
+        }
+        InvalidateRect(hwnd, null(), 0);
+    }
+}
+
 unsafe extern "system" fn search_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, _data: usize) -> LRESULT {
     // SAFETY: the subclassed search box on the UI thread.
     unsafe {
@@ -825,6 +935,7 @@ unsafe fn paint_main(hwnd: HWND) {
             });
         });
         place_search(hwnd);
+        place_fields();
         // after the table order is known: bring the selected row into view (from the tray popup)
         let again = with_app(|a| {
             if !a.reveal {
@@ -934,9 +1045,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             WM_MOUSEWHEEL => {
                 let delta = ((wparam >> 16) & 0xffff) as i16 as i32;
                 with_app(|a| {
-                    if a.ui.tab == Tab::Processes {
-                        let total = a.frame.table_pids.len();
-                        a.ui.scroll_by(-delta / 40, total, a.frame.visible_rows);
+                    match a.ui.tab {
+                        Tab::Processes | Tab::Overview => {
+                            let total = a.frame.table_pids.len();
+                            a.ui.scroll_by(-delta / 40, total, a.frame.visible_rows);
+                        }
+                        Tab::Settings => {
+                            // IRON's ScrollViewer: 48 DIP a notch
+                            let (content, view) = a.frame.page;
+                            a.ui.page_scroll = (a.ui.page_scroll - delta as f64 / 120.0 * 48.0).clamp(0.0, (content - view).max(0.0));
+                        }
+                        _ => {}
                     }
                 });
                 InvalidateRect(hwnd, null(), 0);
@@ -950,6 +1069,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 }
             }
             WM_COMMAND => {
+                let id = wparam & 0xffff;
+                let code = ((wparam >> 16) & 0xffff) as u32;
+                if (FIELD_ID..FIELD_ID + 4).contains(&id) {
+                    on_field(hwnd, id - FIELD_ID, code, lparam as HWND);
+                    return 0;
+                }
                 if (wparam & 0xffff) == SEARCH_ID && ((wparam >> 16) & 0xffff) as u32 == EN_CHANGE {
                     let s = lparam as HWND;
                     let mut buf = [0u16; 256];
@@ -967,6 +1092,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             WM_CTLCOLOREDIT => {
                 let hdc = wparam as HDC;
+                let field = with_app(|a| a.fields.contains(&(lparam as HWND))).unwrap_or(false);
+                if field {
+                    // IRON's TextBox: #2A2D2A with white text
+                    SetBkColor(hdc, crate::pages::INPUT_BG);
+                    SetTextColor(hdc, crate::ink::hex(0xffffff));
+                    return with_app(|a| a.field_brush).unwrap_or(null_mut()) as LRESULT;
+                }
                 SetBkColor(hdc, SEARCH_BG);
                 SetTextColor(hdc, crate::paint::FG);
                 with_app(|a| a.edit_brush).unwrap_or(null_mut()) as LRESULT
@@ -985,6 +1117,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 with_app(|a| {
                     a.fonts = Fonts::new(dpi);
                     SendMessageW(a.search, WM_SETFONT, a.fonts.normal as WPARAM, 0);
+                    for f in a.fields {
+                        SendMessageW(f, WM_SETFONT, a.fonts.mono as WPARAM, 0);
+                    }
                 });
                 let r = &*(lparam as *const RECT);
                 SetWindowPos(hwnd, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -1123,6 +1258,10 @@ pub fn run(o: Options) -> i32 {
                 popup_targets: Vec::new(),
                 search: null_mut(),
                 edit_brush: CreateSolidBrush(SEARCH_BG),
+                fields: [null_mut(); 4],
+                field_brush: CreateSolidBrush(crate::pages::INPUT_BG),
+                field_errors: Default::default(),
+                focused_field: None,
                 tip: "IRON".into(),
                 tray_icon,
                 taskbar_created: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
@@ -1155,12 +1294,25 @@ pub fn run(o: Options) -> i32 {
         let search = CreateWindowExW(0, edit_class.as_ptr(), null(), WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL as u32, 0, 0, 10, 10, hwnd,
             SEARCH_ID as HMENU, instance, null());
         SetWindowSubclass(search, Some(search_proc), 1, 0);
+        let mut fields = [null_mut(); 4];
+        for (i, f) in fields.iter_mut().enumerate() {
+            *f = CreateWindowExW(0, edit_class.as_ptr(), null(), WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL as u32, 0, 0, 10, 10, hwnd,
+                (FIELD_ID + i) as HMENU, instance, null());
+        }
         with_app(|a| {
             a.main = hwnd;
             a.search = search;
             SendMessageW(search, WM_SETFONT, a.fonts.normal as WPARAM, 0);
             SendMessageW(search, EM_SETLIMITTEXT, 120, 0);
+            a.fields = fields;
+            for f in fields {
+                SendMessageW(f, WM_SETFONT, a.fonts.mono as WPARAM, 0);
+                SendMessageW(f, EM_SETLIMITTEXT, 12, 0);
+            }
         });
+        for field in crate::numeric::FIELDS {
+            sync_field(field);
+        }
         Shell_NotifyIconW(NIM_ADD, &tray_data(hwnd, tray_icon, "IRON"));
         let target = hwnd as usize; // a window handle may be posted to from any thread
         let sensor_options = SensorOptions::from_url(o.hwinfo_url.as_deref());
@@ -1259,6 +1411,9 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         refresh: if o.demo { "모의 데이터 (실측 아님) · 스크린샷".into() } else { "스크린샷".into() },
         settings_path: "(스크린샷: 설정 파일 사용 안 함)".into(),
         notes: &[],
+        field_errors: Default::default(),
+        focused_field: None,
+        draw_field_text: true,
     };
     // SAFETY: a memory DC and a DIB section owned here; the pixel pointer is valid until the bitmap is deleted.
     unsafe {
