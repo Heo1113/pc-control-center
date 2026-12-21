@@ -28,10 +28,46 @@ pub struct CpuSensors {
     pub source: Option<String>,
 }
 
-/// One DIMM temperature reading set (PawnIO SPD): the valid sensors' temperatures.
+/// One DIMM temperature sweep (PawnIO SPD), indexed by LHM's DIMM identifier: None = no valid value.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DimmTemps {
-    pub temps_c: Vec<f64>,
+    pub values: Vec<Option<f64>>,
+    /// Why none has a value (shown in the detail in place of the figures).
+    pub reason: Option<String>,
+}
+
+impl DimmTemps {
+    pub fn max(&self) -> Option<f64> {
+        self.values.iter().flatten().copied().reduce(f64::max)
+    }
+
+    /// IRON's DimmSample.Summary: "최고 41.25°C", with "(n/N)" while some are missing.
+    pub fn summary(&self) -> String {
+        let live = self.values.iter().flatten().count();
+        match self.max() {
+            None => "온도 N/A".into(),
+            Some(m) if live == self.values.len() => format!("최고 {}°C", crate::pawnio::two(m)),
+            Some(m) => format!("최고 {}°C ({live}/{})", crate::pawnio::two(m), self.values.len()),
+        }
+    }
+
+    /// IRON's DimmSample.Detail: the RAM tooltip. The port has no tooltips yet (docs/IRON_RUST_PORT.md), so only tests use it.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn detail(&self) -> String {
+        let live: Vec<f64> = self.values.iter().flatten().copied().collect();
+        let mut s = format!("RAM  /  DIMM 온도  ·  {}/{}\n", live.len(), self.values.len());
+        for (i, v) in self.values.iter().enumerate() {
+            s += &format!("DIMM {i:02}     {}\n", v.map_or_else(|| "N/A".into(), |v| format!("{}°C", crate::pawnio::two(v))));
+        }
+        match (self.max(), live.iter().copied().reduce(f64::min)) {
+            (Some(max), Some(min)) => {
+                let avg = live.iter().sum::<f64>() / live.len() as f64;
+                s += &format!("최고 {}°C   평균 {}°C   차이 {}°C", crate::pawnio::two(max), crate::pawnio::two(avg), crate::pawnio::two(max - min));
+            }
+            _ => s += self.reason.as_deref().unwrap_or("센서 응답 없음"),
+        }
+        s
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -240,13 +276,13 @@ impl History {
         push(&mut self.ram, percent(s.ram_used, s.ram_total));
         push(&mut self.cpu_temp, s.cpu.tctl_c.map(|v| v as f32));
         push(&mut self.cpu_power, s.cpu.package_power_w.map(|v| v as f32));
-        push(&mut self.dimm_max, s.dimms.as_ref().and_then(|d| d.temps_c.iter().copied().reduce(f64::max)).map(|v| v as f32));
-        let temps = s.dimms.as_ref().map_or(&[][..], |d| &d.temps_c[..]);
+        push(&mut self.dimm_max, s.dimms.as_ref().and_then(DimmTemps::max).map(|v| v as f32));
+        let temps = s.dimms.as_ref().map_or(&[][..], |d| &d.values[..]);
         while self.dimms.len() < temps.len() {
             self.dimms.push(Series::new());
         }
         for (i, d) in self.dimms.iter_mut().enumerate() {
-            push(d, temps.get(i).map(|v| *v as f32));
+            push(d, temps.get(i).copied().flatten().map(|v| v as f32));
         }
         push(&mut self.wire_power, s.wireview.as_ref().and_then(|w| w.power_w).map(|v| v as f32));
         push(&mut self.gpu_total_power, s.gpu_power_total().map(|v| v as f32));
@@ -380,7 +416,7 @@ pub fn demo(tick: u64) -> Snapshot {
             package_power_w: Some(45.0 + 50.0 * wave(23.0, 0.0)),
             source: Some("데모 데이터".into()),
         },
-        dimms: Some(DimmTemps { temps_c: vec![41.0 + 2.0 * wave(60.0, 0.0), 42.5, 40.25, 43.0] }),
+        dimms: Some(DimmTemps { values: vec![Some(41.0 + 2.0 * wave(60.0, 0.0)), Some(42.5), Some(40.25), Some(43.0)], reason: None }),
         ram_used: gib(28.0 + 6.0 * wave(50.0, 0.3)),
         ram_total: gib(64.0),
         commit_used: gib(41.0 + 6.0 * wave(50.0, 0.3)),
@@ -458,6 +494,21 @@ pub fn demo(tick: u64) -> Snapshot {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dimm_texts_read_like_iron() {
+        let d = DimmTemps { values: vec![Some(41.125), None, Some(43.5), Some(40.0)], reason: None };
+        assert_eq!(d.summary(), "최고 43.50°C (3/4)");
+        assert_eq!(
+            d.detail(),
+            "RAM  /  DIMM 온도  ·  3/4\nDIMM 00     41.13°C\nDIMM 01     N/A\nDIMM 02     43.50°C\nDIMM 03     40.00°C\n최고 43.50°C   평균 41.54°C   차이 3.50°C"
+        );
+        let all = DimmTemps { values: vec![Some(40.0), Some(41.0)], reason: None };
+        assert_eq!(all.summary(), "최고 41.00°C");
+        let none = DimmTemps { values: vec![None; 2], reason: Some("램 온도에 관리자 권한이 필요합니다.".into()) };
+        assert_eq!(none.summary(), "온도 N/A");
+        assert!(none.detail().ends_with("DIMM 01     N/A\n램 온도에 관리자 권한이 필요합니다."));
+    }
+
     use super::*;
 
     #[test]

@@ -29,6 +29,8 @@ pub struct View<'a> {
     pub focused_field: Option<usize>,
     /// A screenshot has no edit boxes: the page draws their text itself.
     pub draw_field_text: bool,
+    /// The FLUX PRO output can be switched on (real data with PawnIO); otherwise its switch does nothing.
+    pub flux_available: bool,
 }
 
 /// What the window needs back from a paint.

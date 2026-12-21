@@ -42,15 +42,23 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
 | 3 | 개요·전력·추세(GPU 클럭·전력 한도, CPU 이름, NVMe 온도·디스크 읽기, 60초 추세 `G`, 경보·상태 규칙, 진단·데이터 출처) | 코드 완료, Windows CI 스크린샷 확인 |
 | 4 | 설정과 창(`settings.json` 같은 스키마, `--settings-dir`, 창 배치 순환·Ctrl+0, 닫기 동작, 트레이 팝업 `T`, CLI 옵션) | 코드 완료 |
 | 5 | HWiNFO REST(RC3 규칙: CPU Tctl·패키지 전력, NVMe, WireView 핀 전류 연속 측정, 측정 시계·신선도, 루프백만) | 코드 완료, 모의 서버 통합 시험 통과. 실제 HWiNFO 확인 전 |
-| 6 | PawnIO(Ryzen Tctl·패키지 전력, DIMM 온도) | 미이식 (아래 "이식하지 않은 것") |
+| 6 | PawnIO(Ryzen Tctl·패키지 전력, DIMM 온도): `--cpu-pawnio`, `--ram-pawnio N`, `rust/iron/IRON-DIMM.cmd`(IRON-DIMM.cmd와 같은 인수) | 코드 완료, 규칙·변환 시험 통과, CI(비 Ryzen) 실행 확인. AM5 실기 확인 전 |
 | 7 | Antec FLUX PRO HID 출력(iUnity 보류, 7초 신선도, 15초 재시도, 1초 하트비트), USB 연결 감지(FLUX·WireView) | 코드 완료, 가짜 장치 시험 통과. 실제 장치 확인 전 |
 | 3a | 화면을 IRON과 같게(사용자 요청 "UI는 유지"): 제목줄·계기판·프로세스 표와 상세·추세 분석·트레이 팝업·설정·전력·외부 장치를 IRON의 XAML·그리기 코드(색·글꼴·여백·Metrics.Full/Compact/Narrow)대로 다시 그림 | 코드 완료, 전 화면을 CI 스크린샷으로 WPF 기준 화면과 비교함. 실기 확인 전 |
 | 8 | 배포·전환(배포 스크립트 `scripts/iron-rust-publish.ps1`: 처음부터 빌드, 경로 제거, BUILD-INFO·SHA-256, 결정적 zip, CI에서 두 번 빌드해 일치 확인 / 동등성 점검표 / WPF 퇴역 여부는 사용자 결정) | 배포 스크립트 작성, 나머지 예정 |
 
 ## IRON과 다르게 동작하는 부분
 
-- **FLUX PRO 송신 조건**: IRON은 PawnIO CPU 값이 있을 때만 송신을 켭니다. 이 이식본에는 PawnIO가 없으므로, 신선한(7초 이내)
-  HWiNFO CPU Tctl이 있으면 송신합니다. 모의 데이터일 때는 송신하지 않습니다.
+- **FLUX PRO 송신 조건**: IRON과 같게 실측 + PawnIO(`--cpu-pawnio`)일 때만 켤 수 있고, 그 밖에는 스위치가 눌리지 않으며
+  "실측 모드와 --cpu-pawnio 필요"를 표시합니다(이전 이식본은 HWiNFO Tctl로도 송신했으나 IRON 규칙으로 되돌림). PawnIO 모드에서는
+  IRON처럼 외부 장치 표시 설정과 관계없이 USB 장치 목록을 읽지 않습니다.
+- **PawnIO 읽기 범위**: IRON은 LibreHardwareMonitorLib 0.9.6을 통해 PawnIO를 쓰고, 이식본은 같은 서명 모듈(PawnIO.Modules 0.1.6,
+  LHM 0.9.6에 들어 있는 파일과 바이트 단위로 같음, `rust/iron/pawnio/`)로 같은 레지스터를 직접 읽습니다. 같은 것: 관리자 확인,
+  단일 Ryzen 확인, 주기(CPU 1초/숨김 2초, DIMM 5초/숨김 15초), 값 범위, 지연 판정, 모든 문구, `Global\Access_PCI`(10 ms)와
+  `Global\Access_SMBUS.HTP.Method`(2초) 공용 뮤텍스, 첫 논리 프로세서에서 읽기, SPD 허브 감지(MR11·MR0·MR1·MR5·MR6·MR26)와
+  온도(MR49), DIMM이 없을 때 2.5초 간격 4회 재검색. 뺀 것(IRON 화면에 쓰이지 않음): SMU 전력표, CCD·전압 센서, 모듈 이름·타이밍·
+  용량을 위한 SPD EEPROM 읽기(허브의 페이지를 바꾸는 쓰기가 따름), DDR4, Intel·Nuvoton SMBus 모듈(IRON은 Ryzen만 받고 AM5는
+  DDR5만 씀). 램 도구 설명(DIMM별 온도)은 이 이식본에 도구 설명이 아직 없어 표시하지 않습니다.
 - **프로세스 신원 조회 범위**: IRON은 시스템의 모든 프로세스를 식별합니다. 이 이식본은 메모리를 아끼려고 표에 나오는 프로세스
   (GPU 메모리를 쓰는 프로세스)만 식별합니다. 식별 전에는 실행 파일 이름과 "식별 중"을 보여 줍니다.
 - **프로세스 아이콘·패키지 ID**: 아이콘은 실행 파일의 첫 아이콘(ExtractIconEx)만 읽고, 없으면 IRON처럼 실행 파일 이름의 첫
@@ -72,20 +80,16 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
   (클릭과 ←/→만 됨), 숫자 칸 사이 Tab 키 이동.
 - **근사한 부분**: 신호 상태(정상·지연·끊김)는 출처별 성공·실패로 근사합니다. 숫자 입력 칸 글꼴은 14 DIP로 고정입니다. 전력 화면의
   요금 칸이 좁아 일부만 보일 때 WPF는 글자를 잘라 보여 주고, 이식본은 다 들어가는 항목만 그립니다. 패널 테두리의 그라데이션은 단색으로
-  그립니다. FLUX 사용 가능 여부는 따로 두지 않았습니다.
-
-## 이식하지 않은 것
-
-- **PawnIO(6단계)**: IRON은 LibreHardwareMonitorLib을 통해 PawnIO 드라이버와 서명된 모듈 바이너리(CPU SMN·MSR, SMBus)를
-  씁니다. Rust로 옮기려면 그 모듈 바이너리를 저장소나 실행 파일에 넣어야 하고, 관리자 권한과 AM5 실기 검증이 필요합니다.
-  서드파티 바이너리 포함(라이선스)과 재부팅 문제 보고가 있었던 영역이라는 점 때문에 사용자 결정 전에는 진행하지 않습니다.
-  그동안 CPU Tctl·패키지 전력은 HWiNFO 값을 씁니다.
+  그립니다.
+- **추세 분석**: IRON처럼 상단 줄의 "03 추세 분석" 버튼·`G`·램 칸 클릭으로 열고 `Esc`·`G`로 닫습니다. Ctrl+숫자는 IRON의 탭 순서
+  (계측·프로세스·(전력·외부 장치)·설정)를 따르고, 추세 화면은 마지막 탭으로 저장하지 않습니다.
 
 ## 위험과 대응
 
-- **PawnIO/LibreHardwareMonitorLib(6단계, 미이식)**: Rust에 대응 라이브러리가 없습니다. PawnIO 드라이버의 공개 인터페이스로
-  CPU(SMN·MSR)와 SMBus(SPD5118)를 직접 읽어야 하며, AM5 실기에서만 검증할 수 있습니다. 실기 검증이 어려우면
-  HWiNFO 값으로 대신하는 방안을 함께 검토합니다. 재부팅 문제 보고가 있었던 영역이므로 실기 확인 전에는 기본으로 켜지 않습니다.
+- **PawnIO(6단계)**: 드라이버 호출과 레지스터 해석은 LHM·RAMSPDToolkit 소스(LHM 3d331e3, RAMSPDToolkit 3b47b96)를 따라
+  옮겼지만 CI에는 Ryzen도 PawnIO도 없어 실제 값은 AM5 실기에서만 확인할 수 있습니다. 확인 항목: 관리자 실행 시 CPU 온도·전력이
+  WPF IRON(IRON-DIMM.cmd)과 같은 범위인지, DIMM 4개 온도가 나오는지, 재부팅이 정상인지(사용자 보고: WPF IRON-DIMM 방식에서는
+  재부팅 문제 없음, 2026-12-21). 옵션을 주지 않으면 PawnIO를 열지 않습니다.
 - **FLUX PRO(7단계)**: 실제 장치 없이는 송신을 검증할 수 없습니다. 패킷 형식·하트비트·보류·재시도는 가짜 장치로 시험했고,
   실제 송신은 실기로 확인해야 합니다.
 - **창 모드 조기 종료**: 4e707da의 CI 메모리 측정에서 창 모드가 두 번 모두 수 초 안에 종료(0xC000041D)됐고 트레이 모드는

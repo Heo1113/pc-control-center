@@ -95,6 +95,11 @@ pub fn tabs(show_external: bool) -> Vec<Tab> {
     v
 }
 
+/// The tabs Ctrl+1… select, in order: IRON's VisibleTabs, where the trend analysis is a view (G) and not a tab.
+pub fn shortcut_tabs(show_external: bool) -> Vec<Tab> {
+    tabs(show_external).into_iter().filter(|t| *t != Tab::Trends).collect()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SettingAction {
     CloseToTray,
@@ -178,7 +183,8 @@ pub struct Ui {
 
 impl Ui {
     pub fn new(s: &Settings, tab: Option<Tab>) -> Ui {
-        let mut tab = tab.or_else(|| Tab::from_key(&s.last_tab)).unwrap_or(Tab::Overview);
+        // IRON saves the tab, never the trend view: a start goes back to the trend analysis only when asked (--tab trends)
+        let mut tab = tab.or_else(|| Tab::from_key(&s.last_tab).filter(|t| *t != Tab::Trends)).unwrap_or(Tab::Overview);
         if !tabs(s.show_external_devices).contains(&tab) {
             tab = Tab::Overview;
         }
@@ -305,6 +311,10 @@ mod tests {
         s.show_external_devices = true;
         assert_eq!(Ui::new(&s, None).tab, Tab::Power);
         assert_eq!(Ui::new(&s, Some(Tab::Trends)).tab, Tab::Trends);
+        assert_eq!(shortcut_tabs(false), vec![Tab::Overview, Tab::Processes, Tab::Settings], "Ctrl+3 is the settings, as in IRON");
+        assert_eq!(shortcut_tabs(true), vec![Tab::Overview, Tab::Processes, Tab::Power, Tab::Devices, Tab::Settings]);
+        s.last_tab = "trends".into();
+        assert_eq!(Ui::new(&s, None).tab, Tab::Overview, "the trend view is not restored");
     }
 
     #[test]

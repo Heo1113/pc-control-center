@@ -70,7 +70,7 @@ pub fn maximum_of(metric: Metric, snap: &Snapshot, hist: &History) -> f64 {
 fn rows(snap: &Snapshot, hist: &History, ui: &Ui) -> Vec<Row> {
     if ui.trend_thermal && let Some(d) = &snap.dimms {
         let mut rows = vec![Row { name: "CPU".into(), note: "Tctl/Tdie".into(), info: "CPU 온도".into(), values: slots(Some(&hist.cpu_temp)), ink: FG }];
-        for i in 0..d.temps_c.len() {
+        for i in 0..d.values.len() {
             let values = slots(hist.dimms.get(i));
             let peak = values.iter().flatten().copied().reduce(f64::max);
             rows.push(Row {

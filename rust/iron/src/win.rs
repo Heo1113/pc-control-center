@@ -91,6 +91,8 @@ struct App {
     external_override: Option<bool>,
     /// The FLUX PRO output: started the first time the setting is on (real data only).
     flux: Option<crate::flux::Output>,
+    /// IRON's FluxAvailable: the case output exists only with real data and PawnIO (--cpu-pawnio).
+    flux_available: bool,
     external_flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
@@ -155,7 +157,7 @@ impl App {
 
     /// Sends the newest temperatures to the FLUX PRO output (started the first time the setting is on; never with mock data).
     fn update_flux(&mut self) {
-        if self.demo {
+        if self.demo || !self.flux_available {
             return;
         }
         let on = self.settings.flux_enabled;
@@ -219,6 +221,7 @@ impl App {
             field_errors: self.field_errors.clone(),
             focused_field: self.focused_field,
             draw_field_text: false,
+            flux_available: self.flux_available,
         }
     }
 
@@ -241,8 +244,10 @@ impl App {
             self.prev_tab = self.ui.tab;
             self.ui.tab = t;
             self.ui.page_scroll = 0.0; // each page has its own ScrollViewer
-            self.settings.last_tab = t.key().into();
-            self.mark_dirty();
+            if t != Tab::Trends {
+                self.settings.last_tab = t.key().into();
+                self.mark_dirty();
+            }
         }
     }
 
@@ -663,7 +668,7 @@ unsafe fn on_key(hwnd: HWND, vk: u16, from_search: bool) -> bool {
                 (_, Some(0)) => cycle_layout(hwnd, Some(Layout::Viewer)),
                 (_, Some(n)) => {
                     with_app(|a| {
-                        if let Some(t) = ui::tabs(a.show_external()).get(n - 1) {
+                        if let Some(t) = ui::shortcut_tabs(a.show_external()).get(n - 1) {
                             a.set_tab(*t);
                         }
                     });
@@ -1281,6 +1286,7 @@ pub fn run(o: Options) -> i32 {
                 layout_applied: false,
                 external_override: o.external_devices,
                 flux: None,
+                flux_available: false,
                 external_flag: None,
             })
         });
@@ -1316,9 +1322,14 @@ pub fn run(o: Options) -> i32 {
         }
         Shell_NotifyIconW(NIM_ADD, &tray_data(hwnd, tray_icon, "IRON"));
         let target = hwnd as usize; // a window handle may be posted to from any thread
-        let sensor_options = SensorOptions::from_url(o.hwinfo_url.as_deref());
+        let mut sensor_options = SensorOptions::from_url(o.hwinfo_url.as_deref());
+        sensor_options.pawnio = o.cpu_pawnio.then_some(o.ram_dimms);
         with_app(|a| {
-            a.external_flag = Some(sensor_options.external.clone());
+            // as IRON: with PawnIO the USB device list is never scanned, whatever the external devices setting
+            if !o.cpu_pawnio {
+                a.external_flag = Some(sensor_options.external.clone());
+            }
+            a.flux_available = !o.demo && o.cpu_pawnio;
             a.sync_external();
         });
         let collector = Collector::start(o.demo, !o.tray, sensor_options, move || {
@@ -1374,7 +1385,9 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         }
         last
     } else {
-        let mut sensors = Sensors::new(&SensorOptions::from_url(o.hwinfo_url.as_deref()));
+        let mut options = SensorOptions::from_url(o.hwinfo_url.as_deref());
+        options.pawnio = o.cpu_pawnio.then_some(o.ram_dimms);
+        let mut sensors = Sensors::new(&options);
         let mut last = Snapshot::default();
         for i in 0..3 {
             if i > 0 {
@@ -1415,6 +1428,7 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         field_errors: Default::default(),
         focused_field: None,
         draw_field_text: true,
+        flux_available: false,
     };
     // SAFETY: a memory DC and a DIB section owned here; the pixel pointer is valid until the bitmap is deleted.
     unsafe {

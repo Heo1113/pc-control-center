@@ -59,6 +59,10 @@ jobs:
           $cases.Add(@('720x560-processes', '--demo', '--tab', 'processes', '--size', '720x560'))
           $cases.Add(@('popup', '--demo', '--popup'))
           $cases.Add(@('real-1024x697-overview', '--tab', 'overview', '--size', '1024x697'))
+          # IRON-DIMM.cmd's readers on a runner: not a Ryzen (or no PawnIO), so the CPU and RAM rows say why they are N/A
+          foreach ($tab in 'overview', 'settings') {
+            $cases.Add(@("real-1100x820-$tab-pawnio", '--tab', $tab, '--size', '1100x820', '--cpu-pawnio', '--ram-pawnio', '4', '--hwinfo-url', 'off', '--external-devices', 'off'))
+          }
           $failed = 0
           foreach ($c in $cases) {
             $argList = [System.Collections.Generic.List[string]]::new()
@@ -78,6 +82,31 @@ jobs:
             Remove-Item $_.FullName
           }
           if ($failed) { throw "$failed screenshot(s) failed" }
+
+      - name: PawnIO start and stop (IRON-DIMM.cmd's arguments, window for 6 s)
+        run: |
+          $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
+          $err = "$env:RUNNER_TEMP/pawnio-stderr.txt"
+          $p = Start-Process $exe -ArgumentList '--source', 'real', '--layout', 'viewer', '--settings-dir', "$env:RUNNER_TEMP/iron-pawnio", '--cpu-pawnio', '--ram-pawnio', '4', '--external-devices', 'off', '--hwinfo-url', 'off', '--exit-after', '6' -Wait -PassThru -RedirectStandardError $err
+          $text = Get-Content $err -Raw -ErrorAction SilentlyContinue
+          "exit $($p.ExitCode); stderr: $(if ($text) { $text } else { '(empty)' })"
+          (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          if ($p.ExitCode -ne 0 -or $text) { throw "PawnIO run failed" }
+
+      - name: Package the Rust IRON (iron.exe, IRON-DIMM.cmd, PawnIO module licence)
+        run: |
+          $pkg = New-Item -ItemType Directory -Force -Path dist/iron-rust
+          Copy-Item rust/iron/target/release/iron.exe, rust/iron/IRON-DIMM.cmd $pkg
+          New-Item -ItemType Directory -Force -Path "$pkg/pawnio" | Out-Null
+          Copy-Item rust/iron/pawnio/COPYING, rust/iron/pawnio/README.md "$pkg/pawnio"
+          Get-ChildItem $pkg -Recurse | ForEach-Object { "{0}  {1:N0}" -f $_.FullName.Substring($pkg.FullName.Length + 1), $_.Length }
+
+      - name: Upload the Rust IRON
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: iron-rust-win-x64
+          path: dist/iron-rust
+          retention-days: 14
 
       - name: WPF IRON reference renders (mock data, same sizes, 100 %)
         if: ${{ !cancelled() }}

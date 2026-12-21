@@ -510,15 +510,14 @@ pub fn hosts(s: &crate::model::Snapshot) -> [Host; 3] {
         if parts.is_empty() { "온도 N/A".to_string() } else { parts.join(" · ") }
     };
     let ram = MemoryScale::new(Some(s.ram_used as f64 / GB), Some(s.ram_total as f64 / GB));
-    let dimm = s.dimms.as_ref().and_then(|d| d.temps_c.iter().copied().fold(None, |m: Option<f64>, t| Some(m.map_or(t, |m| m.max(t)))));
     let total = ram.total.map_or_else(|| "N/A".into(), |t| format!("{} GB", t.round()));
     [
         Host { value: int_or(s.cpu_pct.map(f64::from)), note: cpu_sub, ratio: s.cpu_pct.map(|p| p as f64 / 100.0), dimms: false },
         Host {
             value: ram.used.map_or_else(|| "N/A".into(), |u| format!("{u:.1}")),
-            note: format!("/ {total}{}", dimm.map_or(String::new(), |t| format!(" · DIMM 최고 {t:.0}°C"))),
+            note: format!("/ {total}{}", s.dimms.as_ref().map_or(String::new(), |d| format!(" · {}", d.summary()))),
             ratio: ram.ratio(),
-            dimms: dimm.is_some(),
+            dimms: s.dimms.is_some(),
         },
         Host { value: int_or(s.storage.temp_c), note: format!("읽기 {}", s.storage.read_mbps.map_or_else(|| "N/A".into(), |m| format!("{} MB/s", m.round()))), ratio: None, dimms: false },
     ]

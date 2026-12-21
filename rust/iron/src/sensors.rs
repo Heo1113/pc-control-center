@@ -48,6 +48,8 @@ pub struct Sensors {
     usb: Option<(Instant, Option<Vec<bool>>)>,
     /// Process identity, started the first time the process table is read.
     identity: Option<crate::identity_win::Resolver>,
+    /// PawnIO CPU (and DIMM) reader: its values replace HWiNFO's CPU values.
+    pawnio: Option<crate::pawnio::Reader>,
 }
 
 impl SensorOptions {
@@ -57,7 +59,7 @@ impl SensorOptions {
             Some(u) => crate::hwinfo::parse_base(u),
             None => crate::hwinfo::parse_base("http://127.0.0.1:8764/"),
         };
-        SensorOptions { hwinfo, external: Default::default() }
+        SensorOptions { hwinfo, external: Default::default(), pawnio: None }
     }
 }
 
@@ -68,6 +70,8 @@ pub struct SensorOptions {
     pub hwinfo: Result<std::net::SocketAddr, String>,
     /// Whether the external devices are shown: only then is the USB device list scanned (read only).
     pub external: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// `--cpu-pawnio` (Some(0)) or `--ram-pawnio N` (Some(N)): the CPU and DIMM readers of IRON-DIMM.cmd.
+    pub pawnio: Option<usize>,
 }
 
 impl Sensors {
@@ -87,6 +91,7 @@ impl Sensors {
             external: o.external.clone(),
             usb: None,
             identity: None,
+            pawnio: o.pawnio.map(crate::pawnio::Reader::start),
         };
         s.read_adapters();
         s
@@ -148,6 +153,10 @@ impl Sensors {
             s.cpu = CpuSensors { tctl_c: v.tctl_c, package_power_w: v.package_w, source: Some(if v.synthetic { "HWiNFO (합성 시험 데이터)".into() } else { "HWiNFO".into() }) };
             s.wireview = v.wireview.clone();
             s.mock = s.mock || v.synthetic;
+        }
+        if let Some(p) = &self.pawnio {
+            p.set_background(!with_processes);
+            p.apply(&mut s, Instant::now());
         }
 
         // USB presence of the FLUX PRO and the WireView (Plug and Play list, read only), every 10 s while external devices show

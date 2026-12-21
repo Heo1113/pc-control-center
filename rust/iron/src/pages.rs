@@ -156,7 +156,8 @@ impl Flow<'_, '_> {
     }
 
     /// Iron.Switch: the label wraps beside a 40 × 20 track; padding 0,7.
-    fn switch(&mut self, label: &str, on: bool, top: f64, hit: Hit) {
+    /// Iron.Switch; `hit` None = disabled (IsEnabled false: drawn the same, not clickable).
+    fn switch(&mut self, label: &str, on: bool, top: f64, hit: Option<Hit>) {
         self.y += top + 7.0;
         let tw = self.w - 14.0 - 40.0;
         let text = self.ink.para_height(label, UI, self.m.label, tw, None);
@@ -168,7 +169,9 @@ impl Flow<'_, '_> {
             self.ink.fill(if on { ACCENT } else { SEGMENT_OFF }, tx + 1.0, ty + 1.0, 38.0, 18.0);
             let kx = if on { tx + 40.0 - 1.0 - 2.0 - 14.0 } else { tx + 1.0 + 2.0 };
             self.ink.fill(if on { INK_STRONG } else { INK_MUTED }, kx, ty + 3.0, 14.0, 14.0);
-            self.ink.hit(self.x, self.y - 7.0, self.w, h + 14.0, hit);
+            if let Some(hit) = hit {
+                self.ink.hit(self.x, self.y - 7.0, self.w, h + 14.0, hit);
+            }
         }
         self.y += h + 7.0;
     }
@@ -231,7 +234,7 @@ fn bezel(ink: &Ink, x: f64, y: f64, w: f64, h: f64) {
 fn general(f: &mut Flow, v: &View, out: &mut Output) {
     let s = v.settings;
     f.title("01   일반");
-    f.switch("창 닫기(✕) 시 트레이로 숨기기", s.close_to_tray, 0.0, Hit::Setting(SettingAction::CloseToTray));
+    f.switch("창 닫기(✕) 시 트레이로 숨기기", s.close_to_tray, 0.0, Some(Hit::Setting(SettingAction::CloseToTray)));
     f.note(
         "켜면 ✕를 눌러도 IRON이 트레이에서 계속 실행됩니다. 창이 숨겨져 있는 동안에는 3초마다 갱신하고, 창을 열면 바로 최신 값으로 바뀝니다. 끄면 ✕로 IRON이 종료됩니다.",
         4.0,
@@ -242,13 +245,18 @@ fn general(f: &mut Flow, v: &View, out: &mut Output) {
     f.note("화면을 다시 그리는 간격입니다. 센서는 각자 주기로 읽습니다 (GPU·Windows 1초, 프로세스 메모리 2초, HWiNFO 1초). 그래프는 이 값과 관계없이 최근 60초입니다.", 6.0);
     f.divider(14.0, 14.0);
     f.title("Antec FLUX PRO");
-    f.switch("케이스에 CPU · GPU 00 온도 표시", s.flux_enabled, 0.0, Hit::Setting(SettingAction::Flux));
-    let status = v.snap.flux.as_ref().map_or_else(|| "실측 모드와 --cpu-pawnio 필요".to_string(), |x| x.state.clone());
+    f.switch("케이스에 CPU · GPU 00 온도 표시", s.flux_enabled, 0.0, v.flux_available.then_some(Hit::Setting(SettingAction::Flux)));
+    // IRON's FluxStatus: the fixed hint until PawnIO makes the output available, then the output's own state
+    let status = if v.flux_available {
+        v.snap.flux.as_ref().map_or_else(|| if s.flux_enabled { "온도 확인 중".to_string() } else { "꺼짐".to_string() }, |x| x.state.clone())
+    } else {
+        "실측 모드와 --cpu-pawnio 필요".to_string()
+    };
     f.note(&status, 4.0);
     f.note("약 1초 간격 · iUnity 실행 시 송신 보류 · 외부 장치 정보 표시와 독립", 4.0);
     f.divider(14.0, 14.0);
     f.title("외부 장치");
-    f.switch("외부 장치 정보 표시", s.show_external_devices, 0.0, Hit::Setting(SettingAction::ShowExternal));
+    f.switch("외부 장치 정보 표시", s.show_external_devices, 0.0, Some(Hit::Setting(SettingAction::ShowExternal)));
     f.note("전력과 외부 장치 탭을 표시합니다. WireView2는 기존 공식 앱을 그대로 사용합니다.", 4.0);
     if s.show_external_devices {
         f.y += 12.0;
@@ -335,7 +343,7 @@ fn diagnostics(f: &mut Flow, v: &View) {
     f.note("CPU 온도·패키지 전력: HWiNFO(REST)가 실행 중일 때만 읽습니다. 없으면 N/A로 표시합니다.", 3.0);
     f.note("SSD 온도: Windows 저장장치 드라이버(NVMe)에서 먼저 읽고, 없으면 HWiNFO(REST) 값을 씁니다.", 3.0);
     f.note("프로세스별 GPU 메모리: Windows GPU 성능 카운터에서 읽습니다. GPU 카드의 VRAM 값과 합산하지 않습니다.", 3.0);
-    f.switch("소프트웨어 어댑터(Microsoft Basic Render 등) 프로세스도 표시", v.settings.show_software_adapter, 10.0, Hit::Setting(SettingAction::ShowSoftware));
+    f.switch("소프트웨어 어댑터(Microsoft Basic Render 등) 프로세스도 표시", v.settings.show_software_adapter, 10.0, Some(Hit::Setting(SettingAction::ShowSoftware)));
     f.para("설정 파일", LABEL, f.m.small, INK_MUTED, 14.0, None);
     f.y += 4.0;
     f.para(&v.settings_path, MONO, mono, INK_BEZEL, 0.0, None);

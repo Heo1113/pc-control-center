@@ -31,6 +31,7 @@ mod linebreak;
 mod matrix;
 mod model;
 mod numeric;
+mod pawnio;
 mod power;
 mod alerts;
 mod procview;
@@ -87,6 +88,10 @@ pub struct Options {
     pub popup: bool,
     /// HWiNFO REST address, or "off" (default http://127.0.0.1:8764/).
     pub hwinfo_url: Option<String>,
+    /// `--cpu-pawnio`: the Ryzen's Tctl/Tdie and package power through PawnIO (administrator; IRON-DIMM.cmd).
+    pub cpu_pawnio: bool,
+    /// `--ram-pawnio N`: also N DIMM temperatures (1–4; implies --cpu-pawnio).
+    pub ram_dimms: usize,
     /// Smoke test: close the window after this many seconds and exit 0; faults are written to stderr.
     pub exit_after: Option<u32>,
 }
@@ -127,6 +132,14 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--screenshot" => o.screenshot = Some(next("a file")?),
             "--popup" => o.popup = true,
             "--hwinfo-url" => o.hwinfo_url = Some(next("a loopback URL or off")?),
+            "--cpu-pawnio" => o.cpu_pawnio = true,
+            "--ram-pawnio" => {
+                let v: usize = next("1..4")?.parse().map_err(|_| "--ram-pawnio needs 1..4")?;
+                if !(1..=4).contains(&v) {
+                    return Err("--ram-pawnio out of range (1..4)".into());
+                }
+                (o.cpu_pawnio, o.ram_dimms) = (true, v);
+            }
             "--exit-after" => {
                 let v: u32 = next("seconds")?.parse().map_err(|_| "bad --exit-after")?;
                 if !(1..=3600).contains(&v) {
