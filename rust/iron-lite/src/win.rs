@@ -374,7 +374,11 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         last
     };
     let gpus = snap.gpus.len();
-    let status = if o.demo { "데모 데이터 (실측 아님) · 스크린샷".to_string() } else { format!("NVML GPU {gpus}개 · 스크린샷") };
+    let status = match (o.demo, gpus) {
+        (true, _) => "데모 데이터 (실측 아님) · 스크린샷".to_string(),
+        (false, 0) => "NVIDIA GPU 없음 · 스크린샷".to_string(),
+        (false, n) => format!("NVML GPU {n}개 · 스크린샷"),
+    };
     // SAFETY: a memory DC and a DIB section owned here; the pixel pointer is valid until the bitmap is deleted.
     unsafe {
         let fonts = Fonts::new(o.dpi);

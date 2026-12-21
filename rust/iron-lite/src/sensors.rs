@@ -90,6 +90,9 @@ impl Sensors {
 
 /// The program file name of a PID, or "PID n" when it cannot be opened (a protected or another user's process).
 fn image_name(pid: u32) -> String {
+    if pid == 4 {
+        return "System".into(); // the kernel's process has no image file to query
+    }
     // SAFETY: the handle is checked and closed; the buffer length is passed in and updated by the call.
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);

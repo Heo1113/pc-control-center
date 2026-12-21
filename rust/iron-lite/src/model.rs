@@ -116,10 +116,16 @@ pub fn aggregate(dedicated: &[(String, i64)], shared: &[(String, i64)], mut name
 const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 const MIB: f64 = 1024.0 * 1024.0;
 
-/// 0.9 GB and up in GB with one decimal, below that in whole MB.
+/// 0.9 GB and up in GB with one decimal, below that in whole MB; a few KB read "<1 MB", not "0 MB".
 pub fn bytes(b: u64) -> String {
-    let b = b as f64;
-    if b >= 0.9 * GIB { format!("{:.1} GB", b / GIB) } else { format!("{:.0} MB", b / MIB) }
+    let f = b as f64;
+    if f >= 0.9 * GIB {
+        format!("{:.1} GB", f / GIB)
+    } else if b > 0 && f < 0.5 * MIB {
+        "<1 MB".to_string()
+    } else {
+        format!("{:.0} MB", f / MIB)
+    }
 }
 
 /// "10.2 / 24.0 GB": both in GB when the total is, so the two numbers compare at a glance.
@@ -237,6 +243,8 @@ mod tests {
     #[test]
     fn sizes_read_in_gb_from_0_9_gb() {
         assert_eq!(bytes(512 << 20), "512 MB");
+        assert_eq!(bytes(4096), "<1 MB");
+        assert_eq!(bytes(0), "0 MB");
         assert_eq!(bytes(1 << 30), "1.0 GB");
         assert_eq!(used_of(10 << 30, 24 << 30), "10.0 / 24.0 GB");
         assert_eq!(used_of(100 << 20, 512 << 20), "100 MB / 512 MB");
