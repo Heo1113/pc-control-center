@@ -141,11 +141,16 @@ pub fn ssd_temperature(native: Option<&NvmeReading>, hwinfo_max_c: Option<f64>, 
     (None, None, format!("{head}{}", if hwinfo_read { "HWiNFO: NVMe 온도 매핑 없음" } else { "HWiNFO 값 없음" }))
 }
 
-/// STORAGE_DEVICE_DESCRIPTOR: the model (vendor dropped when it is only "ATA" or "NVMe") and the bus type. The serial
-/// number is not read.
+/// STORAGE_DEVICE_DESCRIPTOR: the model (vendor dropped when it is only "ATA" or "NVMe") and the bus type.
 pub fn parse_device(data: &[u8]) -> (Option<String>, Option<u32>) {
+    let (model, _, bus) = parse_device_with_serial(data);
+    (model, bus)
+}
+
+/// The same with the serial number, used only to match a HWiNFO drive group to its disk (never shown or stored).
+pub fn parse_device_with_serial(data: &[u8]) -> (Option<String>, Option<String>, Option<u32>) {
     if data.len() < 32 {
-        return (None, None);
+        return (None, None, None);
     }
     let at = |field: usize| -> Option<String> {
         let off = u32::from_le_bytes(data[field..field + 4].try_into().ok()?) as usize;
@@ -156,7 +161,7 @@ pub fn parse_device(data: &[u8]) -> (Option<String>, Option<u32>) {
         let s = String::from_utf8_lossy(&data[off..end]).trim().to_string();
         (!s.is_empty()).then_some(s)
     };
-    let (vendor, product) = (at(12), at(16));
+    let (vendor, product, serial) = (at(12), at(16), at(24));
     let bus = u32::from_le_bytes([data[28], data[29], data[30], data[31]]);
     let model = match (vendor, product) {
         (Some(v), p) if v.eq_ignore_ascii_case("ATA") || v.eq_ignore_ascii_case("NVMe") => p,
@@ -164,7 +169,7 @@ pub fn parse_device(data: &[u8]) -> (Option<String>, Option<u32>) {
         (Some(v), None) => Some(v),
         (Some(v), Some(p)) => Some(format!("{v} {p}")),
     };
-    (model, Some(bus))
+    (model, serial, Some(bus))
 }
 
 #[cfg(test)]

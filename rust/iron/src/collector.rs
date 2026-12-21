@@ -4,7 +4,7 @@
 //! (then without the process table).
 
 use crate::model::{demo, Snapshot};
-use crate::sensors::Sensors;
+use crate::sensors::{SensorOptions, Sensors};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -36,7 +36,7 @@ pub struct Collector {
 
 impl Collector {
     /// Starts sampling (synthetic data with `demo_mode`). `notify` runs on the sampling thread after each sample.
-    pub fn start(demo_mode: bool, shown: bool, notify: impl Fn() + Send + 'static) -> Collector {
+    pub fn start(demo_mode: bool, shown: bool, options: SensorOptions, notify: impl Fn() + Send + 'static) -> Collector {
         let shared = Arc::new(Shared { state: Mutex::new(State { shown, kick: false, stop: false, every: SHOWN_EVERY }), wake: Condvar::new() });
         let (tx, rx) = channel();
         let s = Arc::clone(&shared);
@@ -44,7 +44,7 @@ impl Collector {
             .name("sampler".into())
             .stack_size(256 * 1024)
             .spawn(move || {
-                let mut sensors = (!demo_mode).then(Sensors::new);
+                let mut sensors = (!demo_mode).then(|| Sensors::new(&options));
                 let mut tick = 0u64;
                 loop {
                     let shown = s.state.lock().map(|st| st.shown).unwrap_or(false);

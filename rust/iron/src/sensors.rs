@@ -2,8 +2,9 @@
 //! time) and per-process GPU memory (the WDDM performance counters "GPU Process Memory"). Every reader reports why it
 //! has no value instead of showing zero.
 
-use crate::disks::{cpu_name, DiskRead, NvmeWorker};
-use crate::model::{short_cpu_name, GpuReading, Snapshot, SourceRow};
+use crate::disks::{cpu_name, disk_inventory, DiskRead, NvmeWorker};
+use crate::hwinfo::{HwInfo, State as HwState};
+use crate::model::{short_cpu_name, CpuSensors, GpuReading, Snapshot, SourceRow};
 use crate::storage::ssd_temperature;
 use crate::wddm::{compose, luid, merge_engines, merge_memory, sort_rows, AdapterInfo, Luid};
 use std::collections::HashMap;
@@ -42,10 +43,29 @@ pub struct Sensors {
     cpu_name: Option<String>,
     disk: Result<DiskRead, String>,
     nvme: NvmeWorker,
+    hwinfo: Result<HwInfo, String>,
+}
+
+impl SensorOptions {
+    pub fn from_url(url: Option<&str>) -> SensorOptions {
+        let hwinfo = match url {
+            Some(u) if u.eq_ignore_ascii_case("off") => Err("꺼짐 (--hwinfo-url off)".to_string()),
+            Some(u) => crate::hwinfo::parse_base(u),
+            None => crate::hwinfo::parse_base("http://127.0.0.1:8764/"),
+        };
+        SensorOptions { hwinfo }
+    }
+}
+
+/// What the readers are told at start.
+#[derive(Clone, Debug)]
+pub struct SensorOptions {
+    /// The HWiNFO REST address (loopback only), or why it is not used ("off" or a refused address).
+    pub hwinfo: Result<std::net::SocketAddr, String>,
 }
 
 impl Sensors {
-    pub fn new() -> Self {
+    pub fn new(o: &SensorOptions) -> Self {
         let mut s = Sensors {
             cpu_prev: None,
             nvml: Nvml::load(),
@@ -57,6 +77,7 @@ impl Sensors {
             cpu_name: cpu_name().as_deref().and_then(short_cpu_name),
             disk: DiskRead::open(),
             nvme: NvmeWorker::start(),
+            hwinfo: o.hwinfo.clone().map(|addr| HwInfo::start(addr, Duration::from_secs(1), Box::new(disk_inventory))),
         };
         s.read_adapters();
         s
@@ -95,11 +116,36 @@ impl Sensors {
             Err(why) => SourceRow { name: "NVML", ok: false, text: why.clone() },
         });
 
+        // HWiNFO (CPU temperature and package power, NVMe fallback, WireView): its own thread, read here
+        let hw = match &self.hwinfo {
+            Ok(h) => {
+                h.set_interval(if with_processes { Duration::from_secs(1) } else { Duration::from_secs(5) });
+                let (values, state, detail) = h.read();
+                let mut text = detail;
+                if let Some(v) = &values {
+                    for (label, st, why) in &v.mapping {
+                        text += &format!("\n{label}: {st}{}", why.as_ref().filter(|_| st != "OK").map(|w| format!(" — {w}")).unwrap_or_default());
+                    }
+                }
+                s.sources.push(SourceRow { name: "HWiNFO REST", ok: state.usable(), text: format!("{}{text}", state_word(state)) });
+                values
+            }
+            Err(why) => {
+                s.sources.push(SourceRow { name: "HWiNFO REST", ok: false, text: why.clone() });
+                None
+            }
+        };
+        if let Some(v) = &hw {
+            s.cpu = CpuSensors { tctl_c: v.tctl_c, package_power_w: v.package_w, source: Some(if v.synthetic { "HWiNFO (합성 시험 데이터)".into() } else { "HWiNFO".into() }) };
+            s.wireview = v.wireview.clone();
+            s.mock = s.mock || v.synthetic;
+        }
+
         // storage: the read rate every sample, the temperature from its own thread
         s.storage.read_mbps = self.disk.as_mut().ok().and_then(|d| d.read());
         self.nvme.set_shown(with_processes);
         let nvme = self.nvme.latest();
-        let (c, source, detail) = ssd_temperature(nvme.as_ref(), None, false);
+        let (c, source, detail) = ssd_temperature(nvme.as_ref(), hw.as_ref().and_then(|v| v.nvme_max_c), hw.is_some());
         (s.storage.temp_c, s.storage.temp_source, s.storage.temp_detail) = (c, source, Some(detail));
         s.sources.push(match &nvme {
             Some(r) => {
@@ -180,6 +226,18 @@ impl Sensors {
         let total = now.1.checked_sub(prev.1)?;
         let idle = now.0.checked_sub(prev.0)?;
         (total > 0).then(|| ((1.0 - idle as f64 / total as f64) * 100.0).clamp(0.0, 100.0) as f32)
+    }
+}
+
+fn state_word(s: HwState) -> &'static str {
+    match s {
+        HwState::Off => "꺼짐 · ",
+        HwState::Connecting => "연결 중 · ",
+        HwState::Live => "",
+        HwState::Synthetic => "합성 시험 데이터 · ",
+        HwState::Stale => "오래된 값 · ",
+        HwState::Offline => "연결 안 됨 · ",
+        HwState::Unavailable => "사용 불가 · ",
     }
 }
 

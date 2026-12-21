@@ -10,6 +10,7 @@
 //!   iron.exe --tab processes      start on a tab (overview, processes, trends, power, devices, settings)
 //!   iron.exe --layout half        start layout for this run (viewer, half, full)
 //!   iron.exe --settings-dir DIR   keep settings.json in DIR
+//!   iron.exe --hwinfo-url URL|off HWiNFO REST (loopback only; default http://127.0.0.1:8764/)
 //!   iron.exe --external-devices on|off   show or hide the power and devices tabs for this run
 //!   iron.exe --screenshot F.bmp [--tab T | --popup] [--size 1100x820] [--dpi 96]   draw once to a BMP file and exit (no window)
 #![windows_subsystem = "windows"]
@@ -19,6 +20,8 @@
 mod collector;
 #[cfg(windows)]
 mod disks;
+mod hwinfo;
+mod hwmodel;
 mod model;
 mod alerts;
 mod procview;
@@ -59,6 +62,8 @@ pub struct Options {
     pub external_devices: Option<bool>,
     /// Screenshot the tray popup in place of the window.
     pub popup: bool,
+    /// HWiNFO REST address, or "off" (default http://127.0.0.1:8764/).
+    pub hwinfo_url: Option<String>,
 }
 
 pub fn parse(args: &[String]) -> Result<Options, String> {
@@ -96,6 +101,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             }
             "--screenshot" => o.screenshot = Some(next("a file")?),
             "--popup" => o.popup = true,
+            "--hwinfo-url" => o.hwinfo_url = Some(next("a loopback URL or off")?),
             "--size" => {
                 let v = next("WxH")?;
                 let (w, h) = v.split_once('x').ok_or("--size needs WxH")?;

@@ -5,7 +5,7 @@ use crate::collector::Collector;
 use crate::model::{demo, tooltip, History, Snapshot, HISTORY};
 use crate::paint::{Fonts, PAPER};
 use crate::screens::{self, Frame, View};
-use crate::sensors::Sensors;
+use crate::sensors::{SensorOptions, Sensors};
 use crate::settings::{self, Settings, Store};
 use crate::ui::{self, Hit, Tab, Target, Ui};
 use crate::{procview, Layout, Options};
@@ -1042,7 +1042,7 @@ pub fn run(o: Options) -> i32 {
         });
         Shell_NotifyIconW(NIM_ADD, &tray_data(hwnd, tray_icon, "IRON"));
         let target = hwnd as usize; // a window handle may be posted to from any thread
-        let collector = Collector::start(o.demo, !o.tray, move || {
+        let collector = Collector::start(o.demo, !o.tray, SensorOptions::from_url(o.hwinfo_url.as_deref()), move || {
             PostMessageW(target as HWND, SAMPLE_MESSAGE, 0, 0);
         });
         collector.set_interval(refresh);
@@ -1092,7 +1092,7 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         }
         last
     } else {
-        let mut sensors = Sensors::new();
+        let mut sensors = Sensors::new(&SensorOptions::from_url(o.hwinfo_url.as_deref()));
         let mut last = Snapshot::default();
         for i in 0..3 {
             if i > 0 {
