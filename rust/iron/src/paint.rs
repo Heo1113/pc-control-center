@@ -264,20 +264,29 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, view: &View) {
     p.text(fonts.bold, FG, RECT { left: l, top: y, right: r, bottom: y + p.px(22.0) }, "GPU 메모리 상위 프로세스", DT_LEFT);
     p.text(fonts.small, MUTED, RECT { left: l + p.px(200.0), top: y, right: r, bottom: y + p.px(22.0) }, snap.proc_basis.unwrap_or(""), RIGHT);
     y += p.px(26.0);
-    // columns from the right: engine, shared, dedicated, GPU, PID; the name takes the rest
+    // columns from the right: engine, shared, dedicated, GPU, PID; the name takes the rest. A narrow window drops the
+    // GPU column, then the PID column, so the name keeps at least NAME_MIN.
+    const NAME_MIN: f32 = 150.0;
     let x_eng = r - p.px(12.0);
     let x_sh = x_eng - p.px(120.0);
     let x_ded = x_sh - p.px(84.0);
     let x_gpu = x_ded - p.px(84.0);
-    let x_pid = x_gpu - p.px(150.0);
-    let x_name = x_pid - p.px(64.0);
+    let fits = |right: i32| right - (l + p.px(12.0)) >= p.px(NAME_MIN);
+    let show_gpu = fits(x_gpu - p.px(150.0 + 64.0));
+    let x_pid = if show_gpu { x_gpu - p.px(150.0) } else { x_gpu };
+    let show_pid = fits(x_pid - p.px(64.0));
+    let x_name = if show_pid { x_pid - p.px(64.0) } else { x_pid };
     p.fill(l, y, r, y + p.px(24.0), SHADE);
     let head = |left: i32, right: i32, s: &str, f: DRAW_TEXT_FORMAT| {
         p.text(fonts.small, FG, RECT { left, top: y, right, bottom: y + p.px(24.0) }, s, f | DT_VCENTER);
     };
     head(l + p.px(12.0), x_name, "프로세스", DT_LEFT);
-    head(x_name, x_pid, "PID", RIGHT);
-    head(x_pid + p.px(16.0), x_gpu, "GPU", DT_LEFT);
+    if show_pid {
+        head(x_name, x_pid, "PID", RIGHT);
+    }
+    if show_gpu {
+        head(x_pid + p.px(16.0), x_gpu, "GPU", DT_LEFT);
+    }
     head(x_gpu, x_ded, "전용", RIGHT);
     head(x_ded, x_sh, "공유", RIGHT);
     head(x_sh, x_eng, "엔진", RIGHT);
@@ -309,8 +318,12 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, view: &View) {
             n => format!("{} +{n}", proc.shown.adapter),
         };
         cell(l + p.px(12.0), x_name - p.px(8.0), &proc.name, DT_LEFT, FG);
-        cell(x_name, x_pid, &proc.pid.to_string(), RIGHT, FG);
-        cell(x_pid + p.px(16.0), x_gpu, &gpu, DT_LEFT, if proc.shown.software { MUTED } else { FG });
+        if show_pid {
+            cell(x_name, x_pid, &proc.pid.to_string(), RIGHT, FG);
+        }
+        if show_gpu {
+            cell(x_pid + p.px(16.0), x_gpu, &gpu, DT_LEFT, if proc.shown.software { MUTED } else { FG });
+        }
         cell(x_gpu, x_ded, &opt_bytes(proc.shown.dedicated), RIGHT, FG);
         cell(x_ded, x_sh, &opt_bytes(proc.shown.shared), RIGHT, FG);
         cell(x_sh, x_eng, &engine_text(proc.shown.util, proc.shown.engine), RIGHT, FG);
