@@ -100,6 +100,8 @@ pub enum Hit {
     OpenProcess(u32, Luid),
     OpenWindow,
     OpenTrends,
+    /// A GPU slab: the processes tab filtered to that GPU (its NVML index).
+    OpenGpu(u32),
 }
 
 /// A rectangle (left, top, right, bottom) in client pixels and what it does.

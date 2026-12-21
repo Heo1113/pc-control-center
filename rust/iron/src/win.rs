@@ -574,6 +574,14 @@ unsafe fn on_hit(hwnd: HWND, hit: Hit) {
                 need_show = true;
             }
             Hit::OpenWindow => need_show = true,
+            Hit::OpenGpu(index) => {
+                a.set_tab(Tab::Processes);
+                let name = a.snap.gpus.iter().find(|g| g.index == index).map(|g| crate::wddm::short_gpu_name(&g.name).unwrap_or_else(|| g.name.clone()));
+                let slots = procview::slots(&a.snap.procs);
+                if let Some(slot) = name.and_then(|n| slots.into_iter().find(|s| s.name.eq_ignore_ascii_case(&n))) {
+                    a.ui.set_filter(Some(slot.luid));
+                }
+            }
             Hit::OpenTrends => {
                 a.set_tab(Tab::Trends);
                 need_show = true;

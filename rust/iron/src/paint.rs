@@ -35,6 +35,8 @@ pub struct Fonts {
     pub bold: HFONT,
     pub big: HFONT,
     pub huge: HFONT,
+    /// IRON's three families at any size (ink.rs).
+    pub cache: crate::ink::FontCache,
 }
 
 impl Fonts {
@@ -44,7 +46,7 @@ impl Fonts {
             // SAFETY: a NUL-terminated face name; the font is deleted in Drop.
             unsafe { CreateFontW(-(dip * dpi as i32 / 96), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, face.as_ptr()) }
         };
-        Fonts { dpi, small: make(12, 400), normal: make(14, 400), bold: make(14, 600), big: make(26, 600), huge: make(40, 600) }
+        Fonts { dpi, small: make(12, 400), normal: make(14, 400), bold: make(14, 600), big: make(26, 600), huge: make(40, 600), cache: crate::ink::FontCache::new() }
     }
 }
 

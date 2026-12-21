@@ -6,7 +6,7 @@ use crate::model::{bytes, engine_text, opt_bytes, opt_pct, percent, used_of, His
 use crate::paint::*;
 use crate::procview::{self, Field, DEFAULT_SORT};
 use crate::settings::Settings;
-use crate::ui::{hourly_cost, tabs, Hit, SettingAction, Tab, Target, Ui};
+use crate::ui::{hourly_cost, Hit, SettingAction, Tab, Target, Ui};
 use windows_sys::Win32::Foundation::{COLORREF, RECT};
 use windows_sys::Win32::Graphics::Gdi::HDC;
 
@@ -50,254 +50,49 @@ fn fmt0(v: Option<f64>, unit: &str) -> String {
 
 pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame {
     let mut c = Canvas::new(hdc, fonts);
-    c.fill(rect(0, 0, width, height), BG);
+    c.fill(rect(0, 0, width, height), crate::shell::BG);
     let mut frame = Frame::default();
-    let top = header(&mut c, width, v);
-    let body = rect(c.px(12.0), top + c.px(12.0), width - c.px(12.0), height - c.px(12.0));
+    let mut ink = crate::ink::Ink::new(hdc, fonts.dpi, &fonts.cache);
+    let (w, h) = (ink.dip(width), ink.dip(height));
+    let chrome = crate::shell::Chrome::new(w, h, v.settings.show_external_devices);
+    let alert = v.status.kind == StatusKind::Alert;
+    crate::shell::draw(&mut ink, &chrome, &crate::shell::ChromeState { snap: v.snap, tab: v.ui.tab, external: v.settings.show_external_devices, alert, alert_short: v.status.short });
+    let (bx, by, bw, bh) = chrome.body();
+    let k = ink.s;
+    let px = move |x: f64, y: f64, w: f64, h: f64| {
+        let p = |d: f64| (d * k).round() as i32;
+        rect(p(x), p(y), p(x + w), p(y + h))
+    };
+    let hosts = crate::instruments::hosts(v.snap);
     match v.ui.tab {
-        Tab::Overview => overview(&mut c, body, v),
-        Tab::Processes => processes(&mut c, body, v, &mut frame),
-        Tab::Trends => trends(&mut c, body, v),
-        Tab::Power => power(&mut c, body, v),
-        Tab::Devices => devices(&mut c, body, v),
-        Tab::Settings => settings(&mut c, body, v),
-    }
-    frame.targets = std::mem::take(&mut c.targets);
-    frame
-}
-
-fn header(c: &mut Canvas, width: i32, v: &View) -> i32 {
-    let h = c.px(46.0);
-    c.fill(rect(0, 0, width, h), HEAD);
-    let x0 = c.px(16.0);
-    c.text(c.fonts.bold, INK, rect(x0, 0, x0 + c.px(60.0), h - c.px(12.0)), "IRON", LEFT);
-    // tabs: full labels when they fit beside the buttons and a status dot; else short labels after a
-    // narrower brand block, so a narrow window never draws tabs over the buttons
-    let tabs = tabs(v.settings.show_external_devices);
-    let room = width - c.px(12.0) - 2 * c.px(30.0) - c.px(14.0) - c.px(22.0);
-    let fits = |label: fn(Tab) -> &'static str, pad: f32| {
-        tabs.iter().map(|&t| c.width(c.fonts.normal, label(t)) + c.px(pad) + c.px(4.0)).sum::<i32>()
-    };
-    let wide = x0 + c.px(170.0) + fits(Tab::label, 24.0) <= room;
-    let brand = if wide { c.px(170.0) } else { c.px(64.0) };
-    let (label, pad): (fn(Tab) -> &'static str, f32) = if wide { (Tab::label, 24.0) } else { (Tab::short, 14.0) };
-    let sub = if v.snap.mock { "모의 데이터" } else if wide { "HARDWARE INSTRUMENTS" } else { "" };
-    c.text(c.fonts.small, SHADE, rect(x0, c.px(22.0), x0 + brand, h), sub, LEFT);
-    let mut x = x0 + brand;
-    for t in tabs {
-        let w = c.width(c.fonts.normal, label(t)) + c.px(pad);
-        let r = rect(x, c.px(8.0), x + w, h - c.px(8.0));
-        let active = v.ui.tab == t;
-        if active {
-            c.fill(r, HEAD2);
-            c.fill(rect(r.left, r.bottom - c.px(2.0), r.right, r.bottom), ACCENT);
+        Tab::Overview | Tab::Processes => {
+            let filter = v.ui.filter.and_then(|l| procview::slots(&v.snap.procs).into_iter().find(|s| s.luid == l)).map(|s| s.name);
+            let readings: Vec<_> = (0..v.snap.gpus.len())
+                .map(|i| crate::instruments::Reading::of(v.snap, i, v.gpu_hot.get(i).copied().unwrap_or(false), v.ui.selected, filter.as_deref()))
+                .collect();
+            let layout = crate::instruments::Layout::fit(w, h, readings.len(), v.ui.tab == Tab::Processes);
+            let used = crate::instruments::deck(&mut ink, bx, by, bw, &layout, &readings, &hosts, true);
+            let top = by + used + chrome.gap;
+            processes(&mut c, px(bx, top, bw, (by + bh - top).max(0.0)), v, &mut frame);
         }
-        c.text(c.fonts.normal, if active { INK } else { SHADE }, r, label(t), CENTER);
-        c.hit(r, Hit::Tab(t));
-        x += w + c.px(4.0);
+        Tab::Trends => {
+            let layout = crate::instruments::Layout::fit(w, h, v.snap.gpus.len(), false);
+            let y = by + bh - layout.host;
+            crate::instruments::deck(&mut ink, bx, y, bw, &layout, &[], &hosts, false);
+            trends(&mut c, px(bx, by, bw, (bh - layout.host - chrome.gap).max(0.0)), v);
+        }
+        Tab::Power => power(&mut c, px(bx, by, bw, bh), v),
+        Tab::Devices => devices(&mut c, px(bx, by, bw, bh), v),
+        Tab::Settings => settings(&mut c, px(bx, by, bw, bh), v),
     }
-    // right: hide, layout, status
-    let bw = c.px(30.0);
-    let mut r = width - c.px(12.0);
-    let hide = rect(r - bw, c.px(9.0), r, h - c.px(9.0));
-    c.text(c.fonts.bold, SHADE, hide, "—", CENTER);
-    c.hit(hide, Hit::HideToTray);
-    r -= bw + c.px(4.0);
-    let lay = rect(r - bw, c.px(9.0), r, h - c.px(9.0));
-    c.text(c.fonts.bold, SHADE, lay, "▭", CENTER);
-    c.hit(lay, Hit::LayoutCycle);
-    r -= bw + c.px(10.0);
-    let mut text = format!("{} · {}", v.status.text, v.refresh);
-    if r - c.width(c.fonts.small, &text) - c.px(22.0) < x {
-        text = v.status.short.to_string(); // a narrow window: the short form keeps the tabs readable
-    }
-    let tw = c.width(c.fonts.small, &text);
-    let sr = rect((r - tw - c.px(22.0)).max(x), 0, r, h);
-    let color = match v.status.kind {
-        StatusKind::Online => rgb(0x6f, 0xc2, 0x8b),
-        StatusKind::Alert => rgb(0xff, 0x6b, 0x5a),
-        StatusKind::Disconnected => RULE,
-        StatusKind::Loading => ACCENT,
-    };
-    c.dot(sr.left + c.px(6.0), h / 2, c.px(4.0), color);
-    c.text(c.fonts.small, INK, rect(sr.left + c.px(18.0), 0, r, h), &text, LEFT);
-    c.hit(sr, Hit::Status);
-    h
+    let mut targets = std::mem::take(&mut ink.targets);
+    targets.append(&mut c.targets);
+    frame.targets = targets;
+    frame
 }
 
 fn empty(c: &Canvas, r: RECT, text: &str) {
     c.text(c.fonts.normal, MUTED, rect(r.left + c.px(12.0), r.top, r.right, r.top + c.px(28.0)), text, LEFT);
-}
-
-// ---- 01 계측 ----
-
-fn overview(c: &mut Canvas, body: RECT, v: &View) {
-    let s = v.snap;
-    let gap = c.px(12.0);
-    let mut y = body.top;
-    if let Some(note) = &s.nvml_note {
-        c.text(c.fonts.small, MUTED, rect(body.left, y, body.right, y + c.px(18.0)), &format!("GPU: {note}"), LEFT);
-        y += c.px(22.0);
-    }
-    // GPU cards
-    if !s.gpus.is_empty() {
-        let n = s.gpus.len() as i32;
-        let cols = ((body.right - body.left + gap) / (c.px(300.0) + gap)).clamp(1, n);
-        let w = (body.right - body.left - (cols - 1) * gap) / cols;
-        let h = c.px(196.0);
-        for i in 0..s.gpus.len() {
-            let (col, row) = (i as i32 % cols, i as i32 / cols);
-            let r = rect(body.left + col * (w + gap), y + row * (h + gap), body.left + col * (w + gap) + w, y + row * (h + gap) + h);
-            gpu_card(c, r, v, i);
-        }
-        y += ((n + cols - 1) / cols) * (h + gap);
-    }
-    // system tiles
-    let th = c.px(124.0);
-    let tw = (body.right - body.left - 2 * gap) / 3;
-    let ram_pct = percent(s.ram_used, s.ram_total);
-    let dimm = s.dimms.as_ref().and_then(|d| d.temps_c.iter().copied().reduce(f64::max));
-    let tiles: [(String, String, String, Option<f64>, bool); 3] = [
-        (
-            format!("CPU{}", s.cpu_name.as_ref().map(|n| format!(" · {n}")).unwrap_or_default()),
-            opt_pct(s.cpu_pct),
-            format!("Tctl {} · 패키지 {}", fmt1(s.cpu.tctl_c, "°C"), fmt0(s.cpu.package_power_w, " W")),
-            s.cpu_pct.map(|v| v as f64 / 100.0),
-            s.cpu_pct.is_some_and(|v| v >= 90.0),
-        ),
-        (
-            "RAM".into(),
-            if s.ram_total > 0 { bytes(s.ram_used) } else { "N/A".into() },
-            format!(
-                "/ {} · {}{}",
-                if s.ram_total > 0 { bytes(s.ram_total) } else { "N/A".into() },
-                opt_pct(ram_pct),
-                dimm.map(|t| format!(" · DIMM 최고 {t:.1}°C")).unwrap_or_default()
-            ),
-            ram_pct.map(|v| v as f64 / 100.0),
-            ram_pct.is_some_and(|v| v >= 90.0),
-        ),
-        (
-            "SSD".into(),
-            fmt1(s.storage.temp_c, "°C"),
-            format!("읽기 {} · {}", fmt1(s.storage.read_mbps, " MB/s"), s.storage.temp_source.clone().unwrap_or_else(|| "온도 출처 없음".into())),
-            None,
-            false,
-        ),
-    ];
-    for (i, (label, value, detail, bar, hot)) in tiles.iter().enumerate() {
-        let l = body.left + i as i32 * (tw + gap);
-        let r = rect(l, y, l + tw, y + th);
-        c.card(r, *hot);
-        let pad = c.px(12.0);
-        c.text(c.fonts.small, MUTED, rect(r.left + pad, r.top + c.px(6.0), r.right - pad, r.top + c.px(24.0)), label, LEFT);
-        c.text(c.fonts.big, if *hot { HOT } else { FG }, rect(r.left + pad, r.top + c.px(24.0), r.right - pad, r.top + c.px(60.0)), value, LEFT);
-        c.text(c.fonts.small, FG, rect(r.left + pad, r.top + c.px(62.0), r.right - pad, r.top + c.px(80.0)), detail, LEFT);
-        if bar.is_some() {
-            c.bar(rect(r.left + pad, r.top + c.px(86.0), r.right - pad, r.top + c.px(92.0)), *bar, ACCENT);
-        }
-        let series = match i {
-            0 => &v.hist.cpu,
-            1 => &v.hist.ram,
-            _ => &v.hist.cpu_temp,
-        };
-        if i < 2 {
-            c.line(series, rect(r.left + pad, r.top + c.px(96.0), r.right - pad, r.bottom - c.px(8.0)), 0.0, 100.0, SERIES[2 + i], c.px(1.4).max(1));
-        }
-    }
-    y += th + gap;
-    // VRAM processes
-    let r = rect(body.left, y, body.right, body.bottom);
-    if r.bottom - r.top < c.px(80.0) {
-        return;
-    }
-    c.card(r, false);
-    let pad = c.px(12.0);
-    c.text(c.fonts.bold, FG, rect(r.left + pad, r.top + c.px(6.0), r.right - pad, r.top + c.px(30.0)), "VRAM 점유 프로세스", LEFT);
-    let all = rect(r.right - pad - c.px(90.0), r.top + c.px(6.0), r.right - pad, r.top + c.px(30.0));
-    c.text(c.fonts.small, MARKER, all, "전체 보기 →", RIGHT);
-    c.hit(all, Hit::OpenProcesses);
-    let t = procview::table(&s.procs, None, "", v.settings.show_software_adapter, DEFAULT_SORT);
-    let area = rect(r.left + pad, r.top + c.px(34.0), r.right - pad, r.bottom - c.px(6.0));
-    if let Some(note) = &s.proc_note {
-        empty(c, area, note);
-        return;
-    }
-    if t.rows.is_empty() {
-        empty(c, area, if s.procs.is_empty() && !v.ui.detail_open { "측정값 없음" } else { "GPU 메모리를 쓰는 프로세스가 없습니다" });
-        return;
-    }
-    let row_h = c.px(24.0);
-    let max = t.rows.iter().filter_map(|x| x.shown.dedicated).max().unwrap_or(1).max(1);
-    let mut yy = area.top;
-    for p in &t.rows {
-        if yy + row_h > area.bottom {
-            break;
-        }
-        let x_eng = area.right;
-        let x_sh = x_eng - c.px(110.0);
-        let x_ded = x_sh - c.px(80.0);
-        let x_gpu = x_ded - c.px(84.0);
-        let name_r = x_gpu - c.px(130.0);
-        c.text(c.fonts.normal, FG, rect(area.left, yy, name_r - c.px(8.0), yy + row_h - c.px(4.0)), &crate::procview::display_name(p), LEFT);
-        let bw = ((name_r - c.px(8.0) - area.left) as f64 * p.shown.dedicated.unwrap_or(0) as f64 / max as f64) as i32;
-        c.fill(rect(area.left, yy + row_h - c.px(4.0), area.left + bw, yy + row_h - c.px(2.0)), ACCENT);
-        c.text(c.fonts.small, MUTED, rect(name_r, yy, x_gpu, yy + row_h), &p.shown.adapter, LEFT);
-        c.text(c.fonts.normal, FG, rect(x_gpu, yy, x_ded, yy + row_h), &opt_bytes(p.shown.dedicated), RIGHT);
-        c.text(c.fonts.normal, MUTED, rect(x_ded, yy, x_sh, yy + row_h), &opt_bytes(p.shown.shared), RIGHT);
-        c.text(c.fonts.normal, FG, rect(x_sh, yy, x_eng, yy + row_h), &engine_text(p.shown.util, p.shown.engine), RIGHT);
-        c.hit(rect(area.left, yy, area.right, yy + row_h), Hit::OpenProcess(p.pid, 0));
-        yy += row_h;
-    }
-}
-
-fn gpu_card(c: &mut Canvas, r: RECT, v: &View, i: usize) {
-    let g = &v.snap.gpus[i];
-    let hot = v.gpu_hot.get(i).copied().unwrap_or(false);
-    c.card(r, hot);
-    let pad = c.px(12.0);
-    let x0 = r.left + pad;
-    let x1 = r.right - pad;
-    c.text(c.fonts.small, MUTED, rect(x0, r.top + c.px(6.0), x1, r.top + c.px(24.0)), &gpu_label(g.index, &g.name), LEFT);
-    c.text(c.fonts.small, MUTED, rect(x0, r.top + c.px(6.0), x1, r.top + c.px(24.0)), &g.clock_mhz.map(|m| format!("{m} MHz")).unwrap_or_default(), RIGHT);
-    c.text(c.fonts.huge, FG, rect(x0, r.top + c.px(22.0), x0 + c.px(130.0), r.top + c.px(72.0)), &g.util_pct.map_or("N/A".into(), |u| format!("{u}%")), LEFT);
-    c.text(c.fonts.small, MUTED, rect(x0 + c.px(130.0), r.top + c.px(30.0), x1, r.top + c.px(46.0)), "사용률", LEFT);
-    let temp = g.temp_c.map_or("N/A".into(), |t| format!("{t}°C"));
-    c.text(c.fonts.big, if hot { HOT } else { FG }, rect(x0 + c.px(130.0), r.top + c.px(40.0), x1, r.top + c.px(72.0)), &temp, LEFT);
-    // power
-    let mut y = r.top + c.px(80.0);
-    let lw = c.px(46.0);
-    let power = match (g.power_w, g.power_limit_w) {
-        (Some(p), Some(l)) => format!("{p:.0} / {l:.0} W"),
-        (Some(p), None) => format!("{p:.0} W"),
-        _ => "N/A".into(),
-    };
-    c.text(c.fonts.small, MUTED, rect(x0, y, x0 + lw, y + c.px(18.0)), "전력", LEFT);
-    c.text(c.fonts.small, FG, rect(x0, y, x1, y + c.px(18.0)), &power, RIGHT);
-    let share = match (g.power_w, g.power_limit_w) {
-        (Some(p), Some(l)) if l > 0.0 => Some((p / l) as f64),
-        _ => None,
-    };
-    c.bar(rect(x0, y + c.px(19.0), x1, y + c.px(24.0)), share, MARKER);
-    y += c.px(30.0);
-    let vram = match (g.mem_used, g.mem_total) {
-        (Some(u), Some(t)) => format!("{} · 여유 {}", used_of(u, t), bytes(t.saturating_sub(u))),
-        _ => "N/A".into(),
-    };
-    c.text(c.fonts.small, MUTED, rect(x0, y, x0 + lw, y + c.px(18.0)), "VRAM", LEFT);
-    c.text(c.fonts.small, FG, rect(x0, y, x1, y + c.px(18.0)), &vram, RIGHT);
-    let vshare = match (g.mem_used, g.mem_total) {
-        (Some(u), Some(t)) if t > 0 => Some(u as f64 / t as f64),
-        _ => None,
-    };
-    c.bar(rect(x0, y + c.px(19.0), x1, y + c.px(24.0)), vshare, ACCENT);
-    y += c.px(30.0);
-    if let Some(h) = v.hist.gpu.get(i) {
-        let area = rect(x0, y, x1, r.bottom - c.px(8.0));
-        c.fill(rect(area.left, area.bottom, area.right, area.bottom + 1), SHADE);
-        c.line(&h.util, area, 0.0, 100.0, MARKER, c.px(1.4).max(1));
-        c.line(&h.vram_pct, area, 0.0, 100.0, OK, c.px(1.4).max(1));
-    }
 }
 
 // ---- 02 프로세스 ----

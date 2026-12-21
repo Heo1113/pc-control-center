@@ -1,0 +1,98 @@
+name: IRON Rust UI
+
+# Screens of the Rust port next to the WPF IRON's own renders, at the same window sizes, so the UI can be compared
+# while it is ported (docs/IRON_RUST_PORT.md). Report only: nothing is judged automatically.
+on:
+  push:
+    branches: [claude/hopeful-brown-aq92se]
+    paths:
+      - rust/iron/**
+      - .github/workflows/iron-rust-ui.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iron-rust-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    name: Windows - Rust screens and WPF reference renders
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build IRON Rust
+        run: |
+          cargo build --release --locked --manifest-path rust/iron/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed ($LASTEXITCODE)" }
+
+      - name: Rust screens (demo data; sizes of the WPF window on this runner)
+        run: |
+          $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
+          $dir = New-Item -ItemType Directory -Force -Path dist/ui/rust
+          $cases = [System.Collections.Generic.List[object]]::new()
+          foreach ($size in '1024x697', '704x681', '1100x820', '1280x808') {
+            foreach ($tab in 'overview', 'processes', 'trends', 'settings') {
+              $cases.Add(@("$size-$tab", '--demo', '--tab', $tab, '--size', $size))
+            }
+            foreach ($tab in 'power', 'devices') {
+              $cases.Add(@("$size-$tab", '--demo', '--tab', $tab, '--size', $size, '--external-devices', 'on'))
+            }
+            $cases.Add(@("$size-overview-external", '--demo', '--tab', 'overview', '--size', $size, '--external-devices', 'on'))
+          }
+          $cases.Add(@('1228x666-processes-150', '--demo', '--tab', 'processes', '--size', '1842x999', '--dpi', '144'))
+          $cases.Add(@('720x560-processes', '--demo', '--tab', 'processes', '--size', '720x560'))
+          $cases.Add(@('popup', '--demo', '--popup'))
+          $cases.Add(@('real-1024x697-overview', '--tab', 'overview', '--size', '1024x697'))
+          $failed = 0
+          foreach ($c in $cases) {
+            $argList = [System.Collections.Generic.List[string]]::new()
+            foreach ($a in $c[1..($c.Count - 1)]) { $argList.Add([string]$a) }
+            $argList.Add('--settings-dir'); $argList.Add("$env:RUNNER_TEMP/iron-ui-settings")
+            $argList.Add('--screenshot'); $argList.Add("$dir/$($c[0]).bmp")
+            $p = Start-Process $exe -ArgumentList $argList -Wait -PassThru
+            $file = Get-Item "$dir/$($c[0]).bmp" -ErrorAction SilentlyContinue
+            "{0}: exit {1}, {2}" -f $c[0], $p.ExitCode, $(if ($file) { '{0:N0} bytes' -f $file.Length } else { 'no file' })
+            if ($p.ExitCode -ne 0 -or -not $file) { $failed++ }
+          }
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem $dir -Filter *.bmp | ForEach-Object {
+            $img = [System.Drawing.Image]::FromFile($_.FullName)
+            $img.Save(($_.FullName -replace '\.bmp$', '.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+            $img.Dispose()
+            Remove-Item $_.FullName
+          }
+          if ($failed) { throw "$failed screenshot(s) failed" }
+
+      - name: WPF IRON reference renders (mock data, same sizes, 100 %)
+        if: ${{ !cancelled() }}
+        run: |
+          dotnet build src/Iron.App/Iron.App.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "WPF build failed ($LASTEXITCODE)" }
+          $exe = Get-ChildItem src/Iron.App/bin/Release -Recurse -Filter Iron.App.exe | Select-Object -First 1
+          $dir = "dist/ui/wpf"
+          $p = Start-Process $exe.FullName -ArgumentList '--source', 'mock', '--render-screens', $dir, '--render-size', '1024x697,704x681,1100x820,1280x808', '--render-scale', '1', '--render-gpus', '2' -WindowStyle Hidden -Wait -PassThru
+          "WPF render exit $($p.ExitCode); $((Get-ChildItem $dir -Filter *.png).Count) files"
+
+      - name: Upload the screens
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: iron-rust-ui
+          path: dist/ui
+          retention-days: 14

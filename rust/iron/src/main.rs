@@ -34,7 +34,13 @@ mod settings;
 mod storage;
 mod ui;
 #[cfg(windows)]
+mod ink;
+#[cfg(windows)]
+mod instruments;
+#[cfg(windows)]
 mod paint;
+#[cfg(windows)]
+mod shell;
 #[cfg(windows)]
 mod screens;
 #[cfg(windows)]
