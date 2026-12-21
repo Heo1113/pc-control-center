@@ -3,7 +3,7 @@
 //! dots and the keys. Every size follows ShellView.ResizeBar from the window's width and height in DIP.
 
 use crate::ink::*;
-use crate::model::Snapshot;
+use crate::model::{Snapshot, SourceState};
 use crate::ui::{Hit, Tab};
 use windows_sys::Win32::Foundation::COLORREF;
 
@@ -31,29 +31,25 @@ pub const LAG: COLORREF = hex(0xf4c66a);
 pub const DANGER: COLORREF = hex(0xff8c80);
 pub const QUIET: COLORREF = hex(0xbbc4b8);
 
-/// A data source's state as IRON names it (MonitorSession.SignalName).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Signal {
-    Live,
-    Stale,
-    Offline,
-    Unavailable,
-    Partial,
-    Connecting,
-}
+/// A data source's state as the header shows it.
+pub type Signal = SourceState;
 
-impl Signal {
+impl SourceState {
+    /// MonitorSession.SignalName.
     pub fn name(self) -> &'static str {
         match self {
             Signal::Live => "정상",
             Signal::Stale => "수집 지연",
+            Signal::Off => "비활성",
             Signal::Offline => "읽기 실패",
             Signal::Unavailable => "미지원·사용 불가",
             Signal::Partial => "일부 N/A",
+            Signal::Synthetic => "모의",
             Signal::Connecting => "연결 중",
         }
     }
 
+    /// MonitorSession.Rank: the highest is the header's state.
     fn rank(self) -> u8 {
         match self {
             Signal::Offline => 6,
@@ -62,32 +58,41 @@ impl Signal {
             Signal::Partial => 3,
             Signal::Connecting => 2,
             Signal::Live => 1,
+            Signal::Off | Signal::Synthetic => 0,
         }
     }
 }
 
-/// NVML, WDDM and the overall signal from the snapshot's source rows. IRON keeps a state per source; this port has
-/// only "worked or not", so a failed NVML with no GPU reads as unavailable, any other failure as a read failure, and a
-/// failed optional source (HWiNFO, NVMe, disk) as "일부 N/A".
+/// NVML, WDDM and the overall signal (MonitorSession.UpdateSignal): the worst source, and at least "일부 N/A" while a source
+/// is degraded or a GPU or system figure shows N/A. A source that is switched off counts for nothing.
 pub fn signals(s: &Snapshot) -> (Signal, Signal, Signal) {
-    let find = |name: &str| s.sources.iter().find(|r| r.name == name);
-    let nvml = match find("NVML") {
-        None => Signal::Connecting,
-        Some(r) if r.ok => Signal::Live,
-        Some(_) if s.gpus.is_empty() => Signal::Unavailable,
-        Some(_) => Signal::Offline,
-    };
-    let wddm = match find("WDDM 카운터") {
-        None => Signal::Connecting,
-        Some(r) if r.ok => Signal::Live,
-        Some(_) => Signal::Offline,
-    };
+    let phase = if s.mock { Signal::Live } else { Signal::Connecting };
+    let find = |prefix: &str| s.sources.iter().find(|r| r.name.starts_with(prefix)).map_or(phase, |r| r.state);
+    let (nvml, wddm) = (find("NVML"), find("WDDM"));
     let mut state = if nvml.rank() >= wddm.rank() { nvml } else { wddm };
-    let others_failed = s.sources.iter().any(|r| !r.ok && r.name != "NVML" && r.name != "WDDM 카운터");
-    if others_failed && state.rank() < Signal::Partial.rank() {
+    for r in &s.sources {
+        if r.state.rank() > state.rank() {
+            state = r.state;
+        }
+    }
+    if missing_values(s) && state.rank() < Signal::Partial.rank() {
         state = Signal::Partial;
     }
     (nvml, wddm, state)
+}
+
+/// ShellViewModel.HasMissingValues (only once there are GPUs: before that the phase says it).
+fn missing_values(s: &Snapshot) -> bool {
+    let cpu_source = s.sources.iter().any(|r| r.name == crate::pawnio::CPU_SOURCE);
+    !s.gpus.is_empty()
+        && (s.sources.iter().any(|r| r.state.degraded())
+            || s.gpus.iter().any(|g| g.temp_c.is_none() || g.power_w.is_none() || g.util_pct.is_none() || g.mem_used.is_none() || g.mem_total.is_none())
+            || s.cpu_pct.is_none()
+            || s.cpu.tctl_c.is_none()
+            || (cpu_source && s.cpu.package_power_w.is_none())
+            || s.ram_total == 0
+            || s.storage.temp_c.is_none()
+            || s.storage.read_mbps.is_none())
 }
 
 /// The sizes ShellView.ResizeBar gives the chrome for a window of `w` × `h` DIP.
@@ -328,6 +333,7 @@ pub fn draw(ink: &mut Ink, c: &Chrome, st: &ChromeState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{HWINFO_SOURCE, NVML_SOURCE, WDDM_SOURCE};
 
     #[test]
     fn chrome_follows_resize_bar() {
@@ -359,9 +365,19 @@ mod tests {
         let mut s = crate::model::demo(0);
         let (n, w, all) = signals(&s);
         assert_eq!((n, w, all), (Signal::Live, Signal::Live, Signal::Live));
-        s.sources.push(crate::model::SourceRow { name: "HWiNFO REST", ok: false, text: String::new() });
-        assert_eq!(signals(&s).2, Signal::Partial);
-        s.sources.retain(|r| r.name != "WDDM 카운터");
+        let row = |name, state| crate::model::SourceRow { name, state, text: String::new() };
+        // IRON-DIMM.cmd: HWiNFO switched off is not a fault
+        s.sources = vec![row(NVML_SOURCE, Signal::Live), row(WDDM_SOURCE, Signal::Live), row(HWINFO_SOURCE, Signal::Off)];
+        assert_eq!(signals(&s).2, Signal::Live);
+        s.sources[2].state = Signal::Connecting;
+        assert_eq!(signals(&s).2, Signal::Connecting);
+        s.sources[2].state = Signal::Offline;
+        assert_eq!(signals(&s).2, Signal::Offline);
+        s.sources[2].state = Signal::Off;
+        s.storage.temp_c = None;
+        assert_eq!(signals(&s).2, Signal::Partial, "an N/A on the page");
+        s.mock = false;
+        s.sources.remove(1);
         assert_eq!(signals(&s).1, Signal::Connecting);
     }
 }

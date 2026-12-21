@@ -651,6 +651,11 @@ impl Resolver {
         Resolver { shared, tx: Some(tx), worker }
     }
 
+    /// How many processes are identified (the diagnostics line).
+    pub fn count(&self) -> usize {
+        self.shared.lock().unwrap_or_else(|e| e.into_inner()).done.len()
+    }
+
     /// The identity of the process with this PID now, or its pending identity while it is being read.
     pub fn identify(&self, pid: u32, name: &str) -> Arc<Identity> {
         let mut st = self.shared.lock().unwrap_or_else(|e| e.into_inner());

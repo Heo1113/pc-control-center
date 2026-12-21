@@ -19,8 +19,6 @@ pub struct View<'a> {
     pub gpu_hot: Vec<bool>,
     pub pin_alert: bool,
     pub pin_over: usize,
-    /// "1초 갱신" and the like, or "스크린샷".
-    pub refresh: String,
     pub settings_path: String,
     pub notes: &'a [String],
     /// Why each typed number (numeric::FIELDS order) is not applied; None when it is.

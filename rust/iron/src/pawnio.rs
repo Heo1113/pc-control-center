@@ -12,7 +12,7 @@
 //! sensors, the SPD EEPROM reads for the module name, timings and capacity (they switch the hub's page), DDR4 and the
 //! Intel/Nuvoton SMBus modules (IRON accepts a Ryzen only, and AM5 boards take DDR5 only).
 
-use crate::model::{CpuSensors, DimmTemps, Snapshot, SourceRow};
+use crate::model::{CpuSensors, DimmTemps, Snapshot, SourceRow, SourceState};
 use std::time::{Duration, Instant};
 
 pub const CPU_SOURCE: &str = "CPU · PawnIO";
@@ -33,14 +33,13 @@ impl State {
         matches!(self, State::Live | State::Partial)
     }
 
-    /// IRON's diagnostics words (MonitorSession.StateText).
-    fn word(self) -> &'static str {
+    fn source(self) -> SourceState {
         match self {
-            State::Connecting => "연결 중 · ",
-            State::Live => "",
-            State::Partial => "일부 N/A · ",
-            State::Stale => "수집 지연 · ",
-            State::Unavailable => "미지원·사용 불가 · ",
+            State::Connecting => SourceState::Connecting,
+            State::Live => SourceState::Live,
+            State::Partial => SourceState::Partial,
+            State::Stale => SourceState::Stale,
+            State::Unavailable => SourceState::Unavailable,
         }
     }
 }
@@ -92,7 +91,7 @@ impl CpuSample {
     /// CpuPackageSample.Apply: PawnIO's values replace any other CPU source's.
     pub fn apply(&self, s: &mut Snapshot) {
         s.cpu = CpuSensors { tctl_c: self.tctl, package_power_w: self.watts, source: Some("PawnIO".into()) };
-        s.sources.push(SourceRow { name: CPU_SOURCE, ok: self.state.usable(), text: format!("{}{}", self.state.word(), self.text) });
+        s.sources.push(SourceRow { name: CPU_SOURCE, state: self.state.source(), text: self.text.clone() });
     }
 }
 
@@ -135,7 +134,7 @@ impl DimmSample {
     pub fn apply(&self, s: &mut Snapshot) {
         let none = self.values.iter().all(Option::is_none);
         s.dimms = Some(DimmTemps { values: self.values.clone(), reason: none.then(|| self.reason.clone()) });
-        s.sources.push(SourceRow { name: RAM_SOURCE, ok: self.state.usable(), text: format!("{}{}", self.state.word(), self.reason) });
+        s.sources.push(SourceRow { name: RAM_SOURCE, state: self.state.source(), text: self.reason.clone() });
     }
 }
 

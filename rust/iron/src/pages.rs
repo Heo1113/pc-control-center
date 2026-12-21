@@ -9,6 +9,7 @@
 
 use crate::alerts::{PinLevel, StatusKind};
 use crate::ink::*;
+use crate::model::SourceState;
 use crate::numeric::Field;
 use crate::screens::View;
 use crate::ui::{Hit, SettingAction};
@@ -316,20 +317,27 @@ fn diagnostics(f: &mut Flow, v: &View) {
     f.w -= 18.0;
     f.y += 10.0;
     let mono = f.m.small;
-    let description = if v.snap.mock { "모의 데이터 (실측 아님)".to_string() } else { v.refresh.clone() };
+    // RealTelemetrySource.Describe
+    let description = if v.snap.mock {
+        "모의 데이터 (실측 아님)".to_string()
+    } else {
+        v.snap.sources.iter().fold("실측 데이터 (Stage 2)".to_string(), |d, r| {
+            d + &format!("\n{}: {}{}{}", r.name, r.state.text(), if r.text.is_empty() { "" } else { " — " }, r.text)
+        })
+    };
     f.para(&description, MONO, mono, INK_MUTED, 0.0, None);
     f.y += 8.0;
     for src in &v.snap.sources {
         f.y += 3.0;
         let line = f.text_h(MONO, mono);
-        let state = if src.ok { "정상" } else { "실패" };
+        let state = src.state.text();
         let sw = f.ink.measure(state, MONO_BOLD, mono);
         let dx = 9.0 + 10.0 + 200.0 + sw + 12.0;
         let dw = (f.w - dx).max(40.0);
         let dh = f.ink.para_height(&src.text, MONO, mono, dw, None).max(line);
         if f.paint {
             let mid = f.y + line / 2.0;
-            f.ink.ellipse(f.x, mid - 4.5, 9.0, 9.0, if src.ok { ONLINE } else { ERROR_EDGE });
+            f.ink.ellipse(f.x, mid - 4.5, 9.0, 9.0, source_led(src.state));
             f.ink.text(src.name, MONO, mono, INK_STRONG, f.x + 19.0, mid, 200.0, Align::Left);
             f.ink.text(state, MONO_BOLD, mono, INK_MUTED, f.x + 219.0, mid, sw + 1.0, Align::Left);
             f.ink.para(&src.text, MONO, mono, INK_MUTED, f.x + dx, f.y, dw, None);
@@ -449,6 +457,15 @@ const PIN_TRACK: COLORREF = hex(0x3b3e3a);
 const PIN_SCALE: COLORREF = hex(0x5a5e58);
 const LED_OFF: COLORREF = hex(0x666963);
 const AMBER_ACCENT: COLORREF = hex(0xf4c66a);
+
+/// ShellViewModel.SourceLed through StatusBrush.
+fn source_led(s: SourceState) -> COLORREF {
+    match s {
+        SourceState::Live => ONLINE,
+        SourceState::Partial | SourceState::Connecting | SourceState::Stale | SourceState::Synthetic => AMBER_ACCENT,
+        _ => LED_OFF,
+    }
+}
 use crate::power::{device_texts, power_texts, DeviceTexts, PowerTexts, PIN_SCALE_A};
 const HANDOVER: &str = "읽기 전용   /   기존 WireView2 유지   ·   IRON은 USB 포트를 직접 열지 않습니다.";
 const EMPTY_CHART: &str = "측정값 없음 — 센서 미연결 또는 초기화 중";

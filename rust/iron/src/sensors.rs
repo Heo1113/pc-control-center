@@ -4,7 +4,10 @@
 
 use crate::disks::{cpu_name, disk_inventory, DiskRead, NvmeWorker};
 use crate::hwinfo::{HwInfo, State as HwState};
-use crate::model::{short_cpu_name, CpuSensors, GpuReading, Snapshot, SourceRow};
+use crate::model::{
+    short_cpu_name, source_order, CpuSensors, GpuReading, Snapshot, SourceRow, SourceState, DISK_SOURCE, HWINFO_SOURCE, IDENTITY_SOURCE, NVML_SOURCE,
+    STORAGE_SOURCE, SYSTEM_SOURCE, WDDM_SOURCE,
+};
 use crate::storage::ssd_temperature;
 use crate::wddm::{compose, luid, merge_engines, merge_memory, sort_rows, AdapterInfo, Luid};
 use std::collections::HashMap;
@@ -55,7 +58,7 @@ pub struct Sensors {
 impl SensorOptions {
     pub fn from_url(url: Option<&str>) -> SensorOptions {
         let hwinfo = match url {
-            Some(u) if u.eq_ignore_ascii_case("off") => Err("꺼짐 (--hwinfo-url off)".to_string()),
+            Some(u) if u.eq_ignore_ascii_case("off") => Err("사용 안 함".to_string()),
             Some(u) => crate::hwinfo::parse_base(u),
             None => crate::hwinfo::parse_base("http://127.0.0.1:8764/"),
         };
@@ -124,11 +127,15 @@ impl Sensors {
             Ok(nvml) => s.gpus = nvml.read(),
             Err(why) => s.nvml_note = Some(why.clone()),
         }
-        s.sources.push(match &self.nvml {
-            Ok(_) if s.gpus.iter().any(|g| g.mem_used.is_some()) => SourceRow { name: "NVML", ok: true, text: format!("NVIDIA GPU {}개", s.gpus.len()) },
-            Ok(_) => SourceRow { name: "NVML", ok: false, text: "GPU가 값을 주지 않음".into() },
-            Err(why) => SourceRow { name: "NVML", ok: false, text: why.clone() },
-        });
+        let (state, text) = match &self.nvml {
+            Ok(_) if s.gpus.iter().any(|g| g.mem_used.is_some() || g.temp_c.is_some() || g.util_pct.is_some()) => (SourceState::Live, String::new()),
+            Ok(_) if s.gpus.is_empty() => (SourceState::Unavailable, "NVIDIA GPU가 없습니다.".into()),
+            Ok(_) => (SourceState::Offline, "GPU가 응답하지 않습니다.".into()),
+            Err(why) => (SourceState::Unavailable, why.clone()),
+        };
+        s.sources.push(SourceRow { name: NVML_SOURCE, state, text });
+        let system = if s.cpu_pct.is_none() && s.ram_total == 0 { SourceState::Unavailable } else { SourceState::Live };
+        s.sources.push(SourceRow { name: SYSTEM_SOURCE, state: system, text: String::new() });
 
         // HWiNFO (CPU temperature and package power, NVMe fallback, WireView): its own thread, read here
         let hw = match &self.hwinfo {
@@ -141,11 +148,11 @@ impl Sensors {
                         text += &format!("\n{label}: {st}{}", why.as_ref().filter(|_| st != "OK").map(|w| format!(" — {w}")).unwrap_or_default());
                     }
                 }
-                s.sources.push(SourceRow { name: "HWiNFO REST", ok: state.usable(), text: format!("{}{text}", state_word(state)) });
+                s.sources.push(SourceRow { name: HWINFO_SOURCE, state: hwinfo_state(state), text });
                 values
             }
             Err(why) => {
-                s.sources.push(SourceRow { name: "HWiNFO REST", ok: false, text: why.clone() });
+                s.sources.push(SourceRow { name: HWINFO_SOURCE, state: SourceState::Off, text: why.clone() });
                 None
             }
         };
@@ -179,17 +186,22 @@ impl Sensors {
         (s.storage.temp_c, s.storage.temp_source, s.storage.temp_detail) = (c, source, Some(detail));
         s.sources.push(match &nvme {
             Some(r) => {
-                let (ok, text) = r.status();
-                SourceRow { name: "NVMe 온도", ok, text }
+                let (state, text) = r.status();
+                SourceRow { name: STORAGE_SOURCE, state, text }
             }
-            None => SourceRow { name: "NVMe 온도", ok: false, text: "첫 조회 중".into() },
+            None => SourceRow { name: STORAGE_SOURCE, state: SourceState::Connecting, text: String::new() },
         });
         s.sources.push(match &self.disk {
-            Ok(_) => SourceRow { name: "디스크 읽기", ok: true, text: "PDH PhysicalDisk(_Total)".into() },
-            Err(e) => SourceRow { name: "디스크 읽기", ok: false, text: e.clone() },
+            Ok(_) => SourceRow { name: DISK_SOURCE, state: SourceState::Live, text: String::new() },
+            Err(e) => SourceRow { name: DISK_SOURCE, state: SourceState::Unavailable, text: e.clone() },
         });
 
         self.processes(&mut s, with_processes);
+        s.sources.push(match &self.identity {
+            Some(r) => SourceRow { name: IDENTITY_SOURCE, state: SourceState::Live, text: format!("{}개 식별", r.count()) },
+            None => SourceRow { name: IDENTITY_SOURCE, state: SourceState::Off, text: "프로세스 표를 아직 읽지 않음".into() },
+        });
+        s.sources.sort_by_key(|r| source_order(r.name));
         s
     }
 
@@ -198,7 +210,7 @@ impl Sensors {
             Ok(c) => c,
             Err(why) => {
                 s.proc_note = Some(why.clone());
-                s.sources.push(SourceRow { name: "WDDM 카운터", ok: false, text: why.clone() });
+                s.sources.push(SourceRow { name: WDDM_SOURCE, state: SourceState::Unavailable, text: why.clone() });
                 return;
             }
         };
@@ -208,14 +220,14 @@ impl Sensors {
         };
         if !with_processes {
             counters.pause_engines();
-            s.sources.push(SourceRow { name: "WDDM 카운터", ok: true, text: format!("{basis} · 창이 숨겨져 있어 읽지 않음") });
+            s.sources.push(SourceRow { name: WDDM_SOURCE, state: SourceState::Live, text: "창이 숨겨져 있어 읽지 않음".into() });
             return;
         }
         s.proc_basis = Some(basis);
         let reading = match counters.read() {
             Ok(r) => r,
             Err(why) => {
-                s.sources.push(SourceRow { name: "WDDM 카운터", ok: false, text: why.clone() });
+                s.sources.push(SourceRow { name: WDDM_SOURCE, state: SourceState::Offline, text: why.clone() });
                 s.proc_note = Some(why);
                 return;
             }
@@ -235,16 +247,20 @@ impl Sensors {
         sort_rows(&mut rows);
         // forget the names of processes that no longer use the GPU, so a reused PID is looked up again
         names.retain(|pid, _| rows.iter().any(|r| r.pid == *pid));
-        s.sources.push(SourceRow {
-            name: "WDDM 카운터",
-            ok: true,
-            text: format!("{basis} · 프로세스 {}개{}", rows.len(), if engines.is_some() { "" } else { " · 엔진 기준값 수집 중" }),
-        });
+        // Stage2Collector.WddmStatus: any series not read makes the source partial
+        let mut missing = Vec::new();
+        if reading.dedicated.is_none() {
+            missing.push("프로세스 전용 메모리");
+        }
+        if engines.is_none() {
+            missing.push("엔진 부하");
+        }
+        let mut text = if missing.is_empty() { String::new() } else { format!("읽지 못한 값: {}", missing.join(", ")) };
+        if let Some(note) = &self.adapters_note {
+            text += &format!("{}{note}", if text.is_empty() { "" } else { " — " });
+        }
+        s.sources.push(SourceRow { name: WDDM_SOURCE, state: if text.is_empty() { SourceState::Live } else { SourceState::Partial }, text });
         s.procs = rows;
-        s.sources.push(match &self.adapters_note {
-            Some(note) => SourceRow { name: "DXGI 어댑터", ok: false, text: note.clone() },
-            None => SourceRow { name: "DXGI 어댑터", ok: true, text: format!("어댑터 {}개", self.adapters.len()) },
-        });
         if let Some(note) = &self.adapters_note {
             s.adapters_note = Some(note.clone());
         }
@@ -264,15 +280,15 @@ impl Sensors {
     }
 }
 
-fn state_word(s: HwState) -> &'static str {
+fn hwinfo_state(s: HwState) -> SourceState {
     match s {
-        HwState::Off => "꺼짐 · ",
-        HwState::Connecting => "연결 중 · ",
-        HwState::Live => "",
-        HwState::Synthetic => "합성 시험 데이터 · ",
-        HwState::Stale => "오래된 값 · ",
-        HwState::Offline => "연결 안 됨 · ",
-        HwState::Unavailable => "사용 불가 · ",
+        HwState::Off => SourceState::Off,
+        HwState::Connecting => SourceState::Connecting,
+        HwState::Live => SourceState::Live,
+        HwState::Synthetic => SourceState::Synthetic,
+        HwState::Stale => SourceState::Stale,
+        HwState::Offline => SourceState::Offline,
+        HwState::Unavailable => SourceState::Unavailable,
     }
 }
 

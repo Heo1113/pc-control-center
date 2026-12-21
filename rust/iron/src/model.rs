@@ -111,11 +111,59 @@ pub struct FluxStatus {
     pub last_sent: Option<String>,
 }
 
-/// How a source is doing, for the diagnostics list.
+/// A source's state (IRON's Stage2 SourceState).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SourceState {
+    Off,
+    Connecting,
+    Live,
+    Synthetic,
+    Stale,
+    Offline,
+    Unavailable,
+    Partial,
+}
+
+impl SourceState {
+    /// RealTelemetrySource.StateText: the state column of 진단.
+    pub fn text(self) -> &'static str {
+        match self {
+            SourceState::Live => "실측",
+            SourceState::Connecting => "연결 중",
+            SourceState::Stale => "값 지연(표시 안 함)",
+            SourceState::Offline => "미연결",
+            SourceState::Unavailable => "사용 불가",
+            SourceState::Synthetic => "합성 시험 데이터(실측 아님)",
+            SourceState::Partial => "일부 실측(일부 값 N/A)",
+            SourceState::Off => "꺼짐",
+        }
+    }
+
+    /// ShellViewModel.IsDegraded: what makes the header read "일부 N/A". Off and Connecting do not.
+    pub fn degraded(self) -> bool {
+        matches!(self, SourceState::Offline | SourceState::Unavailable | SourceState::Stale | SourceState::Partial)
+    }
+}
+
+/// IRON's source names, in the order Stage2Collector lists them (PawnIO's rows follow).
+pub const NVML_SOURCE: &str = "NVML (GPU)";
+pub const SYSTEM_SOURCE: &str = "Windows CPU·RAM";
+pub const WDDM_SOURCE: &str = "WDDM 프로세스 GPU 메모리";
+pub const DISK_SOURCE: &str = "디스크 읽기(PDH)";
+pub const IDENTITY_SOURCE: &str = "프로세스 식별";
+pub const HWINFO_SOURCE: &str = "HWiNFO REST";
+pub const STORAGE_SOURCE: &str = "Windows 저장장치 온도(NVMe)";
+
+/// Where a source stands in IRON's list.
+pub fn source_order(name: &str) -> usize {
+    [NVML_SOURCE, SYSTEM_SOURCE, WDDM_SOURCE, DISK_SOURCE, IDENTITY_SOURCE, HWINFO_SOURCE, STORAGE_SOURCE].iter().position(|n| *n == name).unwrap_or(usize::MAX)
+}
+
+/// How a source is doing, for the diagnostics list (IRON's SourceStatus: name, state, detail).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SourceRow {
     pub name: &'static str,
-    pub ok: bool,
+    pub state: SourceState,
     pub text: String,
 }
 
@@ -485,8 +533,7 @@ pub fn demo(tick: u64) -> Snapshot {
         proc_basis: Some("데모 데이터"),
         adapters_note: None,
         sources: vec![
-            SourceRow { name: "NVML", ok: true, text: "데모 데이터 (실측 아님)".into() },
-            SourceRow { name: "WDDM 카운터", ok: true, text: "데모 데이터 (실측 아님)".into() },
+            SourceRow { name: "모의 데이터", state: SourceState::Synthetic, text: "Stage 1 시뮬레이션 (실측 아님)".into() },
         ],
         mock: true,
     }

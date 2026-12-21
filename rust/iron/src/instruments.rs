@@ -499,15 +499,15 @@ pub fn host(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, index: usize, r: &H
 
 /// The three hosts from the snapshot (InstrumentHost.Update with the Rust snapshot's fields).
 pub fn hosts(s: &crate::model::Snapshot) -> [Host; 3] {
+    // ShellViewModel.ApplyTiles: "온도 " + Fmt.Celsius + (" · " + Fmt.Int + " W", or " · 전력 N/A" with the PawnIO source)
     let cpu_sub = {
-        let mut parts = Vec::new();
-        if let Some(t) = s.cpu.tctl_c {
-            parts.push(format!("온도 {}°C", t.round()));
-        }
-        if let Some(p) = s.cpu.package_power_w {
-            parts.push(format!("{}W", p.round()));
-        }
-        if parts.is_empty() { "온도 N/A".to_string() } else { parts.join(" · ") }
+        let temp = s.cpu.tctl_c.map_or_else(|| "N/A".to_string(), |t| format!("{}°C", t.round()));
+        let power = match s.cpu.package_power_w {
+            Some(p) => format!(" · {} W", p.round()),
+            None if s.sources.iter().any(|r| r.name == crate::pawnio::CPU_SOURCE) => " · 전력 N/A".to_string(),
+            None => String::new(),
+        };
+        format!("온도 {temp}{power}")
     };
     let ram = MemoryScale::new(Some(s.ram_used as f64 / GB), Some(s.ram_total as f64 / GB));
     let total = ram.total.map_or_else(|| "N/A".into(), |t| format!("{} GB", t.round()));

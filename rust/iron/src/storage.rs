@@ -2,6 +2,8 @@
 //! and IRON's rule for the SSD temperature shown (Iron.Stage2 StorageTemperature and Composer.SsdTemperature). Pure: the
 //! Windows reads are in sensors.rs.
 
+use crate::model::SourceState;
+
 pub const STORAGE_DEVICE_TEMPERATURE_PROPERTY: u32 = 52;
 pub const BUS_TYPE_NVME: u32 = 17;
 const HEADER: usize = 24;
@@ -90,23 +92,23 @@ impl NvmeReading {
             .collect()
     }
 
-    /// The diagnostics line: (usable, text).
-    pub fn status(&self) -> (bool, String) {
+    /// The diagnostics line (StorageTemperature.Status).
+    pub fn status(&self) -> (SourceState, String) {
         if let Some(e) = &self.error {
-            return (false, e.clone());
+            return (SourceState::Offline, e.clone());
         }
         let note = self.note.as_ref().map(|n| format!(" · {n}")).unwrap_or_default();
         if self.disks.is_empty() {
-            return (false, format!("NVMe 디스크 없음 (버스 형식이 NVMe인 디스크가 없음){note}"));
+            return (SourceState::Unavailable, format!("NVMe 디스크 없음 (버스 형식이 NVMe인 디스크가 없음){note}"));
         }
         let missing = self.missing();
         if self.valid() == 0 {
-            return (false, format!("NVMe {}개 모두 온도 없음 — {}{note}", self.disks.len(), missing.join("; ")));
+            return (SourceState::Unavailable, format!("NVMe {}개 모두 온도 없음 — {}{note}", self.disks.len(), missing.join("; ")));
         }
         if missing.is_empty() {
-            (true, format!("NVMe {}개{note}", self.disks.len()))
+            (SourceState::Live, format!("NVMe {}개{note}", self.disks.len()))
         } else {
-            (true, format!("NVMe {}/{}개 — {}{note}", self.valid(), self.disks.len(), missing.join("; ")))
+            (SourceState::Partial, format!("NVMe {}/{}개 — {}{note}", self.valid(), self.disks.len(), missing.join("; ")))
         }
     }
 }

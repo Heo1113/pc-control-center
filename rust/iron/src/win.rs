@@ -125,13 +125,6 @@ impl App {
         }
     }
 
-    fn refresh_text(&self) -> String {
-        if self.demo {
-            return "모의 데이터 (실측 아님)".into();
-        }
-        if self.shown { format!("{:.1}초 갱신", self.settings.refresh_interval_ms / 1000.0).replace(".0초", "초") } else { "5초 갱신".into() }
-    }
-
     /// Takes the samples the thread sent and updates the warnings; true when there was one.
     fn take(&mut self) -> bool {
         let Some(c) = &self.collector else { return false };
@@ -215,7 +208,6 @@ impl App {
             gpu_hot: self.gpu_hot.clone(),
             pin_alert: self.pins.alert,
             pin_over: self.pins.over_readings(),
-            refresh: self.refresh_text(),
             settings_path: self.store.path().display().to_string(),
             notes: &self.notes,
             field_errors: self.field_errors.clone(),
@@ -1422,7 +1414,6 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         gpu_hot,
         pin_alert: pins.alert,
         pin_over: pins.over_readings(),
-        refresh: if o.demo { "모의 데이터 (실측 아님) · 스크린샷".into() } else { "스크린샷".into() },
         settings_path: "(스크린샷: 설정 파일 사용 안 함)".into(),
         notes: &[],
         field_errors: Default::default(),
