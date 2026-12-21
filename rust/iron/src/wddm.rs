@@ -274,8 +274,8 @@ pub struct ProcessRow {
     pub name: String,
     pub shown: AdapterShare,
     pub others: Vec<AdapterShare>,
-    /// The redacted command line from process identity; empty when not known.
-    pub command_line: String,
+    /// What the process is (process identity); None until it is looked up.
+    pub identity: Option<std::sync::Arc<crate::identity::Identity>>,
 }
 
 impl ProcessRow {
@@ -295,7 +295,7 @@ impl ProcessRow {
             name: self.name.clone(),
             shown: u.clone(),
             others: self.usages().filter(|o| o.luid != luid).cloned().collect(),
-            command_line: self.command_line.clone(),
+            identity: self.identity.clone(),
         })
     }
 }
@@ -354,7 +354,7 @@ pub fn compose(
                 name: name_of(pid),
                 shown: share(primary, adapters, engines),
                 others: others.into_iter().map(|x| share(x, adapters, engines)).collect(),
-                command_line: String::new(),
+                identity: None,
             }
         })
         .collect()

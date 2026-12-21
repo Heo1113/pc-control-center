@@ -91,7 +91,7 @@ jobs:
           }
           if ($failed) { throw "$failed screenshot(s) failed" }
 
-      - name: IRON Rust smoke (window and tray stay up 20 s; panics and faults on stderr)
+      - name: IRON Rust smoke (window and tray stay up 20-60 s; panics and faults on stderr)
         id: smoke
         if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
         run: |
@@ -104,25 +104,31 @@ jobs:
           $hw = Join-Path (Split-Path $py) 'HWiNFO64.exe'
           Copy-Item $py $hw -Force
           $mock = Start-Process $hw -ArgumentList '-I', 'stage2-rc3/tests/mock_hwinfo_server.py', '--port', '8764', '--fixtures', 'stage2-rc3/tests/fixtures', '--log', "$dir/mock.log" -PassThru -WindowStyle Hidden
+          # name, exe, then its own arguments; "-defaults" cases use the default settings folder as the memory run does
           $cases = @(
             @('release-window', $release),
+            @('release-window-defaults', $release),
             @('release-window-demo', $release, '--demo'),
             @('release-window-nohwinfo', $release, '--hwinfo-url', 'off'),
             @('release-tray', $release, '--tray'),
             @('debug-window', $debug),
+            @('debug-window-defaults', $debug),
             @('debug-window-demo', $debug, '--demo')
           )
           $failed = 0
           try {
             foreach ($c in $cases) {
               $name = $c[0]
-              $extra = if ($c.Count -gt 2) { @($c[2..($c.Count - 1)]) } else { @() }
-              $argv = $extra + @('--settings-dir', "$dir/$name-settings", '--exit-after', '20')
-              $p = Start-Process $c[1] -ArgumentList $argv -PassThru -RedirectStandardError "$dir/$name.stderr.txt" -RedirectStandardOutput "$dir/$name.stdout.txt"
+              $argv = [Collections.Generic.List[string]]::new()
+              for ($k = 2; $k -lt $c.Count; $k++) { $argv.Add([string]$c[$k]) }
+              if (-not $name.EndsWith('-defaults')) { $argv.Add('--settings-dir'); $argv.Add("$dir/$name-settings") }
+              $argv.Add('--exit-after'); $argv.Add($(if ($name.EndsWith('-defaults')) { '60' } else { '20' })) # the memory run lost its window within seconds
+              "{0}: {1} {2}" -f $name, (Split-Path $c[1] -Leaf), ($argv -join ' ')
+              $p = Start-Process $c[1] -ArgumentList $argv.ToArray() -PassThru -RedirectStandardError "$dir/$name.stderr.txt" -RedirectStandardOutput "$dir/$name.stdout.txt"
               $null = $p.Handle # keeps the exit code readable after exit
-              if (-not $p.WaitForExit(90000)) {
+              if (-not $p.WaitForExit(120000)) {
                 Stop-Process -Id $p.Id -Force
-                "{0}: still running after 90 s" -f $name
+                "{0}: still running after 120 s" -f $name
                 $failed++
                 continue
               }

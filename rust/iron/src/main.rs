@@ -24,6 +24,9 @@ mod disks;
 mod flux;
 mod hwinfo;
 mod hwmodel;
+mod identity;
+#[cfg(windows)]
+mod identity_win;
 mod model;
 mod alerts;
 mod procview;

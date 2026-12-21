@@ -346,7 +346,14 @@ pub fn demo(tick: u64) -> Snapshot {
         engine,
         software,
     };
-    let row = |pid, name: &str, shown, others, cmd: &str| ProcessRow { pid, name: name.into(), shown, others, command_line: cmd.into() };
+    // identity of a mock row from its mock name and command line through IRON's rules, with no system call
+    let row = |pid, name: &str, shown, others, cmd: &str| ProcessRow {
+        pid,
+        name: name.into(),
+        shown,
+        others,
+        identity: Some(std::sync::Arc::new(crate::identity::compose_mock(pid, name, (!cmd.is_empty()).then_some(cmd)))),
+    };
     let pin = |i: f64| 4.4 + 0.5 * wave(9.0, i / 6.0) + if i == 1.0 { 1.4 * wave(31.0, 0.0) } else { 0.0 };
     Snapshot {
         cpu_pct: Some((12.0 + 30.0 * wave(23.0, 0.0)) as f32),

@@ -401,7 +401,20 @@ fn process_table(c: &mut Canvas, r: RECT, v: &View, rows: &[crate::wddm::Process
         let cell = |c: &Canvas, left: i32, right: i32, text: &str, flags, color: COLORREF| {
             c.text(c.fonts.normal, color, rect(left, y, right, y + row_h - c.px(3.0)), text, flags);
         };
-        cell(c, l + c.px(12.0), x_name - c.px(8.0), &p.name, LEFT, FG);
+        // the identified program ("~" when inferred) and, in small muted text, the executable name
+        let (name, detail) = match &p.identity {
+            Some(i) => (format!("{}{}", i.cell_name(), if i.inferred() { "~" } else { "" }), i.cell_detail()),
+            None => (p.name.clone(), None),
+        };
+        let (nl, nr) = (l + c.px(12.0), x_name - c.px(8.0));
+        let w = c.width(c.fonts.normal, &name);
+        match detail {
+            Some(d) if nl + w + c.px(60.0) < nr => {
+                cell(c, nl, nl + w, &name, LEFT, FG);
+                c.text(c.fonts.small, MUTED, rect(nl + w + c.px(6.0), y, nr, y + row_h - c.px(3.0)), &d, LEFT);
+            }
+            _ => cell(c, nl, nr, &name, LEFT, FG),
+        }
         if show_pid {
             cell(c, x_name, x_pid, &p.pid.to_string(), RIGHT, FG);
         }
@@ -434,13 +447,29 @@ fn detail(c: &mut Canvas, r: RECT, v: &View, row: Option<&crate::wddm::ProcessRo
         c.text(c.fonts.normal, MUTED, rect(x0, r.top + c.px(8.0), x1 - c.px(28.0), r.top + c.px(30.0)), &format!("PID {pid}: 지금은 GPU 메모리를 쓰지 않거나 종료되었습니다"), LEFT);
         return;
     };
-    c.text(c.fonts.bold, FG, rect(x0, r.top + c.px(8.0), x1 - c.px(28.0), r.top + c.px(30.0)), &p.name, LEFT);
+    let title = p.identity.as_ref().map_or_else(|| p.name.clone(), |i| i.lines().swap_remove(0));
+    c.text(c.fonts.bold, FG, rect(x0, r.top + c.px(8.0), x1 - c.px(28.0), r.top + c.px(30.0)), &title, LEFT);
     let mut y = r.top + c.px(32.0);
-    c.text(c.fonts.small, MUTED, rect(x0, y, x1, y + c.px(18.0)), &format!("PID {}", p.pid), LEFT);
-    y += c.px(20.0);
-    if !p.command_line.is_empty() {
-        let h = c.para(c.fonts.small, FG, rect(x0, y, x1, y + c.px(48.0)), &p.command_line);
-        y += h.min(c.px(48.0)) + c.px(6.0);
+    match &p.identity {
+        // IRON's tooltip: role, what a launcher runs, product, hosted items, basis, executable · PID, what could not be read
+        Some(i) => {
+            let lines = i.lines();
+            let room = ((r.bottom - y - c.px(140.0)) / c.px(18.0)).clamp(2, 12) as usize;
+            for line in lines.iter().skip(1).take(room) {
+                let muted = line.starts_with("근거: ") || line.contains(" · PID ") || i.notes.contains(line);
+                c.text(c.fonts.small, if muted { MUTED } else { FG }, rect(x0, y, x1, y + c.px(18.0)), line, LEFT);
+                y += c.px(18.0);
+            }
+            y += c.px(2.0);
+            if let Some(cmd) = i.command_line.as_deref().filter(|c| !c.is_empty()) {
+                let h = c.para(c.fonts.small, FG, rect(x0, y, x1, y + c.px(48.0)), cmd);
+                y += h.min(c.px(48.0)) + c.px(6.0);
+            }
+        }
+        None => {
+            c.text(c.fonts.small, MUTED, rect(x0, y, x1, y + c.px(18.0)), &format!("PID {}", p.pid), LEFT);
+            y += c.px(20.0);
+        }
     }
     // per adapter
     c.fill(rect(x0, y, x1, y + c.px(22.0)), SHADE);

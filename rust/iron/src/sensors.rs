@@ -46,6 +46,8 @@ pub struct Sensors {
     hwinfo: Result<HwInfo, String>,
     external: std::sync::Arc<std::sync::atomic::AtomicBool>,
     usb: Option<(Instant, Option<Vec<bool>>)>,
+    /// Process identity, started the first time the process table is read.
+    identity: Option<crate::identity_win::Resolver>,
 }
 
 impl SensorOptions {
@@ -84,6 +86,7 @@ impl Sensors {
             hwinfo: o.hwinfo.clone().map(|addr| HwInfo::start(addr, Duration::from_secs(1), Box::new(disk_inventory))),
             external: o.external.clone(),
             usb: None,
+            identity: None,
         };
         s.read_adapters();
         s
@@ -215,6 +218,11 @@ impl Sensors {
         }
         let names = &mut self.names;
         let mut rows = compose(&memory, &self.adapters, engines.as_ref(), |pid| names.entry(pid).or_insert_with(|| image_name(pid)).clone());
+        // what each process is (read on the identity thread; the executable name until it is known)
+        let resolver = self.identity.get_or_insert_with(crate::identity_win::Resolver::start);
+        for r in &mut rows {
+            r.identity = Some(resolver.identify(r.pid, &r.name));
+        }
         sort_rows(&mut rows);
         // forget the names of processes that no longer use the GPU, so a reused PID is looked up again
         names.retain(|pid, _| rows.iter().any(|r| r.pid == *pid));
