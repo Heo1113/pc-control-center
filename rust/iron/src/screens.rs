@@ -87,7 +87,7 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
             let layout = crate::instruments::Layout::fit(w, h, v.snap.gpus.len(), false);
             let y = by + bh - layout.host;
             crate::instruments::deck(&mut ink, bx, y, bw, &layout, &[], &hosts, false);
-            trends(&mut c, px(bx, by, bw, (bh - layout.host - chrome.gap).max(0.0)), v);
+            crate::timeline::draw(&mut ink, bx, by, bw, (bh - layout.host - 9.0).max(0.0), v.snap, v.hist, v.ui);
         }
         Tab::Power => power(&mut c, px(bx, by, bw, bh), v),
         Tab::Devices => devices(&mut c, px(bx, by, bw, bh), v),
@@ -101,36 +101,6 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
 
 fn empty(c: &Canvas, r: RECT, text: &str) {
     c.text(c.fonts.normal, MUTED, rect(r.left + c.px(12.0), r.top, r.right, r.top + c.px(28.0)), text, LEFT);
-}
-
-// ---- 03 추세 분석 ----
-
-fn trends(c: &mut Canvas, body: RECT, v: &View) {
-    let h = v.hist;
-    let s = v.snap;
-    let name = |i: usize| s.gpus.get(i).map_or(format!("GPU {i:02}"), |g| format!("GPU {:02}", g.index));
-    let gap = c.px(12.0);
-    let w = (body.right - body.left - gap) / 2;
-    let ht = (body.bottom - body.top - gap) / 2;
-    let cell = |col: i32, row: i32| rect(body.left + col * (w + gap), body.top + row * (ht + gap), body.left + col * (w + gap) + w, body.top + row * (ht + gap) + ht);
-    let mut load = vec![(&h.cpu, SERIES[2], "CPU".to_string())];
-    let mut temp = vec![(&h.cpu_temp, SERIES[2], "CPU Tctl".to_string())];
-    let mut vram = Vec::new();
-    let mut power = vec![(&h.cpu_power, SERIES[2], "CPU 패키지".to_string())];
-    for (i, g) in h.gpu.iter().enumerate() {
-        let col = SERIES[if i < 2 { i } else { 3 + (i % 3) }];
-        load.insert(i, (&g.util, col, name(i)));
-        temp.insert(i, (&g.temp, col, name(i)));
-        vram.push((&g.vram_pct, col, name(i)));
-        power.insert(i, (&g.power, col, name(i)));
-    }
-    if s.wireview.is_some() {
-        power.push((&h.wire_power, SERIES[4], "WireView".to_string()));
-    }
-    Chart { title: "부하 · 사용률".into(), unit: "%", lo: 0.0, hi: 100.0, series: load }.draw(c, cell(0, 0));
-    Chart { title: "온도".into(), unit: "°", lo: 20.0, hi: 100.0, series: temp }.draw(c, cell(1, 0));
-    Chart { title: "VRAM 사용 (NVML)".into(), unit: "%", lo: 0.0, hi: 100.0, series: vram }.draw(c, cell(0, 1));
-    Chart { title: "전력".into(), unit: "W", lo: 0.0, hi: 100.0, series: power }.fit(100.0).draw(c, cell(1, 1));
 }
 
 // ---- 전력 · WireView ----

@@ -208,7 +208,10 @@ pub fn draw(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, input: &Input, t: &
     let title_size = (width * 0.0142).round().clamp(15.0, 24.0);
     let search_h = (tool_h - 7.0).min((tool_h * 0.7).clamp(29.0, 40.0));
     let search_w = (sheet * 0.265).clamp(143.0, 300.0);
-    let slots = procview::slots(&input.snap.procs);
+    // IRON's keys follow the GPUs' order (NVML), then the adapters no GPU name matches
+    let mut slots = procview::slots(&input.snap.procs);
+    let key_index = |name: &str| t.map.gpu_names.iter().position(|g| g.eq_ignore_ascii_case(name) && t.map.can_map(g));
+    slots.sort_by_key(|sl| key_index(&sl.name).unwrap_or(usize::MAX));
     let key_count = if t.show_filters { slots.len() } else { 0 };
     let space = sheet - search_w - (1 + key_count) as f64 * (key_h + 5.0) - 10.5 * body - 96.0;
     let n = t.columns.len();
@@ -247,7 +250,7 @@ pub fn draw(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, input: &Input, t: &
     x += all_w + 5.0;
     if t.show_filters {
         for sl in &slots {
-            let idx = t.map.gpu_names.iter().position(|g| g.eq_ignore_ascii_case(&sl.name) && t.map.can_map(g));
+            let idx = key_index(&sl.name);
             let label = idx.map_or_else(|| sl.name.clone(), |i| i.to_string());
             let kw = (ink.measure(&label, Face(Family::Data, 600), body) + 12.0 + 2.0).max(key_h);
             key(ink, x, ky, kw, key_h, &label, Face(Family::Data, 600), body, ui.filter == Some(sl.luid), Hit::Filter(Some(sl.luid)));

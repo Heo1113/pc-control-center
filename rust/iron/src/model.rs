@@ -125,7 +125,8 @@ impl Snapshot {
     }
 }
 
-pub const HISTORY: usize = 60;
+/// IRON's 61 slots: −60 s to now.
+pub const HISTORY: usize = 61;
 
 pub type Series = VecDeque<Option<f32>>;
 
@@ -133,6 +134,8 @@ pub type Series = VecDeque<Option<f32>>;
 pub struct GpuHistory {
     pub util: Series,
     pub vram_pct: Series,
+    /// Used memory in GB (the trend analysis' VRAM rows).
+    pub vram_gb: Series,
     pub temp: Series,
     pub power: Series,
 }
@@ -145,6 +148,8 @@ pub struct History {
     pub cpu_temp: Series,
     pub cpu_power: Series,
     pub dimm_max: Series,
+    /// Each DIMM's temperature (the trend analysis' CPU · RAM rows).
+    pub dimms: Vec<Series>,
     pub wire_power: Series,
     pub gpu_total_power: Series,
     pub gpu: Vec<GpuHistory>,
@@ -236,6 +241,13 @@ impl History {
         push(&mut self.cpu_temp, s.cpu.tctl_c.map(|v| v as f32));
         push(&mut self.cpu_power, s.cpu.package_power_w.map(|v| v as f32));
         push(&mut self.dimm_max, s.dimms.as_ref().and_then(|d| d.temps_c.iter().copied().reduce(f64::max)).map(|v| v as f32));
+        let temps = s.dimms.as_ref().map_or(&[][..], |d| &d.temps_c[..]);
+        while self.dimms.len() < temps.len() {
+            self.dimms.push(Series::new());
+        }
+        for (i, d) in self.dimms.iter_mut().enumerate() {
+            push(d, temps.get(i).map(|v| *v as f32));
+        }
         push(&mut self.wire_power, s.wireview.as_ref().and_then(|w| w.power_w).map(|v| v as f32));
         push(&mut self.gpu_total_power, s.gpu_power_total().map(|v| v as f32));
         // a GPU that appears later starts with an empty history; one that disappears keeps its old one until it returns
@@ -249,6 +261,7 @@ impl History {
                 (Some(u), Some(t)) => percent(u, t),
                 _ => None,
             });
+            push(&mut h.vram_gb, g.mem_used.map(|b| (b as f64 / GIB) as f32));
             push(&mut h.temp, g.temp_c.map(|v| v as f32));
             push(&mut h.power, g.power_w);
         }

@@ -584,6 +584,21 @@ unsafe fn on_hit(hwnd: HWND, hit: Hit) {
                 a.set_tab(Tab::Trends);
                 need_show = true;
             }
+            Hit::TrendMetric(m) => {
+                a.ui.trend_metric = m;
+                a.ui.trend_thermal = false;
+            }
+            Hit::TrendThermal => {
+                // IRON's ShowTemperatures: the CPU and DIMM rows, at now
+                a.ui.trend_thermal = true;
+                a.ui.trend_metric = ui::Metric::Temperature;
+                a.ui.trend_index = 60;
+                if a.ui.tab != Tab::Trends {
+                    a.set_tab(Tab::Trends);
+                }
+            }
+            Hit::TrendStep(d) => a.ui.trend_step(d),
+            Hit::TrendAt(i) => a.ui.trend_index = i,
         });
         if clear_search && let Some(s) = with_app(|a| a.search) {
             SetWindowTextW(s, wide("").as_ptr());
@@ -623,8 +638,26 @@ unsafe fn on_key(hwnd: HWND, vk: u16, from_search: bool) -> bool {
             InvalidateRect(hwnd, null(), 0);
             return true;
         }
-        let in_table = with_app(|a| a.ui.tab == Tab::Processes).unwrap_or(false);
+        let in_table = with_app(|a| matches!(a.ui.tab, Tab::Processes | Tab::Overview)).unwrap_or(false);
+        let in_trend = with_app(|a| a.ui.tab == Tab::Trends).unwrap_or(false);
         match vk {
+            // IRON: ← → a second, Home the start, End now; Esc back to the page before
+            VK_LEFT | VK_RIGHT | VK_HOME | VK_END if in_trend && !from_search => {
+                with_app(|a| {
+                    a.ui.trend_step(match vk {
+                        VK_LEFT => -1,
+                        VK_RIGHT => 1,
+                        VK_HOME => i32::MIN,
+                        _ => i32::MAX,
+                    })
+                });
+            }
+            VK_ESCAPE if in_trend && with_app(|a| a.popup.is_null()).unwrap_or(true) => {
+                with_app(|a| {
+                    let t = a.prev_tab;
+                    a.set_tab(t);
+                });
+            }
             VK_ESCAPE => {
                 let had_popup = with_app(|a| !a.popup.is_null()).unwrap_or(false);
                 if had_popup {

@@ -55,6 +55,36 @@ impl Tab {
     }
 }
 
+/// The trend analysis' metric (IRON's TrendMetric).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Metric {
+    Vram,
+    Load,
+    Temperature,
+    Power,
+}
+
+impl Metric {
+    /// TrendPanelViewModel.TitleOf (VRAM's chip says "VRAM 사용").
+    pub fn title(self) -> &'static str {
+        match self {
+            Metric::Load => "사용률",
+            Metric::Temperature => "온도",
+            Metric::Vram => "VRAM",
+            Metric::Power => "전력",
+        }
+    }
+
+    pub fn unit(self) -> &'static str {
+        match self {
+            Metric::Load => "%",
+            Metric::Temperature => "°C",
+            Metric::Vram => "GB",
+            Metric::Power => "W",
+        }
+    }
+}
+
 /// The tabs in order; power and devices only while external devices are shown.
 pub fn tabs(show_external: bool) -> Vec<Tab> {
     let mut v = vec![Tab::Overview, Tab::Processes, Tab::Trends];
@@ -103,6 +133,12 @@ pub enum Hit {
     OpenTrends,
     /// A GPU slab: the processes tab filtered to that GPU (its NVML index).
     OpenGpu(u32),
+    /// The trend analysis: a metric, the CPU · RAM temperatures, a time step (i32::MIN / MAX: the start / now),
+    /// a picked time slot (0–60).
+    TrendMetric(Metric),
+    TrendThermal,
+    TrendStep(i32),
+    TrendAt(u8),
 }
 
 /// A rectangle (left, top, right, bottom) in client pixels and what it does.
@@ -124,6 +160,11 @@ pub struct Ui {
     pub detail_open: bool,
     /// First table row shown (mouse wheel and keyboard move it).
     pub scroll: usize,
+    pub trend_metric: Metric,
+    /// The CPU and DIMM temperatures in place of the GPUs.
+    pub trend_thermal: bool,
+    /// The time cursor: 0 (−60 s) to 60 (now).
+    pub trend_index: u8,
 }
 
 impl Ui {
@@ -132,7 +173,7 @@ impl Ui {
         if !tabs(s.show_external_devices).contains(&tab) {
             tab = Tab::Overview;
         }
-        Ui { tab, sort: DEFAULT_SORT, filter: None, search: String::new(), selected: None, detail_open: true, scroll: 0 }
+        Ui { tab, sort: DEFAULT_SORT, filter: None, search: String::new(), selected: None, detail_open: true, scroll: 0, trend_metric: Metric::Vram, trend_thermal: false, trend_index: 60 }
     }
 
     pub fn set_filter(&mut self, filter: Option<Luid>) {
@@ -190,6 +231,15 @@ impl Ui {
             return true;
         }
         false
+    }
+
+    /// TimelineView.MoveKey: one second back or forward, the start, now.
+    pub fn trend_step(&mut self, step: i32) {
+        self.trend_index = match step {
+            i32::MIN => 0,
+            i32::MAX => 60,
+            d => (self.trend_index as i32 + d).clamp(0, 60) as u8,
+        };
     }
 
     pub fn cycle_filter(&mut self, slots: &[Slot], step: i32) {

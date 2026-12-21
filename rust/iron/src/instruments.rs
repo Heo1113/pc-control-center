@@ -154,7 +154,7 @@ impl Reading {
         let read = |v: Option<f64>| if now { int_or(v) } else { "N/A".into() };
         Reading {
             index: g.index,
-            name: g.name.clone(),
+            name: short.clone(),
             memory,
             load: read(g.util_pct.map(f64::from)),
             temperature: read(g.temp_c.map(f64::from)),
@@ -435,7 +435,7 @@ pub fn deck(ink: &mut Ink, x: f64, y: f64, width: f64, l: &Layout, readings: &[R
     let hw = width / 3.0;
     for (i, h) in hosts.iter().enumerate() {
         host(ink, x + i as f64 * hw, top, hw, l.host, i, h);
-        ink.hit(x + i as f64 * hw, top, hw, l.host, if i == 1 && h.dimms { Hit::OpenTrends } else { Hit::Status });
+        ink.hit(x + i as f64 * hw, top, hw, l.host, if i == 1 && h.dimms { Hit::TrendThermal } else { Hit::Status });
     }
     top + l.host - y
 }

@@ -45,6 +45,8 @@ mod pane;
 #[cfg(windows)]
 mod shell;
 #[cfg(windows)]
+mod timeline;
+#[cfg(windows)]
 mod screens;
 #[cfg(windows)]
 mod sensors;
