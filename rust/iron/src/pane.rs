@@ -6,7 +6,7 @@ use crate::ink::*;
 use crate::matrix::{self, Map};
 use crate::procview::{self, Field, Sort};
 use crate::shell::{ACCENT, FG, INK, MARKER, MUTED, PAPER, RULE, SELECTED, SHADE};
-use crate::ui::{Hit, Ui};
+use crate::ui::{Hit, Tip, Ui};
 use crate::wddm::ProcessRow;
 use windows_sys::Win32::Foundation::COLORREF;
 
@@ -174,14 +174,18 @@ fn fit_label(ink: &Ink, full: &str, fallback: &str, face: Face, size: f64, width
     if fits(&t) { (t, true) } else { (String::new(), true) }
 }
 
+/// LedgerButton under the pointer.
+const KEY_HOVER: COLORREF = hex(0xc7cdbc);
+
 /// A key of the tool row (SwitchKey): `on` draws it dark.
 #[allow(clippy::too_many_arguments)]
 fn key(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, label: &str, face: Face, size: f64, on: bool, hit: Hit) {
-    if on {
-        ink.fill(hex(0x232923), x, y, w, h);
+    let over = ink.over(x, y, w, h);
+    if over || on {
+        ink.fill(if over { KEY_HOVER } else { hex(0x232923) }, x, y, w, h);
     }
     ink.frame(RULE, x, y, w, h, 1.0);
-    ink.text(label, face, size, if on { INK } else { FG }, x + w / 2.0, y + h / 2.0, w - 2.0, Align::Center);
+    ink.text(label, face, size, if on && !over { INK } else { FG }, x + w / 2.0, y + h / 2.0, w - 2.0, Align::Center);
     ink.hit(x, y, w, h, hit);
 }
 
@@ -243,7 +247,9 @@ pub fn draw(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, input: &Input, t: &
     ink.fill_geometry(&Geometry::parse("M5,0 H10 L5,18 H0 Z"), x, tm - 9.0, 1.0, ACCENT);
     x += 10.0 + 9.0;
     x += ink.text("프로세스", UI_BOLD, title_size, FG, x, tm, f64::INFINITY, Align::Left) + 7.0;
-    x += ink.text(&format!("{:02}", t.rows.len()), MONO_BOLD, body, MARKER, x, tm, f64::INFINITY, Align::Left) + 13.0;
+    let cw = ink.text(&format!("{:02}", t.rows.len()), MONO_BOLD, body, MARKER, x, tm, f64::INFINITY, Align::Left);
+    ink.tip(x, tm - body * 0.7, cw, body * 1.4, Tip::Count);
+    x += cw + 13.0;
     let ky = tm - key_h / 2.0;
     let all_w = (ink.measure("전체", UI_SEMI, body) + 18.0 + 2.0).max(key_h);
     key(ink, x, ky, all_w, key_h, "전체", UI_SEMI, body, ui.filter.is_none(), Hit::Filter(None));
@@ -262,11 +268,12 @@ pub fn draw(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, input: &Input, t: &
     let mut right = ix + iw - 10.0;
     let dk = key_h;
     let on = ui.detail_open;
-    if on {
-        ink.fill(hex(0x232923), right - dk, ky, dk, key_h);
+    let over = ink.over(right - dk, ky, dk, key_h);
+    if over || on {
+        ink.fill(if over { KEY_HOVER } else { hex(0x232923) }, right - dk, ky, dk, key_h);
     }
     ink.frame(RULE, right - dk, ky, dk, key_h, 1.0);
-    ink.stroke_geometry(&Geometry::parse("M0,0 H14 V12 H0 Z M7,0 V12"), right - dk + (dk - 14.0) / 2.0, tm - 6.0, 1.0, if on { INK } else { FG }, 1.0);
+    ink.stroke_geometry(&Geometry::parse("M0,0 H14 V12 H0 Z M7,0 V12"), right - dk + (dk - 14.0) / 2.0, tm - 6.0, 1.0, if on && !over { INK } else { FG }, 1.0);
     ink.hit(right - dk, ky, dk, key_h, Hit::ToggleDetail);
     right -= dk + 6.0;
     let sx = right - search_w;
@@ -275,10 +282,14 @@ pub fn draw(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, input: &Input, t: &
     ink.frame(RULE, sx, sy, search_w, search_h, 1.0);
     ink.stroke_geometry(&Geometry::parse("M9,9 L13,13 M10,5 C10,7.76 7.76,10 5,10 C2.24,10 0,7.76 0,5 C0,2.24 2.24,0 5,0 C7.76,0 10,2.24 10,5 Z"), sx + 9.0, tm - 6.5, 1.0, MUTED, 1.2);
     let hint_x = sx + search_w - 9.0 - 20.0;
+    ink.tip(sx + 28.0, sy, hint_x - (sx + 28.0), search_h, Tip::Text(crate::tips::SEARCH));
     if ui.search.is_empty() {
         ink.text("/", MONO, body, FG, hint_x + 10.0, tm, 20.0, Align::Center);
         ink.text("이름 / PID", UI, body, MUTED, sx + 9.0 + 13.0 + 6.0 + 2.0, tm, hint_x - sx - 30.0, Align::Left);
     } else {
+        if ink.over(hint_x, sy, 20.0, search_h) {
+            ink.fill(KEY_HOVER, hint_x, sy + 1.0, 20.0, search_h - 2.0);
+        }
         ink.text("×", UI, body, FG, hint_x + 10.0, tm, 20.0, Align::Center);
         ink.hit(hint_x, sy, 20.0, search_h, Hit::ClearSearch);
     }
@@ -294,6 +305,11 @@ pub fn draw(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, input: &Input, t: &
         let label = format!("최대 전용{}", if max { if ui.sort.ascending { " ↑" } else { " ↓" } } else { "" });
         let lw = ink.measure(&label, UI_SEMI, meta) + 10.0;
         if right - lw > left_end {
+            let over = ink.over(right - lw, ky, lw, key_h);
+            if over {
+                ink.fill(KEY_HOVER, right - lw, ky, lw, key_h);
+            }
+            ink.tip(right - lw, ky, lw, key_h, Tip::Text(crate::tips::MAXIMUM));
             ink.text(&label, UI_SEMI, meta, if max { MARKER } else { MUTED }, right - 5.0, tm, lw, Align::Right);
             ink.hit(right - lw, ky, lw, key_h, Hit::Header(Field::Dedicated, -1));
         }
@@ -355,6 +371,9 @@ pub fn draw(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, input: &Input, t: &
         let sorted = ui.sort == Sort { field: *field, gpu: *gpu, ascending: ui.sort.ascending } && ui.sort.field == *field && ui.sort.gpu == *gpu;
         let text = format!("{label}{}", if sorted { if ui.sort.ascending { " ↑" } else { " ↓" } } else { "" });
         let size = if *cw > 0.0 && *cw < 96.0 { 12.0 } else { meta };
+        if ink.over(cx, hy, *cw, head_h - 1.0) {
+            ink.fill(KEY_HOVER, cx, hy, *cw, head_h - 1.0);
+        }
         if *rule {
             ink.fill(RULE, cx, hy, 1.0, head_h - 1.0);
         }
@@ -381,6 +400,8 @@ pub fn draw(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, input: &Input, t: &
         if sel {
             ink.fill(SELECTED, ix, ry, row_right - ix, row - 1.0);
             ink.fill(ACCENT, ix, ry, 5.0, row - 1.0);
+        } else if ink.over(ix, ry, row_right - ix, row) {
+            ink.fill(hex(0xe1e5d8), ix, ry, row_right - ix, row - 1.0);
         }
         ink.fill(ROW_RULE, ix, ry + row - 1.0, row_right - ix, 1.0);
         let fore = if sel { INK } else { FG };
@@ -424,13 +445,16 @@ pub fn draw(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, input: &Input, t: &
         }
         // the numbers
         let mut cx = ix + 8.0 + name_w;
+        ink.tip(nx, ry, cx - 2.0 - nx, row, Tip::Identity(rw.pid));
+        ink.tip(cx, ry, row_right - cx, row, Tip::Adapter(rw.pid));
         ink.text(&rw.pid.to_string(), MONO, body, reading, cx + pid_w - 8.0, mid, pid_w - 12.0, Align::Right);
         cx += pid_w;
         if show_ids {
             ink.text(&p.device_ids, MONO_BOLD, body, hi, cx + ids_w / 2.0, mid, ids_w - 2.0, Align::Center);
             cx += ids_w;
         }
-        for cell in &p.cells {
+        for (i, cell) in p.cells.iter().enumerate() {
+            ink.tip(cx, ry, ded_w + if show_shared { shared_w } else { 0.0 }, row, Tip::Cell(rw.pid, i));
             ink.fill(CELL_RULE, cx, ry, 1.0, row - 1.0);
             let (ded, shared) = match &cell.usage {
                 None => ("—".to_string(), "—".to_string()),
@@ -490,6 +514,7 @@ fn inspector(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, side: bool, margin: 
     let ident_h = meta_h + 6.0 + name_h;
     let iy = if side { cy } else { cy + (ch - ident_h) / 2.0 };
     let mm = iy + meta_h / 2.0;
+    ink.tip(cx, iy, id_w, ident_h, Tip::Identity(row.pid));
     ink.fill(MARKER, cx, mm - 4.0, 8.0, 8.0);
     let mut mx = cx + 16.0;
     mx += ink.text(&format!("PID {}", row.pid), MONO, meta, META_INK, mx, mm, f64::INFINITY, Align::Left);
@@ -514,10 +539,15 @@ fn inspector(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, side: bool, margin: 
     ink.text("GPU", UI, meta, HEAD_INK, colx(0), hm, colx(1) - colx(0), Align::Left);
     ink.text("전용 GB", UI, meta, HEAD_INK, colx(2), hm, colx(2) - colx(1), Align::Right);
     ink.text("공유 GB", UI, meta, HEAD_INK, colx(3), hm, colx(3) - colx(2), Align::Right);
+    ink.tip(colx(2), aly, colx(3) - colx(2), row_head, Tip::Text(crate::tips::SHARED));
     ink.text("사용률", UI, meta, HEAD_INK, alx + alw, hm, alx + alw - colx(3), Align::Right);
     let mut ry = aly + row_head;
     let rows_fit = ((alloc_h / row_h).floor() as usize).max(1);
-    for d in p.details.iter().take(rows_fit) {
+    for (i, d) in p.details.iter().take(rows_fit).enumerate() {
+        if ink.over(alx, ry, alw, row_h) {
+            ink.fill(KEY_HOVER, alx, ry, alw, row_h - 1.0);
+        }
+        ink.tip(alx, ry, alw, row_h, Tip::Detail(row.pid, i));
         let color = if d.primary { MARKER } else { FG };
         let m = ry + (row_h - 1.0) / 2.0;
         ink.fill(INSPECTOR_RULE, alx, ry + row_h - 1.0, alw, 1.0);

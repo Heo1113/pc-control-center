@@ -151,12 +151,48 @@ pub enum Hit {
     TrendAt(u8),
 }
 
+/// Something on screen with a tooltip (tips.rs has the texts).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tip {
+    /// What a click there does.
+    Hit(Hit),
+    Text(&'static str),
+    /// The collection state; the sources in words; the settings' power line.
+    Status,
+    Sources,
+    Power,
+    /// CPU, RAM, SSD; a GPU slab, the popup's, the popup's process line under it.
+    Host(usize),
+    Gpu(usize),
+    PopupGpu(usize),
+    Leader(usize),
+    /// The number of processes; a process's name cell, its other cells, one GPU's cell, one inspector row.
+    Count,
+    Identity(u32),
+    Adapter(u32),
+    Cell(u32, usize),
+    Detail(u32, usize),
+}
+
+/// A rectangle (left, top, right, bottom) in client pixels and its tooltip.
+pub type TipArea = ((i32, i32, i32, i32), Tip);
+
+/// The tooltip at a point: a tip area (the last drawn), else what a click there does.
+pub fn tip_at(tips: &[TipArea], targets: &[Target], x: i32, y: i32) -> Option<TipArea> {
+    let inside = |(l, t, r, b): (i32, i32, i32, i32)| x >= l && x < r && y >= t && y < b;
+    tips.iter().rev().find(|(r, _)| inside(*r)).copied().or_else(|| target_at(targets, x, y).map(|(r, h)| (r, Tip::Hit(h))))
+}
+
 /// A rectangle (left, top, right, bottom) in client pixels and what it does.
 pub type Target = ((i32, i32, i32, i32), Hit);
 
-pub fn hit_at(targets: &[Target], x: i32, y: i32) -> Option<Hit> {
+pub fn target_at(targets: &[Target], x: i32, y: i32) -> Option<Target> {
     // later targets are drawn on top
-    targets.iter().rev().find(|((l, t, r, b), _)| x >= *l && x < *r && y >= *t && y < *b).map(|(_, h)| *h)
+    targets.iter().rev().find(|((l, t, r, b), _)| x >= *l && x < *r && y >= *t && y < *b).copied()
+}
+
+pub fn hit_at(targets: &[Target], x: i32, y: i32) -> Option<Hit> {
+    target_at(targets, x, y).map(|(_, h)| h)
 }
 
 /// The window's own state (not saved, except what goes into the settings).

@@ -6,8 +6,8 @@ use crate::alerts::StatusKind;
 use crate::ink::*;
 use crate::instruments::{self, Reading, ALLOCATION, BRIGHT, QUIET, SECONDARY};
 use crate::screens::View;
-use crate::shell::{self, Signal, FG, HEAD, INK, SELECTED, SHADE};
-use crate::ui::Hit;
+use crate::shell::{self, ACCENT, FG, HEAD, INK, SELECTED, SHADE};
+use crate::ui::{Hit, Tip};
 
 pub const WIDTH: f64 = 408.0;
 const HI: windows_sys::Win32::Foundation::COLORREF = hex(0xf8f5e9);
@@ -35,6 +35,9 @@ fn reading(label: &str, value: Option<f64>, unit: &str, tenths: bool) -> String 
 fn button(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, fill: Option<windows_sys::Win32::Foundation::COLORREF>, hit: Hit) {
     if let Some(f) = fill {
         ink.round_rect(x, y, w, h, 2.0, f);
+    }
+    if ink.over(x, y, w, h) {
+        ink.frame(ACCENT, x, y, w, h, 2.0);
     }
     ink.hit(x, y, w, h, hit);
 }
@@ -79,7 +82,6 @@ pub fn draw(ink: &mut Ink, w: f64, v: &View) {
         ink.text(s.nvml_note.as_deref().unwrap_or("NVIDIA GPU 없음"), UI, 13.0, FG, x + 2.0, y + 20.0, dw, Align::Left);
         y += 40.0;
     }
-    let slots = crate::procview::slots(&s.procs);
     for (i, g) in s.gpus.iter().enumerate() {
         if i > 0 {
             y += gap;
@@ -87,10 +89,13 @@ pub fn draw(ink: &mut Ink, w: f64, v: &View) {
         let d = Reading::of(s, i, v.gpu_hot.get(i).copied().unwrap_or(false), None, None);
         instruments::popup_device(ink, x, y, dw, device_h, &d);
         if d.can_navigate {
+            instruments::hover(ink, x, y, dw, device_h, ACCENT);
             ink.hit(x, y, dw, device_h, Hit::OpenGpu(g.index));
         }
+        ink.tip(x, y, dw, device_h, Tip::PopupGpu(i));
         y += device_h;
-        leader(ink, x, y, dw, leader_h, s, &d, &slots, wddm);
+        leader(ink, x, y, dw, leader_h, s, &d);
+        ink.tip(x, y, dw, leader_h, Tip::Leader(i));
         y += leader_h;
     }
     // ---- CPU · RAM · SSD (margin 12,8,12,0; padding 11,0; 35)
@@ -140,14 +145,18 @@ pub fn draw(ink: &mut Ink, w: f64, v: &View) {
         dx += 6.0 + 5.0;
         dx += ink.text(&format!("{label} {}", sig.name()), UI, 11.5, FG, dx, bm, trend_l - dx, Align::Left);
     }
+    ink.tip(15.0, by, dx - 15.0, bh, Tip::Sources);
 }
 
-/// InstrumentLeader: the GPU's largest dedicated-memory process, or why there is none.
-#[allow(clippy::too_many_arguments)]
-fn leader(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, s: &crate::model::Snapshot, d: &Reading, slots: &[crate::procview::Slot], wddm: Signal) {
-    ink.fill(SELECTED, x, y, w, h);
-    ink.fill(LEADER_RULE, x, y, w, 1.0);
-    let mid = y + h / 2.0;
+/// What InstrumentLeader says: the process, the line, and whether a click can open it.
+pub struct Leader<'a> {
+    pub row: Option<(&'a crate::wddm::ProcessRow, &'a crate::wddm::AdapterShare)>,
+    pub message: String,
+    pub confirmed: bool,
+}
+
+pub fn leader_of<'a>(s: &'a crate::model::Snapshot, d: &Reading) -> Leader<'a> {
+    let slots = crate::procview::slots(&s.procs);
     let slot = slots.iter().find(|sl| sl.name.eq_ignore_ascii_case(&d.name));
     let row = if d.current && d.mapped {
         slot.and_then(|sl| {
@@ -160,19 +169,27 @@ fn leader(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, s: &crate::model::Snaps
     } else {
         None
     };
+    let confirmed = d.can_navigate && row.is_some_and(|(r, _)| s.mock || r.identity.as_ref().is_some_and(|i| i.created > 0));
+    let message = match row {
+        _ if !d.current => format!("WDDM {} · 순위 숨김", shell::signals(s).1.name()),
+        _ if !d.mapped => "WDDM · 어댑터 매핑 미확인".into(),
+        None => "WDDM · 전용 할당 기록 없음".into(),
+        Some((r, _)) => format!("{}{}", r.name, if confirmed { "" } else if !d.can_navigate { " · GPU 확인 대기" } else { " · 식별 대기" }),
+    };
+    Leader { row, message, confirmed }
+}
+
+/// InstrumentLeader: the GPU's largest dedicated-memory process, or why there is none.
+#[allow(clippy::too_many_arguments)]
+fn leader(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, s: &crate::model::Snapshot, d: &Reading) {
+    ink.fill(SELECTED, x, y, w, h);
+    ink.fill(LEADER_RULE, x, y, w, 1.0);
+    let mid = y + h / 2.0;
+    let Leader { row, message, confirmed } = leader_of(s, d);
     let Some((r, u)) = row else {
-        let message = if !d.current {
-            format!("WDDM {} · 순위 숨김", wddm.name())
-        } else if !d.mapped {
-            "WDDM · 어댑터 매핑 미확인".into()
-        } else {
-            "WDDM · 전용 할당 기록 없음".into()
-        };
         ink.text(&message, MONO, 12.0, QUIET, x + 13.0, mid, w - 26.0, Align::Left);
         return;
     };
-    let confirmed = d.can_navigate && (s.mock || r.identity.as_ref().is_some_and(|i| i.created > 0));
-    let message = format!("{}{}", r.name, if confirmed { "" } else if !d.can_navigate { " · GPU 확인 대기" } else { " · 식별 대기" });
     let icon = r.identity.as_ref().and_then(|i| i.icon);
     if !crate::pane::draw_icon(ink, x + 13.0, mid - 8.0, 16.0, icon) {
         ink.text(">_", MONO, 12.0, SECONDARY, x + 13.0, mid, 30.0, Align::Left);
@@ -180,6 +197,7 @@ fn leader(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, s: &crate::model::Snaps
     let mut end = x + w - 13.0;
     if confirmed {
         end -= ink.text("→", UI, 14.0, BRIGHT, end, mid, 18.0, Align::Right) + 8.0;
+        instruments::hover(ink, x, y, w, h, ACCENT);
         ink.hit(x, y, w, h, Hit::OpenProcess(r.pid, u.luid));
     }
     let gb = u.dedicated.map_or_else(|| "—".into(), |b| format!("{:.2} GB", b as f64 / (1024.0 * 1024.0 * 1024.0)));

@@ -114,10 +114,12 @@ fn rows(snap: &Snapshot, hist: &History, ui: &Ui) -> Vec<Row> {
 #[allow(clippy::too_many_arguments)]
 fn chip(ink: &mut Ink, x: f64, y: f64, h: f64, text: &str, pad: f64, on: bool, hit: Hit) -> f64 {
     let w = (ink.measure(text, UI, 13.0) + 2.0 * pad + 2.0).max(40.0);
-    if on {
-        ink.fill(SELECTED, x, y, w, h);
+    // WPF's own button template under the pointer: light blue
+    let over = ink.over(x, y, w, h);
+    if over || on {
+        ink.fill(if over { hex(0xbee6fd) } else { SELECTED }, x, y, w, h);
     }
-    ink.frame(RULE, x, y, w, h, 1.0);
+    ink.frame(if over { hex(0x3c7fb1) } else { RULE }, x, y, w, h, 1.0);
     ink.text(text, UI, 13.0, if on { INK } else { FG }, x + w / 2.0, y + h / 2.0, w, Align::Center);
     ink.hit(x, y, w, h, hit);
     w

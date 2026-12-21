@@ -9,18 +9,18 @@ const SEARCH_BG: windows_sys::Win32::Foundation::COLORREF = crate::ink::hex(0xe7
 use crate::screens::{self, Frame, View};
 use crate::sensors::{SensorOptions, Sensors};
 use crate::settings::{self, Settings, Store};
-use crate::ui::{self, Hit, Tab, Target, Ui};
+use crate::ui::{self, Hit, Tab, Target, TipArea, Ui};
 use crate::{procview, Layout, Options};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
-use windows_sys::Win32::UI::Controls::{EM_SETLIMITTEXT, EM_SETSEL};
+use windows_sys::Win32::UI::Controls::{EM_SETLIMITTEXT, EM_SETSEL, WM_MOUSELEAVE};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::Shell::{
     DefSubclassProc, SetWindowSubclass, Shell_NotifyIconGetRect, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE,
@@ -30,12 +30,18 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const MAIN_CLASS: &str = "IronRust.Main";
 const POPUP_CLASS: &str = "IronRust.Popup";
+const BUBBLE_CLASS: &str = "IronRust.Tip";
 const TRAY_MESSAGE: u32 = WM_APP + 1;
 const SHOW_MESSAGE: u32 = WM_APP + 2; // from a second start: bring the window up
 const SAMPLE_MESSAGE: u32 = WM_APP + 3; // from the sampling thread: new samples are waiting
 const SAVE_TIMER: usize = 1;
 /// --exit-after: closes the window (smoke test).
 const EXIT_TIMER: usize = 2;
+/// The tooltip under the pointer is due.
+const BUBBLE_TIMER: usize = 3;
+/// WPF's ToolTipService defaults: InitialShowDelay, and BetweenShowDelay (the next one shows at once within it).
+const BUBBLE_DELAY: u32 = 1000;
+const BUBBLE_BETWEEN: Duration = Duration::from_millis(100);
 const MENU_OPEN: usize = 1;
 const MENU_POPUP: usize = 2;
 const MENU_TRENDS: usize = 3;
@@ -63,6 +69,14 @@ struct App {
     shown: bool,
     popup: HWND,
     popup_targets: Vec<Target>,
+    popup_tips: Vec<TipArea>,
+    /// The mouse pointer: the window it is in (main or popup) and where; and what lies under it.
+    pointer: Option<(HWND, i32, i32)>,
+    hot: Hot,
+    /// The tooltip window (made when the first one shows), its text while it shows, and when the last one closed.
+    bubble: HWND,
+    bubble_text: Option<String>,
+    bubble_closed: Option<Instant>,
     search: HWND,
     edit_brush: HBRUSH,
     /// The settings' number boxes (numeric::FIELDS order), their brush, why a text is refused, and which has the focus.
@@ -95,6 +109,9 @@ struct App {
     flux_available: bool,
     external_flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
+
+/// What lies under the pointer: what a click does and the tooltip.
+type Hot = (Option<Target>, Option<TipArea>);
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -214,7 +231,26 @@ impl App {
             focused_field: self.focused_field,
             draw_field_text: false,
             flux_available: self.flux_available,
+            pointer: None,
         }
+    }
+
+    fn pointer_in(&self, hwnd: HWND) -> Option<(i32, i32)> {
+        self.pointer.filter(|p| p.0 == hwnd).map(|(_, x, y)| (x, y))
+    }
+
+    fn under_pointer(&self) -> Hot {
+        let Some((w, x, y)) = self.pointer else { return (None, None) };
+        let (targets, tips) = if w == self.main { (&self.frame.targets, &self.frame.tips) } else { (&self.popup_targets, &self.popup_tips) };
+        (ui::target_at(targets, x, y), ui::tip_at(tips, targets, x, y))
+    }
+
+    /// The text of the tooltip under the pointer, from the newest sample.
+    fn hot_text(&self) -> Option<String> {
+        let (_, tip) = self.hot.1?;
+        let s = self.effective_settings();
+        let flux = self.flux_snapshot();
+        crate::tips::text(tip, &self.view(&s, flux.as_ref().unwrap_or(&self.snap)))
     }
 
     fn mark_dirty(&self) {
@@ -349,6 +385,7 @@ unsafe fn show(hwnd: HWND, visible: bool) {
             SetForegroundWindow(hwnd);
             InvalidateRect(hwnd, null(), 0);
         } else {
+            hide_bubble();
             ShowWindow(hwnd, SW_HIDE);
         }
     }
@@ -469,15 +506,25 @@ unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
                 buffered_paint(hwnd, |hdc, w, h| {
                     with_app(|a| {
                         let s = a.effective_settings();
-                        let targets = screens::draw_popup(hdc, w, h, &a.fonts, &a.view(&s, &a.snap));
-                        a.popup_targets = targets;
+                        let view = View { pointer: a.pointer_in(hwnd), ..a.view(&s, &a.snap) };
+                        (a.popup_targets, a.popup_tips) = screens::draw_popup(hdc, w, h, &a.fonts, &view);
                     });
                 });
+                pointer_changed(hwnd, false);
                 0
             }
             WM_ERASEBKGND => 1,
+            WM_MOUSEMOVE => {
+                pointer_moved(hwnd, hwnd, point(lparam));
+                0
+            }
+            WM_MOUSELEAVE => {
+                pointer_left(hwnd);
+                0
+            }
+            WM_SETCURSOR if set_hand(hwnd, wparam, lparam) => 1,
             WM_LBUTTONDOWN => {
-                let (x, y) = ((lparam & 0xffff) as i16 as i32, ((lparam >> 16) & 0xffff) as i16 as i32);
+                let (x, y) = point(lparam);
                 if let Some(hit) = with_app(|a| ui::hit_at(&a.popup_targets, x, y)).flatten() {
                     let main = with_app(|a| a.main).unwrap_or(null_mut());
                     DestroyWindow(hwnd);
@@ -512,13 +559,236 @@ unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
                 0
             }
             WM_DESTROY => {
+                hide_bubble();
                 with_app(|a| {
                     a.popup = null_mut();
+                    a.popup_targets.clear();
+                    a.popup_tips.clear();
+                    if a.pointer.is_some_and(|p| p.0 == hwnd) {
+                        a.pointer = None;
+                        a.hot = (None, None);
+                    }
                     a.collector_shown();
                 });
                 0
             }
             _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+        }
+    }
+}
+
+// ---- pointer: highlights, hand cursor, tooltips ----
+
+/// The client point of a mouse message.
+fn point(lparam: LPARAM) -> (i32, i32) {
+    ((lparam & 0xffff) as i16 as i32, ((lparam >> 16) & 0xffff) as i16 as i32)
+}
+
+/// The pointer moved in `from` (the window itself, or its search box) to a point in `hwnd`.
+unsafe fn pointer_moved(hwnd: HWND, from: HWND, at: (i32, i32)) {
+    unsafe {
+        // Windows also sends this without a move (a window shown under the pointer)
+        if with_app(|a| a.pointer == Some((hwnd, at.0, at.1))) != Some(false) {
+            return;
+        }
+        let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: from, dwHoverTime: 0 };
+        TrackMouseEvent(&mut t);
+        with_app(|a| a.pointer = Some((hwnd, at.0, at.1)));
+        pointer_changed(hwnd, true);
+    }
+}
+
+/// The pointer left the window (`hwnd`) or its search box, unless it only went from one to the other.
+unsafe fn pointer_left(hwnd: HWND) {
+    unsafe {
+        let mut p = POINT { x: 0, y: 0 };
+        GetCursorPos(&mut p);
+        let now = WindowFromPoint(p);
+        let still = with_app(|a| a.pointer.is_none_or(|q| q.0 != hwnd) || now == hwnd || (hwnd == a.main && now == a.search)).unwrap_or(true);
+        if !still {
+            with_app(|a| a.pointer = None);
+            pointer_changed(hwnd, true);
+        }
+    }
+}
+
+/// Looks up what is under the pointer now. Something else: redraw for the highlight (not from a paint, which drew it
+/// already), close the tooltip and wait for the next one.
+unsafe fn pointer_changed(hwnd: HWND, redraw: bool) {
+    unsafe {
+        let Some((main, moved, new_tip, has_tip)) = with_app(|a| {
+            let hot = a.under_pointer();
+            let new_tip = hot.1.map(|t| t.1) != a.hot.1.map(|t| t.1);
+            let moved = hot != a.hot;
+            a.hot = hot;
+            (a.main, moved, new_tip, hot.1.is_some())
+        }) else {
+            return;
+        };
+        if moved && redraw {
+            InvalidateRect(hwnd, null(), 0);
+        }
+        if new_tip {
+            hide_bubble();
+            if has_tip {
+                let soon = with_app(|a| a.bubble_closed.is_some_and(|t| t.elapsed() < BUBBLE_BETWEEN)).unwrap_or(false);
+                SetTimer(main, BUBBLE_TIMER, if soon { USER_TIMER_MINIMUM } else { BUBBLE_DELAY }, None);
+            }
+        }
+    }
+}
+
+/// Closes the tooltip or forgets the one that was due (a click, a key, the wheel, leaving).
+unsafe fn hide_bubble() {
+    unsafe {
+        let Some((main, window)) = with_app(|a| {
+            let shown = a.bubble_text.take().is_some();
+            if shown {
+                a.bubble_closed = Some(Instant::now());
+            }
+            (a.main, shown.then_some(a.bubble))
+        }) else {
+            return;
+        };
+        KillTimer(main, BUBBLE_TIMER);
+        if let Some(w) = window {
+            ShowWindow(w, SW_HIDE);
+        }
+    }
+}
+
+/// How far below its hot spot the pointer's picture reaches (WPF's GetMouseCursorSize).
+unsafe fn cursor_below() -> i32 {
+    unsafe {
+        let mut info: ICONINFO = std::mem::zeroed();
+        if GetIconInfo(GetCursor(), &mut info) == 0 {
+            return 16;
+        }
+        let mut below = 16;
+        let mut bm: BITMAP = std::mem::zeroed();
+        if GetObjectW(info.hbmMask as HGDIOBJ, size_of::<BITMAP>() as i32, &mut bm as *mut _ as *mut _) != 0 && bm.bmWidthBytes > 0 {
+            let row = bm.bmWidthBytes as usize;
+            let mut bits = vec![0u8; row * bm.bmHeight as usize];
+            let read = GetBitmapBits(info.hbmMask, bits.len() as i32, bits.as_mut_ptr() as *mut _);
+            // without a color bitmap the XOR mask follows the AND mask
+            let xor = info.hbmColor.is_null();
+            let rows = bm.bmHeight as usize / if xor { 2 } else { 1 };
+            if read as usize == bits.len() {
+                let drawn = |y: usize| bits[y * row..][..row].iter().any(|b| *b != 0xff) || xor && bits[(y + rows) * row..][..row].iter().any(|b| *b != 0);
+                below = (0..rows).rev().find(|y| drawn(*y)).map_or(rows, |y| y + 1) as i32 - info.yHotspot as i32;
+            }
+        }
+        for b in [info.hbmMask, info.hbmColor] {
+            if !b.is_null() {
+                DeleteObject(b as HGDIOBJ);
+            }
+        }
+        below.max(0)
+    }
+}
+
+/// Shows the tooltip of what is under the pointer, below the pointer (above it when there is no room), or gives the
+/// one that shows its new text, where it is.
+unsafe fn show_bubble(refresh: bool) {
+    unsafe {
+        let Some((window, old, text)) = with_app(|a| (a.bubble, a.bubble_text.clone(), a.hot_text())) else { return };
+        if refresh && (old.is_none() || old == text) {
+            return;
+        }
+        let Some(text) = text.filter(|t| !t.is_empty()) else {
+            hide_bubble();
+            return;
+        };
+        let window = if window.is_null() {
+            let class = wide(BUBBLE_CLASS);
+            let w = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, class.as_ptr(), null(), WS_POPUP, 0, 0, 1, 1,
+                null_mut(), null_mut(), GetModuleHandleW(null()), null());
+            if w.is_null() {
+                return;
+            }
+            with_app(|a| a.bubble = w);
+            w
+        } else {
+            window
+        };
+        let hdc = GetDC(window);
+        let (w, h) = with_app(|a| screens::tip_size(hdc, &a.fonts, &text)).unwrap_or((1, 1));
+        ReleaseDC(window, hdc);
+        with_app(|a| a.bubble_text = Some(text));
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = size_of::<MONITORINFO>() as u32;
+        let (at, above) = if refresh {
+            let mut r = RECT::default();
+            GetWindowRect(window, &mut r);
+            (POINT { x: r.left, y: r.top }, r.bottom)
+        } else {
+            let mut p = POINT { x: 0, y: 0 };
+            GetCursorPos(&mut p);
+            (POINT { x: p.x, y: p.y + 1 + cursor_below() }, p.y - 1)
+        };
+        GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mut mi);
+        let m = mi.rcMonitor;
+        let x = at.x.min(m.right - w).max(m.left);
+        let y = if at.y + h > m.bottom { above - h } else { at.y }.max(m.top);
+        SetWindowPos(window, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        InvalidateRect(window, null(), 0);
+    }
+}
+
+unsafe extern "system" fn bubble_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // SAFETY: Windows calls this on the UI thread with the tooltip window.
+    unsafe {
+        match msg {
+            WM_PAINT => {
+                buffered_paint(hwnd, |hdc, w, h| {
+                    with_app(|a| {
+                        if let Some(t) = &a.bubble_text {
+                            screens::draw_tip(hdc, 0, 0, (w, h), &a.fonts, t);
+                        }
+                    });
+                });
+                0
+            }
+            WM_ERASEBKGND => 1,
+            // the pointer goes through it
+            WM_NCHITTEST => HTTRANSPARENT as LRESULT,
+            _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+        }
+    }
+}
+
+/// WM_SETCURSOR: the hand where IRON shows one. False leaves it to Windows (the arrow, the frame, the text boxes).
+unsafe fn set_hand(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool {
+    unsafe {
+        if wparam as HWND != hwnd || (lparam & 0xffff) as u32 != HTCLIENT {
+            return false;
+        }
+        let mut p = POINT { x: 0, y: 0 };
+        GetCursorPos(&mut p);
+        ScreenToClient(hwnd, &mut p);
+        let hand = with_app(|a| {
+            let (targets, tips, popup) = if hwnd == a.main { (&a.frame.targets, &a.frame.tips, false) } else { (&a.popup_targets, &a.popup_tips, true) };
+            ui::hit_at(targets, p.x, p.y).is_some_and(|h| crate::tips::hand(h, ui::tip_at(tips, targets, p.x, p.y).map(|t| t.1), popup))
+        })
+        .unwrap_or(false);
+        if hand {
+            SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+        }
+        hand
+    }
+}
+
+/// IRON's TracePlot: while the button is down on the traces the time follows the pointer.
+unsafe fn drag_trend(hwnd: HWND, x: i32) {
+    unsafe {
+        let changed = with_app(|a| {
+            let near = |(l, _, r, _): (i32, i32, i32, i32)| if x < l { l - x } else { (x - r + 1).max(0) };
+            let slots = a.frame.targets.iter().filter_map(|(r, h)| if let Hit::TrendAt(i) = h { Some((near(*r), *i)) } else { None });
+            let Some((_, i)) = slots.min() else { return false };
+            std::mem::replace(&mut a.ui.trend_index, i) != i
+        });
+        if changed == Some(true) {
+            InvalidateRect(hwnd, null(), 0);
         }
     }
 }
@@ -880,7 +1150,16 @@ unsafe extern "system" fn search_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
     unsafe {
         let parent = GetParent(hwnd);
         match msg {
+            WM_MOUSEMOVE => {
+                let (x, y) = point(lparam);
+                let mut p = POINT { x, y };
+                MapWindowPoints(hwnd, parent, &mut p, 1);
+                pointer_moved(parent, hwnd, (p.x, p.y));
+            }
+            WM_MOUSELEAVE => pointer_left(parent),
+            WM_LBUTTONDOWN | WM_RBUTTONDOWN => hide_bubble(),
             WM_KEYDOWN => {
+                hide_bubble();
                 let vk = wparam as u16;
                 let pass = matches!(vk, VK_ESCAPE | VK_UP | VK_DOWN | VK_RETURN | VK_PRIOR | VK_NEXT) || GetKeyState(VK_CONTROL as i32) < 0 && vk != 0x41 && vk != 0x43 && vk != 0x56 && vk != 0x58;
                 if pass && on_key(parent, vk, true) {
@@ -925,13 +1204,15 @@ unsafe fn paint_main(hwnd: HWND) {
             with_app(|a| {
                 let s = a.effective_settings();
                 let flux = a.flux_snapshot();
-                let frame = screens::draw(hdc, w, h, &a.fonts, &a.view(&s, flux.as_ref().unwrap_or(&a.snap)));
+                let view = View { pointer: a.pointer_in(hwnd), ..a.view(&s, flux.as_ref().unwrap_or(&a.snap)) };
+                let frame = screens::draw(hdc, w, h, &a.fonts, &view);
                 if frame.selected.is_some() {
                     a.ui.selected = frame.selected; // IRON selects the first row when the selection is gone
                 }
                 a.frame = frame;
             });
         });
+        pointer_changed(hwnd, false);
         place_search(hwnd);
         place_fields();
         // after the table order is known: bring the selected row into view (from the tray popup)
@@ -990,6 +1271,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         SetWindowPos(popup, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
                         InvalidateRect(popup, null(), 0);
                     }
+                    show_bubble(true);
                 }
                 0
             }
@@ -1017,6 +1299,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 DestroyWindow(hwnd);
                 0
             }
+            WM_TIMER if wparam == BUBBLE_TIMER => {
+                KillTimer(hwnd, BUBBLE_TIMER);
+                show_bubble(false);
+                0
+            }
             WM_TIMER if wparam == SAVE_TIMER => {
                 KillTimer(hwnd, SAVE_TIMER);
                 with_app(App::save);
@@ -1031,9 +1318,39 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 InvalidateRect(hwnd, null(), 0);
                 0
             }
+            WM_MOUSEMOVE => {
+                let at = point(lparam);
+                if GetCapture() == hwnd {
+                    drag_trend(hwnd, at.0);
+                } else {
+                    pointer_moved(hwnd, hwnd, at);
+                }
+                0
+            }
+            WM_MOUSELEAVE => {
+                pointer_left(hwnd);
+                0
+            }
+            WM_SETCURSOR if set_hand(hwnd, wparam, lparam) => 1,
+            WM_ACTIVATE => {
+                if (wparam & 0xffff) as u32 == WA_INACTIVE {
+                    hide_bubble();
+                }
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
+            WM_LBUTTONUP => {
+                if GetCapture() == hwnd {
+                    ReleaseCapture();
+                }
+                0
+            }
             WM_LBUTTONDOWN => {
-                let (x, y) = ((lparam & 0xffff) as i16 as i32, ((lparam >> 16) & 0xffff) as i16 as i32);
+                hide_bubble();
+                let (x, y) = point(lparam);
                 if let Some(hit) = with_app(|a| ui::hit_at(&a.frame.targets, x, y)).flatten() {
+                    if matches!(hit, Hit::TrendAt(_)) {
+                        SetCapture(hwnd);
+                    }
                     on_hit(hwnd, hit);
                 } else {
                     SetFocus(hwnd);
@@ -1041,6 +1358,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 0
             }
             WM_MOUSEWHEEL => {
+                hide_bubble();
                 let delta = ((wparam >> 16) & 0xffff) as i16 as i32;
                 with_app(|a| {
                     match a.ui.tab {
@@ -1060,6 +1378,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 0
             }
             WM_KEYDOWN => {
+                hide_bubble();
                 if on_key(hwnd, wparam as u16, false) {
                     0
                 } else {
@@ -1221,7 +1540,16 @@ pub fn run(o: Options) -> i32 {
             style: CS_DROPSHADOW,
             ..std::mem::zeroed()
         };
-        if RegisterClassExW(&wc) == 0 || RegisterClassExW(&pc) == 0 {
+        let bclass = wide(BUBBLE_CLASS);
+        let bc = WNDCLASSEXW {
+            cbSize: size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(bubble_proc),
+            hInstance: instance,
+            lpszClassName: bclass.as_ptr(),
+            hCursor: cursor,
+            ..std::mem::zeroed()
+        };
+        if RegisterClassExW(&wc) == 0 || RegisterClassExW(&pc) == 0 || RegisterClassExW(&bc) == 0 {
             return 1;
         }
 
@@ -1254,6 +1582,12 @@ pub fn run(o: Options) -> i32 {
                 shown: false,
                 popup: null_mut(),
                 popup_targets: Vec::new(),
+                popup_tips: Vec::new(),
+                pointer: None,
+                hot: (None, None),
+                bubble: null_mut(),
+                bubble_text: None,
+                bubble_closed: None,
                 search: null_mut(),
                 edit_brush: CreateSolidBrush(SEARCH_BG),
                 fields: [null_mut(); 4],
@@ -1399,6 +1733,7 @@ fn screenshot(o: &Options, path: &str) -> i32 {
     };
     let (w, h) = (size.0 * o.dpi as i32 / 96, size.1 * o.dpi as i32 / 96);
     let mut ui = Ui::new(&settings, o.tab);
+    ui.diagnostics_open |= o.diagnostics;
     if ui.tab == Tab::Processes {
         let t = procview::table(&snap.procs, None, "", settings.show_software_adapter, ui.sort);
         ui.selected = t.rows.first().map(|r| r.pid);
@@ -1420,6 +1755,7 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         focused_field: None,
         draw_field_text: true,
         flux_available: !o.demo && o.cpu_pawnio,
+        pointer: o.hover.map(|(x, y)| (x * o.dpi as i32 / 96, y * o.dpi as i32 / 96)),
     };
     // SAFETY: a memory DC and a DIB section owned here; the pixel pointer is valid until the bitmap is deleted.
     unsafe {
@@ -1438,10 +1774,20 @@ fn screenshot(o: &Options, path: &str) -> i32 {
             return 1;
         }
         let old = SelectObject(dc, bmp as HGDIOBJ);
-        if o.popup {
-            screens::draw_popup(dc, w, h, &fonts, &view);
+        let (targets, tips) = if o.popup {
+            screens::draw_popup(dc, w, h, &fonts, &view)
         } else {
-            screens::draw(dc, w, h, &fonts, &view);
+            let f = screens::draw(dc, w, h, &fonts, &view);
+            (f.targets, f.tips)
+        };
+        // the tooltip as the window would show it: under a 19 DIP tall pointer, inside the picture
+        if let Some((x, y)) = view.pointer
+            && let Some(text) = ui::tip_at(&tips, &targets, x, y).and_then(|(_, t)| crate::tips::text(t, &view))
+        {
+            let size = screens::tip_size(dc, &fonts, &text);
+            let below = y + 20 * o.dpi as i32 / 96;
+            let top = if below + size.1 > h { y - 1 - size.1 } else { below };
+            screens::draw_tip(dc, x.min(w - size.0).max(0), top.max(0), size, &fonts, &text);
         }
         GdiFlush();
         let px = std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize);

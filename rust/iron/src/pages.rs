@@ -12,7 +12,7 @@ use crate::ink::*;
 use crate::model::SourceState;
 use crate::numeric::Field;
 use crate::screens::View;
-use crate::ui::{Hit, SettingAction};
+use crate::ui::{Hit, SettingAction, Tip};
 use windows_sys::Win32::Foundation::COLORREF;
 
 pub const BEZEL: COLORREF = hex(0x232923);
@@ -294,7 +294,8 @@ fn limits(f: &mut Flow, v: &View, out: &mut Output) {
         x += f.ink.text(&total, UI_BOLD, f.m.small + 0.5, INK_BEZEL, x, mid, f64::INFINITY, Align::Left);
         x += f.ink.text("     시간당 추정    ", UI, f.m.small, INK_MUTED, x, mid, f64::INFINITY, Align::Left);
         let cost = crate::ui::hourly_cost(power, v.settings.tariff_krw_per_kwh).unwrap_or_else(|| "단가 미설정".into());
-        f.ink.text(&cost, UI_BOLD, f.m.small + 0.5, ALLOC, x, mid, (f.x + f.w - x).max(0.0), Align::Left);
+        x += f.ink.text(&cost, UI_BOLD, f.m.small + 0.5, ALLOC, x, mid, (f.x + f.w - x).max(0.0), Align::Left);
+        f.ink.tip(f.x, f.y, x - f.x, h, Tip::Power);
     }
     f.y += h;
 }
@@ -317,14 +318,7 @@ fn diagnostics(f: &mut Flow, v: &View) {
     f.w -= 18.0;
     f.y += 10.0;
     let mono = f.m.small;
-    // RealTelemetrySource.Describe
-    let description = if v.snap.mock {
-        "모의 데이터 (실측 아님)".to_string()
-    } else {
-        v.snap.sources.iter().fold("실측 데이터 (Stage 2)".to_string(), |d, r| {
-            d + &format!("\n{}: {}{}{}", r.name, r.state.text(), if r.text.is_empty() { "" } else { " — " }, r.text)
-        })
-    };
+    let description = crate::tips::describe(v.snap);
     f.para(&description, MONO, mono, INK_MUTED, 0.0, None);
     f.y += 8.0;
     for src in &v.snap.sources {
@@ -580,7 +574,8 @@ fn connector(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts) {
     ink.text("NVML", MONO, 11.0, NVML_INK, l + bl + 14.0, ry + line1 / 2.0, nw, Align::Left);
     ink.text(&t.board, MONO_BOLD, m.value, NVML_INK, l, ry + line1 + 3.0 + val_h / 2.0, cw, Align::Left);
     let x2 = l + cw + 12.0;
-    ink.text("Δ PCIe 슬롯 + 오차", LABEL, m.small, INK_MUTED, x2, ry + lab_s / 2.0, cw, Align::Left);
+    let dw = ink.text("Δ PCIe 슬롯 + 오차", LABEL, m.small, INK_MUTED, x2, ry + lab_s / 2.0, cw, Align::Left);
+    ink.tip(x2, ry, dw, lab_s, Tip::Text(crate::tips::SLOT_DELTA));
     ink.text(&t.slot, MONO_BOLD, m.value, INK_STRONG, x2, ry + lab_s + 3.0 + val_h / 2.0, cw, Align::Left);
     // the reading
     let mut y = top + head_h + 8.0;

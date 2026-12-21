@@ -6,8 +6,8 @@ use crate::model::{History, Snapshot};
 use crate::paint::Fonts;
 use crate::procview;
 use crate::settings::Settings;
-use crate::ui::{Tab, Target, Ui};
-use windows_sys::Win32::Foundation::RECT;
+use crate::ui::{Tab, Target, TipArea, Ui};
+use windows_sys::Win32::Foundation::{COLORREF, RECT};
 use windows_sys::Win32::Graphics::Gdi::HDC;
 
 pub struct View<'a> {
@@ -29,12 +29,15 @@ pub struct View<'a> {
     pub draw_field_text: bool,
     /// The FLUX PRO output can be switched on (real data with PawnIO); otherwise its switch does nothing.
     pub flux_available: bool,
+    /// The mouse pointer in this window, in pixels (what is under it is highlighted).
+    pub pointer: Option<(i32, i32)>,
 }
 
 /// What the window needs back from a paint.
 #[derive(Default)]
 pub struct Frame {
     pub targets: Vec<Target>,
+    pub tips: Vec<TipArea>,
     /// Where the search box goes (processes tab only).
     pub search: Option<RECT>,
     /// The table's PIDs in order, and how many rows fit.
@@ -54,6 +57,7 @@ pub struct Frame {
 pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame {
     let mut frame = Frame::default();
     let mut ink = crate::ink::Ink::new(hdc, fonts.dpi, &fonts.cache);
+    ink.pointer = v.pointer;
     ink.fill_px(crate::shell::BG, RECT { left: 0, top: 0, right: width, bottom: height });
     let (w, h) = (ink.dip(width), ink.dip(height));
     let chrome = crate::shell::Chrome::new(w, h, v.settings.show_external_devices);
@@ -98,7 +102,9 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
             ink.fill(crate::shell::BG, 0.0, 0.0, w, by);
             ink.fill(crate::shell::BG, 0.0, by + bh, w, h - by - bh);
             let body = px(bx, by, bw, bh);
-            ink.targets.retain(|((l, t, r, b), _)| *t < body.bottom && *b > body.top && *l < body.right && *r > body.left);
+            let shows = |(l, t, r, b): (i32, i32, i32, i32)| t < body.bottom && b > body.top && l < body.right && r > body.left;
+            ink.targets.retain(|(r, _)| shows(*r));
+            ink.tips.retain(|(r, _)| shows(*r));
             for (i, f) in out.fields.iter().enumerate() {
                 frame.fields[i] = f.map(|(x, y, w, h)| px(x, y, w, h));
             }
@@ -107,8 +113,8 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
     }
     // the chrome last: over a scrolled page, and its targets on top
     crate::shell::draw(&mut ink, &chrome, &crate::shell::ChromeState { snap: v.snap, tab: v.ui.tab, external: v.settings.show_external_devices, alert, alert_short: v.status.short });
-    let targets = std::mem::take(&mut ink.targets);
-    frame.targets = targets;
+    frame.targets = std::mem::take(&mut ink.targets);
+    frame.tips = std::mem::take(&mut ink.tips);
     frame
 }
 
@@ -116,12 +122,39 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
 // ---- tray popup ----
 
 /// The tray popup (IRON's TrayView), `width` × `height` pixels.
-pub fn draw_popup(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Vec<Target> {
+pub fn draw_popup(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> (Vec<Target>, Vec<TipArea>) {
     let mut ink = crate::ink::Ink::new(hdc, fonts.dpi, &fonts.cache);
+    ink.pointer = v.pointer;
     ink.fill_px(crate::shell::BG, RECT { left: 0, top: 0, right: width, bottom: height });
     let w = ink.dip(width);
     crate::tray::draw(&mut ink, w, v);
-    std::mem::take(&mut ink.targets)
+    (std::mem::take(&mut ink.targets), std::mem::take(&mut ink.tips))
+}
+
+// ---- tooltip ----
+
+const TIP_BG: COLORREF = crate::ink::hex(0x313a31);
+const TIP_EDGE: COLORREF = crate::ink::hex(0x485047);
+const TIP_FACE: crate::ink::Face = crate::ink::Face(crate::ink::Family::Display, 400);
+const TIP_SIZE: f64 = 12.5;
+
+/// The tooltip's size in pixels (IRON's ToolTip style: border 1, padding 8,5; as wide as its longest line).
+pub fn tip_size(hdc: HDC, fonts: &Fonts, text: &str) -> (i32, i32) {
+    let ink = crate::ink::Ink::new(hdc, fonts.dpi, &fonts.cache);
+    let w = text.split('\n').map(|l| ink.measure(l, TIP_FACE, TIP_SIZE)).fold(0.0, f64::max);
+    let h = ink.line_height(TIP_FACE, TIP_SIZE) * text.split('\n').count() as f64;
+    ((((w + 19.0) * ink.s).ceil()) as i32, ((h + 12.0) * ink.s).ceil() as i32)
+}
+
+pub fn draw_tip(hdc: HDC, x: i32, y: i32, (w, h): (i32, i32), fonts: &Fonts, text: &str) {
+    let ink = crate::ink::Ink::new(hdc, fonts.dpi, &fonts.cache);
+    ink.fill_px(TIP_EDGE, RECT { left: x, top: y, right: x + w, bottom: y + h });
+    let line = ink.px(1.0).max(1);
+    ink.fill_px(TIP_BG, RECT { left: x + line, top: y + line, right: x + w - line, bottom: y + h - line });
+    let pitch = ink.line_height(TIP_FACE, TIP_SIZE);
+    for (i, l) in text.split('\n').enumerate() {
+        ink.text(l, TIP_FACE, TIP_SIZE, crate::pages::INK_BEZEL, ink.dip(x) + 9.0, ink.dip(y) + 6.0 + pitch * (i as f64 + 0.5), f64::INFINITY, crate::ink::Align::Left);
+    }
 }
 
 /// The popup's size in DIP for this sample (IRON's width; the height of its content).

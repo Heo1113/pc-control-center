@@ -13,7 +13,7 @@
 //!   iron.exe --hwinfo-url URL|off HWiNFO REST (loopback only; default http://127.0.0.1:8764/)
 //!   iron.exe --external-devices on|off   show or hide the power and devices tabs for this run
 //!   iron.exe --exit-after N                       smoke test: run as usual, close after N s, report faults on stderr
-//!   iron.exe --screenshot F.bmp [--tab T | --popup] [--size 1100x820] [--dpi 96]   draw once to a BMP file and exit (no window)
+//!   iron.exe --screenshot F.bmp [--tab T [--diagnostics] | --popup] [--hover X,Y] [--size 1100x820] [--dpi 96]   draw once to a BMP file and exit (no window)
 #![windows_subsystem = "windows"]
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -53,6 +53,8 @@ mod shell;
 #[cfg(windows)]
 mod timeline;
 #[cfg(windows)]
+mod tips;
+#[cfg(windows)]
 mod tray;
 #[cfg(windows)]
 mod screens;
@@ -86,6 +88,10 @@ pub struct Options {
     pub external_devices: Option<bool>,
     /// Screenshot the tray popup in place of the window.
     pub popup: bool,
+    /// Screenshot with the settings' diagnostics open.
+    pub diagnostics: bool,
+    /// Screenshot with the pointer resting at this DIP: the highlight and the tooltip there.
+    pub hover: Option<(i32, i32)>,
     /// HWiNFO REST address, or "off" (default http://127.0.0.1:8764/).
     pub hwinfo_url: Option<String>,
     /// `--cpu-pawnio`: the Ryzen's Tctl/Tdie and package power through PawnIO (administrator; IRON-DIMM.cmd).
@@ -131,6 +137,12 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             }
             "--screenshot" => o.screenshot = Some(next("a file")?),
             "--popup" => o.popup = true,
+            "--diagnostics" => o.diagnostics = true,
+            "--hover" => {
+                let v = next("X,Y")?;
+                let (x, y) = v.split_once(',').ok_or("--hover needs X,Y")?;
+                o.hover = Some((x.parse().map_err(|_| "bad --hover")?, y.parse().map_err(|_| "bad --hover")?));
+            }
             "--hwinfo-url" => o.hwinfo_url = Some(next("a loopback URL or off")?),
             "--cpu-pawnio" => o.cpu_pawnio = true,
             "--ram-pawnio" => {

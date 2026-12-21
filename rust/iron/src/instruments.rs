@@ -4,7 +4,7 @@
 
 use crate::ink::*;
 use crate::shell::{self, Signal};
-use crate::ui::Hit;
+use crate::ui::{Hit, Tip};
 use windows_sys::Win32::Foundation::COLORREF;
 
 // InstrumentFace's inks
@@ -408,6 +408,13 @@ pub fn popup_device(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, d: &Reading
     ink.text(&with(&d.power, " W"), DISPLAY, 14.0, BRIGHT, x + width, mid, width * 0.18, Align::Right);
 }
 
+/// InstrumentFace.OnRender: a 1 DIP outline under the pointer.
+pub fn hover(ink: &Ink, x: f64, y: f64, w: f64, h: f64, color: COLORREF) {
+    if ink.over(x, y, w, h) {
+        ink.frame(color, x + 0.5, y + 0.5, w - 1.0, h - 1.0, 1.0);
+    }
+}
+
 /// The deck: the slabs in their grid (at most two rows), then the three hosts. Returns the height used.
 #[allow(clippy::too_many_arguments)]
 pub fn deck(ink: &mut Ink, x: f64, y: f64, width: f64, l: &Layout, readings: &[Reading], hosts: &[Host; 3], show_slabs: bool) -> f64 {
@@ -427,14 +434,18 @@ pub fn deck(ink: &mut Ink, x: f64, y: f64, width: f64, l: &Layout, readings: &[R
             let sy = y + row as f64 * (l.slab + l.gap);
             device(ink, left, sy, sw, l.slab, d, l);
             if d.can_navigate {
+                hover(ink, left, sy, sw, l.slab, ORANGE);
                 ink.hit(left, sy, sw, l.slab, Hit::OpenGpu(d.index));
             }
+            ink.tip(left, sy, sw, l.slab, Tip::Gpu(i));
         }
         top = y + l.deck_height(readings.len()) + l.deck_margin();
     }
     let hw = width / 3.0;
     for (i, h) in hosts.iter().enumerate() {
         host(ink, x + i as f64 * hw, top, hw, l.host, i, h);
+        hover(ink, x + i as f64 * hw, top, hw, l.host, HOST_FILL);
+        ink.tip(x + i as f64 * hw, top, hw, l.host, Tip::Host(i));
         ink.hit(x + i as f64 * hw, top, hw, l.host, if i == 1 && h.dimms { Hit::TrendThermal } else { Hit::Status });
     }
     top + l.host - y

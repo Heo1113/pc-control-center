@@ -4,7 +4,7 @@
 
 use crate::ink::*;
 use crate::model::{Snapshot, SourceState};
-use crate::ui::{Hit, Tab};
+use crate::ui::{Hit, Tab, Tip};
 use windows_sys::Win32::Foundation::COLORREF;
 
 pub const WORDMARK: &str = "F0 M0 1H11V35H0ZM24 1H44C53 1 58 5 58 12C58 17 55.6 20 51.2 22L60 35H47.4L40.6 24H35V35H24ZM35 9V16H43C45.6 16 47 15 47 12.5S45.6 9 43 9ZM88 0C100.8 0 107 6.4 107 18S100.8 36 88 36S69 29.6 69 18S75.2 0 88 0ZM88 8.6C82.7 8.6 80.5 11.6 80.5 18S82.7 27.4 88 27.4S95.5 24.4 95.5 18S93.3 8.6 88 8.6ZM119 1H130L148 20V1H159V35H148.5L130 16V35H119Z";
@@ -254,6 +254,9 @@ pub fn draw(ink: &mut Ink, c: &Chrome, st: &ChromeState) {
             ink.fill(ACCENT, left, by, bw, bh);
         }
         ink.stroke_geometry(&Geometry::parse(path), left + (bw - w) / 2.0, mid - h / 2.0, 1.0, color, 1.4);
+        if ink.over(left, by, bw, bh) {
+            ink.frame(QUIET, left, by, bw, bh, 2.0);
+        }
         ink.hit(left, by, bw, bh, hit);
         *right = left - 1.0;
     };
@@ -271,6 +274,9 @@ pub fn draw(ink: &mut Ink, c: &Chrome, st: &ChromeState) {
     let left = right - 1.0 - bw;
     ink.stroke_geometry(&Geometry::parse(PULSE_ICON), left + 7.0, mid - 5.5, 1.0, color, 1.3);
     ink.text(&label, UI_SEMI, c.bar_font, color, left + 7.0 + 22.0, mid, c.state_max, Align::Left);
+    if ink.over(left, by, bw, bh) {
+        ink.frame(QUIET, left, by, bw, bh, 2.0);
+    }
     ink.hit(left, by, bw, bh, Hit::Status);
     let right_edge = left - 1.0;
     // the three tabs
@@ -286,6 +292,9 @@ pub fn draw(ink: &mut Ink, c: &Chrome, st: &ChromeState) {
             ink.fill(ACCENT, l, by, w, bh);
         }
         ink.text(label, UI_SEMI, c.bar_font, if active { FG } else { INK }, l + w / 2.0, mid, w, Align::Center);
+        if ink.over(l, by, w, bh) {
+            ink.frame(QUIET, l, by, w, bh, 2.0);
+        }
         ink.hit(l, by, w, bh, Hit::Tab(*t));
         x = l + w + if i == 0 { 2.0 } else { 1.0 };
     }
@@ -302,6 +311,9 @@ pub fn draw(ink: &mut Ink, c: &Chrome, st: &ChromeState) {
                 ink.fill(ACCENT, l, y, w, c.optional);
             }
             ink.text(label, UI_SEMI, 12.0, if active { FG } else { INK }, l + w / 2.0, y + c.optional / 2.0, w, Align::Center);
+            if ink.over(l, y, w, c.optional) {
+                ink.frame(QUIET, l, y, w, c.optional, 2.0);
+            }
             ink.hit(l, y, w, c.optional, Hit::Tab(t));
             x = l + w + 1.0;
         }
@@ -324,6 +336,7 @@ pub fn draw(ink: &mut Ink, c: &Chrome, st: &ChromeState) {
             x += 17.0;
         }
     }
+    ink.tip(c.inset + 4.0, fy + 1.0, x - c.inset - 4.0, c.footer - 1.0, Tip::Status);
     let trend = st.tab == Tab::Trends;
     let work = matches!(st.tab, Tab::Overview | Tab::Processes);
     let keys_right = c.w - c.inset - 4.0;

@@ -314,13 +314,17 @@ pub struct Ink<'a> {
     graphics: *mut gp::GpGraphics,
     /// Click targets in device pixels, in drawing order.
     pub targets: Vec<crate::ui::Target>,
+    /// Tooltip areas, likewise.
+    pub tips: Vec<crate::ui::TipArea>,
+    /// The mouse pointer in device pixels, while it is over the window.
+    pub pointer: Option<(i32, i32)>,
 }
 
 impl<'a> Ink<'a> {
     pub fn new(hdc: HDC, dpi: u32, fonts: &'a FontCache) -> Self {
         // SAFETY: the DC is valid for the ink's life.
         unsafe { SetBkMode(hdc, TRANSPARENT as i32) };
-        Ink { hdc, s: dpi as f64 / 96.0, fonts, graphics: std::ptr::null_mut(), targets: Vec::new() }
+        Ink { hdc, s: dpi as f64 / 96.0, fonts, graphics: std::ptr::null_mut(), targets: Vec::new(), tips: Vec::new(), pointer: None }
     }
 
     fn g(&mut self) -> *mut gp::GpGraphics {
@@ -342,6 +346,18 @@ impl<'a> Ink<'a> {
     pub fn hit(&mut self, x: f64, y: f64, w: f64, h: f64, hit: crate::ui::Hit) {
         let r = self.rect(x, y, w, h);
         self.targets.push(((r.left, r.top, r.right, r.bottom), hit));
+    }
+
+    /// Registers a tooltip (DIP rectangle).
+    pub fn tip(&mut self, x: f64, y: f64, w: f64, h: f64, tip: crate::ui::Tip) {
+        let r = self.rect(x, y, w, h);
+        self.tips.push(((r.left, r.top, r.right, r.bottom), tip));
+    }
+
+    /// The pointer is in this DIP rectangle (WPF's IsMouseOver).
+    pub fn over(&self, x: f64, y: f64, w: f64, h: f64) -> bool {
+        let r = self.rect(x, y, w, h);
+        self.pointer.is_some_and(|(px, py)| px >= r.left && px < r.right && py >= r.top && py < r.bottom)
     }
 
     pub fn px(&self, dip: f64) -> i32 {

@@ -51,8 +51,7 @@ impl DimmTemps {
         }
     }
 
-    /// IRON's DimmSample.Detail: the RAM tooltip. The port has no tooltips yet (docs/IRON_RUST_PORT.md), so only tests use it.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// IRON's DimmSample.Detail: the RAM tooltip.
     pub fn detail(&self) -> String {
         let live: Vec<f64> = self.values.iter().flatten().copied().collect();
         let mut s = format!("RAM  /  DIMM 온도  ·  {}/{}\n", live.len(), self.values.len());

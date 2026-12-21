@@ -63,6 +63,18 @@ jobs:
           foreach ($tab in 'overview', 'settings') {
             $cases.Add(@("real-1100x820-$tab-pawnio", '--tab', $tab, '--size', '1100x820', '--cpu-pawnio', '--ram-pawnio', '4', '--hwinfo-url', 'off', '--external-devices', 'off'))
           }
+          # diagnostics open, tall enough to see it whole
+          $cases.Add(@('1100x1700-settings-diagnostics', '--demo', '--tab', 'settings', '--size', '1100x1700', '--diagnostics'))
+          $cases.Add(@('real-1100x1700-settings-diagnostics', '--tab', 'settings', '--size', '1100x1700', '--diagnostics', '--cpu-pawnio', '--ram-pawnio', '4', '--hwinfo-url', 'off', '--external-devices', 'off'))
+          # the pointer resting on something: highlight and tooltip
+          foreach ($h in @('gpu', '300,100'), @('cpu', '150,281'), @('ram', '500,281'), @('ssd', '850,281'), @('tab', '470,27'), @('status', '950,27'), @('footer', '100,807'),
+                         @('row-name', '90,434'), @('row-gpu', '335,434'), @('row-cell', '450,434'), @('header', '440,369'), @('search', '620,332'), @('maximum', '415,333'), @('detail', '940,470'), @('key', '209,333')) {
+            $cases.Add(@("hover-overview-$($h[0])", '--demo', '--tab', 'overview', '--size', '1100x820', '--hover', $h[1]))
+          }
+          $cases.Add(@('hover-trends-chip', '--demo', '--tab', 'trends', '--size', '1100x820', '--hover', '180,85'))
+          foreach ($h in @('gpu', '200,110'), @('leader', '150,182'), @('sources', '60,391'), @('open', '365,391')) {
+            $cases.Add(@("hover-popup-$($h[0])", '--demo', '--popup', '--hover', $h[1]))
+          }
           $failed = 0
           foreach ($c in $cases) {
             $argList = [System.Collections.Generic.List[string]]::new()
@@ -92,6 +104,79 @@ jobs:
           "exit $($p.ExitCode); stderr: $(if ($text) { $text } else { '(empty)' })"
           (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
           if ($p.ExitCode -ne 0 -or $text) { throw "PawnIO run failed" }
+
+      - name: Mouse on the live window (tooltip after a second, hand cursor, closes on click and leave, no GDI growth)
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices;
+          public static class W {
+            [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
+            [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
+            [StructLayout(LayoutKind.Sequential)] public struct CI { public int Size, Flags; public IntPtr Cursor; public P At; }
+            [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r);
+            [DllImport("user32")] public static extern bool GetClientRect(IntPtr h, out R r);
+            [DllImport("user32")] public static extern bool ClientToScreen(IntPtr h, ref P p);
+            [DllImport("user32")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+            [DllImport("user32")] public static extern bool GetCursorInfo(ref CI i);
+            [DllImport("user32")] public static extern IntPtr LoadCursor(IntPtr i, IntPtr n);
+            [DllImport("user32")] public static extern uint GetGuiResources(IntPtr p, uint f);
+            [DllImport("user32")] public static extern bool SetProcessDPIAware();
+          }
+          '@
+          [void][W]::SetProcessDPIAware()
+          $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
+          $p = Start-Process $exe -ArgumentList '--demo', '--tab', 'overview', '--layout', 'viewer', '--settings-dir', "$env:RUNNER_TEMP/iron-mouse", '--exit-after', '60' -PassThru
+          Start-Sleep 4
+          $main = [W]::FindWindow('IronRust.Main', $null)
+          $client = New-Object W+R; [void][W]::GetClientRect($main, [ref]$client)
+          "client $($client.Rt)x$($client.B)"
+          $bad = [System.Collections.Generic.List[string]]::new()
+          function Go($x, $y) { $q = New-Object W+P; $q.X = $x; $q.Y = $y; [void][W]::ClientToScreen($main, [ref]$q); [void][W]::SetCursorPos($q.X - 1, $q.Y); Start-Sleep -Milliseconds 30; [void][W]::SetCursorPos($q.X, $q.Y) }
+          function Tip { $h = [W]::FindWindow('IronRust.Tip', $null); $h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h) }
+          function Hand { $i = New-Object W+CI; $i.Size = [Runtime.InteropServices.Marshal]::SizeOf($i); [void][W]::GetCursorInfo([ref]$i); $i.Cursor -eq [W]::LoadCursor([IntPtr]::Zero, [IntPtr]32649) }
+          function Shot($name) {
+            $r = New-Object W+R; [void][W]::GetWindowRect($main, [ref]$r)
+            $b = New-Object System.Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T)
+            $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($r.L, $r.T, 0, 0, $b.Size); $g.Dispose()
+            $b.Save("dist/ui/rust/live-$name.png"); $b.Dispose()
+          }
+          function Want($what, $is, $should) { "{0}: {1} (want {2})" -f $what, $is, $should; if ($is -ne $should) { $bad.Add($what) } }
+          Go 470 27; Start-Sleep -Milliseconds 400
+          Want 'tab: tooltip after 0.4 s' (Tip) $false
+          Start-Sleep -Milliseconds 1300
+          Want 'tab: tooltip after 1.7 s' (Tip) $true
+          Want 'tab: hand' (Hand) $false
+          Shot 'tab'
+          Go 300 100; Start-Sleep -Milliseconds 1500
+          Want 'GPU: tooltip' (Tip) $true
+          Want 'GPU: hand' (Hand) $true
+          Shot 'gpu'
+          Start-Sleep -Milliseconds 2500
+          Want 'GPU: tooltip stays over new samples' (Tip) $true
+          Go 620 27; Start-Sleep -Milliseconds 1500
+          Want 'other tab: tooltip' (Tip) $true
+          [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 1500
+          Want 'after a click: tooltip' (Tip) $false
+          Shot 'after-click'
+          Go 470 27; Start-Sleep -Milliseconds 1500
+          Want 'back on the tab: tooltip' (Tip) $true
+          $r = New-Object W+R; [void][W]::GetWindowRect($main, [ref]$r)
+          [void][W]::SetCursorPos([Math]::Max(0, $r.L - 40), $r.B + 20); Start-Sleep -Milliseconds 500
+          "pointer moved to $([Math]::Max(0, $r.L - 40)),$($r.B + 20); window $($r.L),$($r.T) - $($r.Rt),$($r.B)"
+          Want 'outside: tooltip' (Tip) $false
+          $before = [W]::GetGuiResources($p.Handle, 0)
+          foreach ($i in 1..150) { Go (20 + ($i * 37) % 900) (20 + ($i * 53) % 600) }
+          Start-Sleep 1
+          $after = [W]::GetGuiResources($p.Handle, 0)
+          "GDI objects: $before before, $after after 150 moves"
+          if ($after -gt $before + 20) { $bad.Add('GDI objects grow') }
+          $p.Refresh(); "alive: $(-not $p.HasExited); private $([Math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB"
+          if ($p.HasExited) { $bad.Add('the window closed') } else { $p.Kill() }
+          if ($bad.Count) { throw "mouse check: $($bad -join '; ')" }
 
       - name: Package the Rust IRON (iron.exe, IRON-DIMM.cmd, PawnIO module licence)
         run: |
