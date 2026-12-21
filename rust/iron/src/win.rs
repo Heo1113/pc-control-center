@@ -3,7 +3,9 @@
 use crate::alerts::{self, Phase, PinMonitor, PinStep};
 use crate::collector::Collector;
 use crate::model::{demo, tooltip, History, Snapshot, HISTORY};
-use crate::paint::{Fonts, PAPER};
+use crate::paint::Fonts;
+/// IRON's search box (#E7E7DF).
+const SEARCH_BG: windows_sys::Win32::Foundation::COLORREF = crate::ink::hex(0xe7e7df);
 use crate::screens::{self, Frame, View};
 use crate::sensors::{SensorOptions, Sensors};
 use crate::settings::{self, Settings, Store};
@@ -516,14 +518,10 @@ unsafe fn on_hit(hwnd: HWND, hit: Hit) {
         let mut clear_search = false;
         with_app(|a| match hit {
             Hit::Tab(t) => a.set_tab(t),
-            Hit::Header(f) => a.ui.click_header(f),
+            Hit::Header(f, gpu) => a.ui.click_header(f, gpu),
             Hit::Row(pid) => {
-                if a.ui.selected == Some(pid) {
-                    a.ui.detail_open = !a.ui.detail_open;
-                } else {
-                    a.ui.selected = Some(pid);
-                    a.ui.detail_open = true;
-                }
+                // IRON: a click selects; the inspector opens and closes with its own key
+                a.ui.selected = Some(pid);
             }
             Hit::Filter(f) => {
                 a.ui.set_filter(f);
@@ -710,10 +708,10 @@ unsafe fn focus_search(hwnd: HWND) {
     }
 }
 
-/// Puts the search box where the last paint left room for it (processes tab only).
+/// Puts the search box where the last paint left room for it (wherever the process pane shows).
 unsafe fn place_search(hwnd: HWND) {
     unsafe {
-        let Some((s, r, on)) = with_app(|a| (a.search, a.frame.search, a.ui.tab == Tab::Processes)) else { return };
+        let Some((s, r, on)) = with_app(|a| (a.search, a.frame.search, matches!(a.ui.tab, Tab::Processes | Tab::Overview))) else { return };
         match r.filter(|_| on) {
             Some(r) => {
                 SetWindowPos(s, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -779,6 +777,9 @@ unsafe fn paint_main(hwnd: HWND) {
                 let s = a.effective_settings();
                 let flux = a.flux_snapshot();
                 let frame = screens::draw(hdc, w, h, &a.fonts, &a.view(&s, flux.as_ref().unwrap_or(&a.snap)));
+                if frame.selected.is_some() {
+                    a.ui.selected = frame.selected; // IRON selects the first row when the selection is gone
+                }
                 a.frame = frame;
             });
         });
@@ -925,7 +926,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             WM_CTLCOLOREDIT => {
                 let hdc = wparam as HDC;
-                SetBkColor(hdc, PAPER);
+                SetBkColor(hdc, SEARCH_BG);
                 SetTextColor(hdc, crate::paint::FG);
                 with_app(|a| a.edit_brush).unwrap_or(null_mut()) as LRESULT
             }
@@ -951,7 +952,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             WM_GETMINMAXINFO => {
                 let info = &mut *(lparam as *mut MINMAXINFO);
                 let dpi = GetDpiForWindow(hwnd).max(96) as i32;
-                info.ptMinTrackSize = POINT { x: 560 * dpi / 96, y: 420 * dpi / 96 };
+                info.ptMinTrackSize = POINT { x: 720 * dpi / 96, y: 560 * dpi / 96 }; // IRON's MinWidth and MinHeight
                 0
             }
             WM_DESTROY => {
@@ -1080,7 +1081,7 @@ pub fn run(o: Options) -> i32 {
                 popup: null_mut(),
                 popup_targets: Vec::new(),
                 search: null_mut(),
-                edit_brush: CreateSolidBrush(PAPER),
+                edit_brush: CreateSolidBrush(SEARCH_BG),
                 tip: "IRON".into(),
                 tray_icon,
                 taskbar_created: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),

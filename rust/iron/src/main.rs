@@ -27,6 +27,7 @@ mod hwmodel;
 mod identity;
 #[cfg(windows)]
 mod identity_win;
+mod matrix;
 mod model;
 mod alerts;
 mod procview;
@@ -39,6 +40,8 @@ mod ink;
 mod instruments;
 #[cfg(windows)]
 mod paint;
+#[cfg(windows)]
+mod pane;
 #[cfg(windows)]
 mod shell;
 #[cfg(windows)]

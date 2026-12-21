@@ -89,8 +89,9 @@ impl FontCache {
         // SAFETY: a screen DC used only to ask which faces exist, then released.
         let hdc = unsafe { GetDC(std::ptr::null_mut()) };
         let names = [
-            // GDI lists the Variable family by its optical sizes; "Text" is what WPF picks at UI sizes.
-            first_installed(hdc, &["Segoe UI Variable Text", "Segoe UI", "Malgun Gothic"]),
+            // WPF does not resolve "Segoe UI Variable" (GDI lists it only by optical size), so IRON's UiFont falls back to
+            // Segoe UI; the same face is used here.
+            first_installed(hdc, &["Segoe UI", "Malgun Gothic"]),
             first_installed(hdc, &["Cascadia Mono", "Consolas", "Malgun Gothic"]),
             first_installed(hdc, &["Bahnschrift", "Arial Narrow", "Segoe UI"]),
         ];

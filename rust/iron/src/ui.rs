@@ -84,7 +84,8 @@ pub enum SettingAction {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Hit {
     Tab(Tab),
-    Header(Field),
+    /// A column header: the field and the column (-1, or a GPU column).
+    Header(Field, i32),
     Row(u32),
     Filter(Option<Luid>),
     ClearSearch,
@@ -142,8 +143,8 @@ impl Ui {
         }
     }
 
-    pub fn click_header(&mut self, f: Field) {
-        self.sort = self.sort.clicked(f);
+    pub fn click_header(&mut self, f: Field, gpu: i32) {
+        self.sort = self.sort.clicked(f, gpu);
     }
 
     /// Moves the selection by `delta` rows in `pids` (the table in order); i32::MIN / MAX go to the first / last row.

@@ -2,12 +2,12 @@
 //! (Overview, Processes, Trends, Power, Devices, Settings, Tray); the layout is this port's own.
 
 use crate::alerts::{pin_level, PinLevel, Status, StatusKind};
-use crate::model::{bytes, engine_text, opt_bytes, opt_pct, percent, used_of, History, Snapshot};
+use crate::model::{bytes, opt_bytes, used_of, History, Snapshot};
 use crate::paint::*;
-use crate::procview::{self, Field, DEFAULT_SORT};
+use crate::procview::{self, DEFAULT_SORT};
 use crate::settings::Settings;
 use crate::ui::{hourly_cost, Hit, SettingAction, Tab, Target, Ui};
-use windows_sys::Win32::Foundation::{COLORREF, RECT};
+use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::HDC;
 
 pub struct View<'a> {
@@ -34,6 +34,8 @@ pub struct Frame {
     /// The table's PIDs in order, and how many rows fit.
     pub table_pids: Vec<u32>,
     pub visible_rows: usize,
+    /// The row shown as selected (IRON selects the first row when the selection is gone).
+    pub selected: Option<u32>,
 }
 
 fn gpu_label(i: u32, name: &str) -> String {
@@ -66,14 +68,20 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
     let hosts = crate::instruments::hosts(v.snap);
     match v.ui.tab {
         Tab::Overview | Tab::Processes => {
+            let table = crate::pane::table(v.snap, v.ui, v.settings.show_software_adapter);
             let filter = v.ui.filter.and_then(|l| procview::slots(&v.snap.procs).into_iter().find(|s| s.luid == l)).map(|s| s.name);
             let readings: Vec<_> = (0..v.snap.gpus.len())
-                .map(|i| crate::instruments::Reading::of(v.snap, i, v.gpu_hot.get(i).copied().unwrap_or(false), v.ui.selected, filter.as_deref()))
+                .map(|i| crate::instruments::Reading::of(v.snap, i, v.gpu_hot.get(i).copied().unwrap_or(false), table.selected, filter.as_deref()))
                 .collect();
             let layout = crate::instruments::Layout::fit(w, h, readings.len(), v.ui.tab == Tab::Processes);
             let used = crate::instruments::deck(&mut ink, bx, by, bw, &layout, &readings, &hosts, true);
             let top = by + used + chrome.gap;
-            processes(&mut c, px(bx, top, bw, (by + bh - top).max(0.0)), v, &mut frame);
+            let input = crate::pane::Input { snap: v.snap, hist: v.hist, ui: v.ui, show_software: v.settings.show_software_adapter, window_w: w, window_h: h };
+            let out = crate::pane::draw(&mut ink, bx, top, bw, (by + bh - top).max(0.0), &input, &table);
+            frame.search = out.search.map(|(x, y, w, h)| px(x, y, w, h));
+            frame.table_pids = out.pids;
+            frame.visible_rows = out.visible_rows;
+            frame.selected = out.selected;
         }
         Tab::Trends => {
             let layout = crate::instruments::Layout::fit(w, h, v.snap.gpus.len(), false);
@@ -93,222 +101,6 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
 
 fn empty(c: &Canvas, r: RECT, text: &str) {
     c.text(c.fonts.normal, MUTED, rect(r.left + c.px(12.0), r.top, r.right, r.top + c.px(28.0)), text, LEFT);
-}
-
-// ---- 02 프로세스 ----
-
-fn processes(c: &mut Canvas, body: RECT, v: &View, frame: &mut Frame) {
-    let s = v.snap;
-    let ui = v.ui;
-    let pad = c.px(12.0);
-    // toolbar: search, filter chips, count
-    let bar_h = c.px(30.0);
-    let search = rect(body.left, body.top, body.left + c.px(260.0), body.top + bar_h);
-    c.fill(search, PAPER);
-    c.frame(search, RULE);
-    frame.search = Some(rect(search.left + c.px(8.0), search.top + c.px(6.0), search.right - c.px(28.0), search.bottom - c.px(5.0)));
-    if !ui.search.is_empty() {
-        let x = rect(search.right - c.px(26.0), search.top, search.right, search.bottom);
-        c.text(c.fonts.bold, MUTED, x, "×", CENTER);
-        c.hit(x, Hit::ClearSearch);
-    }
-    let slots = procview::slots(&s.procs);
-    let mut x = search.right + c.px(12.0);
-    if !slots.is_empty() {
-        let w = c.width(c.fonts.small, "전체") + c.px(20.0);
-        c.button(rect(x, body.top + c.px(3.0), x + w, body.top + bar_h - c.px(3.0)), "전체", Hit::Filter(None), ui.filter.is_none());
-        x += w + c.px(6.0);
-        for sl in &slots {
-            let w = c.width(c.fonts.small, &sl.name) + c.px(20.0);
-            c.button(rect(x, body.top + c.px(3.0), x + w, body.top + bar_h - c.px(3.0)), &sl.name, Hit::Filter(Some(sl.luid)), ui.filter == Some(sl.luid));
-            x += w + c.px(6.0);
-        }
-    }
-    let t = procview::table(&s.procs, ui.filter, &ui.search, v.settings.show_software_adapter, ui.sort);
-    c.text(c.fonts.small, MUTED, rect(x + c.px(6.0), body.top, body.right, body.top + bar_h), &t.count_text(), RIGHT);
-    let top = body.top + bar_h + c.px(10.0);
-    // the detail beside the table on a wide window, under it on a narrow one
-    let wide = body.right - body.left >= c.px(980.0);
-    let detail_open = ui.detail_open && ui.selected.is_some();
-    let (table_r, detail_r) = if !detail_open {
-        (rect(body.left, top, body.right, body.bottom), None)
-    } else if wide {
-        let dw = c.px(340.0);
-        (rect(body.left, top, body.right - dw - c.px(12.0), body.bottom), Some(rect(body.right - dw, top, body.right, body.bottom)))
-    } else {
-        let dh = c.px(230.0).min((body.bottom - top) / 2);
-        (rect(body.left, top, body.right, body.bottom - dh - c.px(12.0)), Some(rect(body.left, body.bottom - dh, body.right, body.bottom)))
-    };
-    let (pids, visible) = process_table(c, table_r, v, &t.rows);
-    frame.table_pids = pids;
-    frame.visible_rows = visible;
-    if let (Some(r), Some(pid)) = (detail_r, ui.selected) {
-        detail(c, r, v, t.rows.iter().find(|p| p.pid == pid).or_else(|| s.procs.iter().find(|p| p.pid == pid)), pid);
-    }
-    let _ = pad;
-}
-
-fn process_table(c: &mut Canvas, r: RECT, v: &View, rows: &[crate::wddm::ProcessRow]) -> (Vec<u32>, usize) {
-    let ui = v.ui;
-    let s = v.snap;
-    c.card(r, false);
-    let l = r.left + 1;
-    let rr = r.right - 1;
-    let head_h = c.px(26.0);
-    // columns from the right; a narrow table drops GPU, then PID
-    let x_eng = rr - c.px(12.0);
-    let x_sh = x_eng - c.px(116.0);
-    let x_ded = x_sh - c.px(84.0);
-    let x_gpu = x_ded - c.px(90.0);
-    let fits = |right: i32| right - (l + c.px(12.0)) >= c.px(150.0);
-    let show_gpu = fits(x_gpu - c.px(140.0 + 64.0));
-    let x_pid = if show_gpu { x_gpu - c.px(140.0) } else { x_gpu };
-    let show_pid = fits(x_pid - c.px(64.0));
-    let x_name = if show_pid { x_pid - c.px(64.0) } else { x_pid };
-    c.fill(rect(l, r.top + 1, rr, r.top + head_h), SHADE);
-    let head = |c: &mut Canvas, left: i32, right: i32, label: &str, f: Field, flags| {
-        let arrow = if ui.sort.field == f { if ui.sort.ascending { " ↑" } else { " ↓" } } else { "" };
-        let hr = rect(left, r.top + 1, right, r.top + head_h);
-        c.text(c.fonts.small, FG, hr, &format!("{label}{arrow}"), flags);
-        c.hit(hr, Hit::Header(f));
-    };
-    head(c, l + c.px(12.0), x_name, "이름", Field::Name, LEFT);
-    if show_pid {
-        head(c, x_name, x_pid, "PID", Field::Pid, RIGHT);
-    }
-    if show_gpu {
-        head(c, x_pid + c.px(16.0), x_gpu, "GPU", Field::Gpu, LEFT);
-    }
-    head(c, x_gpu, x_ded, "전용", Field::Dedicated, RIGHT);
-    head(c, x_ded, x_sh, "공유", Field::Shared, RIGHT);
-    head(c, x_sh, x_eng, "엔진", Field::Engine, RIGHT);
-    let mut y = r.top + head_h;
-    let row_h = c.px(26.0);
-    let visible = ((r.bottom - 1 - y) / row_h).max(1) as usize;
-    let pids: Vec<u32> = rows.iter().map(|p| p.pid).collect();
-    let area = rect(l, y, rr, r.bottom - 1);
-    if let Some(note) = &s.proc_note {
-        empty(c, rect(area.left, area.top + c.px(6.0), area.right, area.bottom), note);
-        return (pids, visible);
-    }
-    if rows.is_empty() {
-        let text = if !ui.search.trim().is_empty() { "검색과 일치하는 프로세스가 없습니다" } else if s.procs.is_empty() { "측정값 없음" } else { "GPU 메모리를 쓰는 프로세스가 없습니다" };
-        empty(c, rect(area.left, area.top + c.px(6.0), area.right, area.bottom), text);
-        return (pids, visible);
-    }
-    let max = rows.iter().filter_map(|x| x.shown.dedicated).max().unwrap_or(1).max(1);
-    for (i, p) in rows.iter().enumerate().skip(ui.scroll).take(visible) {
-        let sel = ui.selected == Some(p.pid);
-        c.fill(rect(l, y, rr, y + row_h), if sel { SELECT } else if i % 2 == 0 { PAPER } else { BG });
-        let bar_r = x_name - c.px(8.0);
-        let bw = ((bar_r - l - c.px(12.0)) as f64 * p.shown.dedicated.unwrap_or(0) as f64 / max as f64) as i32;
-        c.fill(rect(l + c.px(12.0), y + row_h - c.px(5.0), l + c.px(12.0) + bw, y + row_h - c.px(2.0)), ACCENT);
-        let cell = |c: &Canvas, left: i32, right: i32, text: &str, flags, color: COLORREF| {
-            c.text(c.fonts.normal, color, rect(left, y, right, y + row_h - c.px(3.0)), text, flags);
-        };
-        // the identified program ("~" when inferred) and, in small muted text, the executable name
-        let (name, detail) = match &p.identity {
-            Some(i) => (format!("{}{}", i.cell_name(), if i.inferred() { "~" } else { "" }), i.cell_detail()),
-            None => (p.name.clone(), None),
-        };
-        let (mut nl, nr) = (l + c.px(12.0), x_name - c.px(8.0));
-        if let Some(i) = &p.identity {
-            let size = c.px(16.0);
-            let top = y + (row_h - c.px(3.0) - size) / 2;
-            c.icon(rect(nl, top, nl + size, top + size), i.icon, &i.monogram());
-            nl += size + c.px(6.0);
-        }
-        let w = c.width(c.fonts.normal, &name);
-        match detail {
-            Some(d) if nl + w + c.px(60.0) < nr => {
-                cell(c, nl, nl + w, &name, LEFT, FG);
-                c.text(c.fonts.small, MUTED, rect(nl + w + c.px(6.0), y, nr, y + row_h - c.px(3.0)), &d, LEFT);
-            }
-            _ => cell(c, nl, nr, &name, LEFT, FG),
-        }
-        if show_pid {
-            cell(c, x_name, x_pid, &p.pid.to_string(), RIGHT, FG);
-        }
-        if show_gpu {
-            let gpu = if p.others.is_empty() { p.shown.adapter.clone() } else { format!("{} +{}", p.shown.adapter, p.others.len()) };
-            cell(c, x_pid + c.px(16.0), x_gpu, &gpu, LEFT, if p.shown.software { MUTED } else { FG });
-        }
-        cell(c, x_gpu, x_ded, &opt_bytes(p.shown.dedicated), RIGHT, FG);
-        cell(c, x_ded, x_sh, &opt_bytes(p.shown.shared), RIGHT, MUTED);
-        cell(c, x_sh, x_eng, &engine_text(p.shown.util, p.shown.engine), RIGHT, FG);
-        c.hit(rect(l, y, rr, y + row_h), Hit::Row(p.pid));
-        y += row_h;
-    }
-    if rows.len() > visible {
-        let shown_to = (ui.scroll + visible).min(rows.len());
-        c.text(c.fonts.small, MUTED, rect(l, r.bottom - c.px(20.0), rr - c.px(12.0), r.bottom - 1), &format!("{}–{} / {}", ui.scroll + 1, shown_to, rows.len()), RIGHT);
-    }
-    (pids, visible)
-}
-
-fn detail(c: &mut Canvas, r: RECT, v: &View, row: Option<&crate::wddm::ProcessRow>, pid: u32) {
-    c.card(r, false);
-    let pad = c.px(12.0);
-    let x0 = r.left + pad;
-    let x1 = r.right - pad;
-    let close = rect(x1 - c.px(24.0), r.top + c.px(6.0), x1, r.top + c.px(30.0));
-    c.text(c.fonts.bold, MUTED, close, "×", CENTER);
-    c.hit(close, Hit::ToggleDetail);
-    let Some(p) = row else {
-        c.text(c.fonts.normal, MUTED, rect(x0, r.top + c.px(8.0), x1 - c.px(28.0), r.top + c.px(30.0)), &format!("PID {pid}: 지금은 GPU 메모리를 쓰지 않거나 종료되었습니다"), LEFT);
-        return;
-    };
-    let title = p.identity.as_ref().map_or_else(|| p.name.clone(), |i| i.lines().swap_remove(0));
-    c.text(c.fonts.bold, FG, rect(x0, r.top + c.px(8.0), x1 - c.px(28.0), r.top + c.px(30.0)), &title, LEFT);
-    let mut y = r.top + c.px(32.0);
-    match &p.identity {
-        // IRON's tooltip: role, what a launcher runs, product, hosted items, basis, executable · PID, what could not be read
-        Some(i) => {
-            let lines = i.lines();
-            let room = ((r.bottom - y - c.px(140.0)) / c.px(18.0)).clamp(2, 12) as usize;
-            for line in lines.iter().skip(1).take(room) {
-                let muted = line.starts_with("근거: ") || line.contains(" · PID ") || i.notes.contains(line);
-                c.text(c.fonts.small, if muted { MUTED } else { FG }, rect(x0, y, x1, y + c.px(18.0)), line, LEFT);
-                y += c.px(18.0);
-            }
-            y += c.px(2.0);
-            if let Some(cmd) = i.command_line.as_deref().filter(|c| !c.is_empty()) {
-                let h = c.para(c.fonts.small, FG, rect(x0, y, x1, y + c.px(48.0)), cmd);
-                y += h.min(c.px(48.0)) + c.px(6.0);
-            }
-        }
-        None => {
-            c.text(c.fonts.small, MUTED, rect(x0, y, x1, y + c.px(18.0)), &format!("PID {}", p.pid), LEFT);
-            y += c.px(20.0);
-        }
-    }
-    // per adapter
-    c.fill(rect(x0, y, x1, y + c.px(22.0)), SHADE);
-    let (cg, cd, cs, ce) = (x0 + c.px(6.0), x1 - c.px(170.0), x1 - c.px(100.0), x1 - c.px(4.0));
-    c.text(c.fonts.small, FG, rect(cg, y, cd, y + c.px(22.0)), "GPU", LEFT);
-    c.text(c.fonts.small, FG, rect(cd - c.px(60.0), y, cd, y + c.px(22.0)), "전용", RIGHT);
-    c.text(c.fonts.small, FG, rect(cd, y, cs, y + c.px(22.0)), "공유", RIGHT);
-    c.text(c.fonts.small, FG, rect(cs, y, ce, y + c.px(22.0)), "엔진", RIGHT);
-    y += c.px(24.0);
-    for u in p.usages() {
-        c.text(c.fonts.small, if u.software { MUTED } else { FG }, rect(cg, y, cd - c.px(64.0), y + c.px(20.0)), &u.adapter, LEFT);
-        c.text(c.fonts.small, FG, rect(cd - c.px(64.0), y, cd, y + c.px(20.0)), &opt_bytes(u.dedicated), RIGHT);
-        c.text(c.fonts.small, MUTED, rect(cd, y, cs, y + c.px(20.0)), &opt_bytes(u.shared), RIGHT);
-        c.text(c.fonts.small, FG, rect(cs, y, ce, y + c.px(20.0)), &engine_text(u.util, u.engine), RIGHT);
-        y += c.px(20.0);
-    }
-    y += c.px(8.0);
-    // the last minute of dedicated memory
-    if let Some(series) = v.hist.procs.get(&p.pid) {
-        let hi = series.iter().flatten().copied().fold(0.5f32, f32::max) * 1.15;
-        let area = rect(x0, y + c.px(18.0), x1, (r.bottom - c.px(34.0)).max(y + c.px(40.0)));
-        c.text(c.fonts.small, MUTED, rect(x0, y, x1, y + c.px(16.0)), &format!("전용 GB · 최대 {:.2}", hi / 1.15), LEFT);
-        c.fill(rect(area.left, area.bottom, area.right, area.bottom + 1), RULE);
-        c.line(series, area, 0.0, hi, ACCENT, c.px(1.6).max(1));
-        c.text(c.fonts.small, MUTED, rect(x0, area.bottom + c.px(2.0), x1, area.bottom + c.px(18.0)), "−60 s", LEFT);
-        c.text(c.fonts.small, MUTED, rect(x0, area.bottom + c.px(2.0), x1, area.bottom + c.px(18.0)), "현재", RIGHT);
-    }
-    c.text(c.fonts.small, MUTED, rect(x0, r.bottom - c.px(20.0), x1, r.bottom - c.px(4.0)), "WDDM 공유량 ≠ 물리 RAM 점유량", LEFT);
 }
 
 // ---- 03 추세 분석 ----

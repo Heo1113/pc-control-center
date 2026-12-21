@@ -335,7 +335,7 @@ mod tests {
         assert!(!c.compact && !c.tight);
         assert_eq!(c.header, 54.0); // round(1097 × .045) = 49 → 54
         assert_eq!(c.inset, 14.0);
-        assert!(!c.signature);
+        assert!(c.signature, "shown from 1030 DIP");
         let n = Chrome::new(720.0, 560.0, true);
         assert!(n.tight && n.compact);
         assert_eq!((n.header, n.footer, n.gap, n.optional), (39.0, 22.0, 5.0, 36.0));

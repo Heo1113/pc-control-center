@@ -150,6 +150,8 @@ pub struct History {
     pub gpu: Vec<GpuHistory>,
     /// Dedicated memory (GB, the shown adapter) of the processes in the latest sample, by PID.
     pub procs: std::collections::HashMap<u32, Series>,
+    /// Engine load (%, the shown adapter) of the same processes: the inspector's 60-second trace.
+    pub proc_util: std::collections::HashMap<u32, Series>,
 }
 
 /// The model of a Windows processor name for the CPU tile, as IRON's Composer.ShortCpuName gives it:
@@ -253,9 +255,11 @@ impl History {
         if !s.procs.is_empty() {
             let keep: Vec<u32> = s.procs.iter().take(PROC_HISTORY).map(|p| p.pid).collect();
             self.procs.retain(|pid, _| keep.contains(pid));
+            self.proc_util.retain(|pid, _| keep.contains(pid));
             for p in s.procs.iter().take(PROC_HISTORY) {
                 let gb = p.shown.dedicated.map(|b| (b as f64 / GIB) as f32);
                 push(self.procs.entry(p.pid).or_default(), gb);
+                push(self.proc_util.entry(p.pid).or_default(), p.shown.util.map(|u| u as f32));
             }
         }
     }

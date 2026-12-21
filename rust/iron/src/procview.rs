@@ -11,25 +11,29 @@ pub enum Field {
     Dedicated,
     Shared,
     Engine,
+    /// The highest engine load over the row's devices ("최대 %").
+    Load,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sort {
     pub field: Field,
+    /// The column sorted on (an NVML index, a W or SW column); -1 is the row's shown device.
+    pub gpu: i32,
     pub ascending: bool,
 }
 
 /// Largest dedicated memory first (IRON's default order).
-pub const DEFAULT_SORT: Sort = Sort { field: Field::Dedicated, ascending: false };
+pub const DEFAULT_SORT: Sort = Sort { field: Field::Dedicated, gpu: -1, ascending: false };
 
 impl Sort {
     /// A click on a column header: the same column flips the direction, another column starts in its natural order
     /// (names and PIDs ascending, amounts descending).
-    pub fn clicked(self, field: Field) -> Sort {
-        if self.field == field {
-            Sort { field, ascending: !self.ascending }
+    pub fn clicked(self, field: Field, gpu: i32) -> Sort {
+        if self.field == field && self.gpu == gpu {
+            Sort { field, gpu, ascending: !self.ascending }
         } else {
-            Sort { field, ascending: matches!(field, Field::Name | Field::Pid | Field::Gpu) }
+            Sort { field, gpu, ascending: matches!(field, Field::Name | Field::Pid | Field::Gpu | Field::Engine) }
         }
     }
 }
@@ -146,7 +150,8 @@ pub fn sort_rows(rows: &mut [ProcessRow], sort: Sort) {
             Field::Gpu => dir(a.shown.adapter.cmp(&b.shown.adapter)),
             Field::Dedicated => opt(a.shown.dedicated, b.shown.dedicated, sort.ascending),
             Field::Shared => opt(a.shown.shared, b.shown.shared, sort.ascending),
-            Field::Engine => opt(a.shown.util, b.shown.util, sort.ascending),
+            Field::Engine => dir(a.shown.engine.cmp(b.shown.engine)),
+            Field::Load => opt(a.shown.util, b.shown.util, sort.ascending),
         };
         primary
             .then_with(|| opt(a.shown.dedicated, b.shown.dedicated, false))
@@ -218,11 +223,12 @@ mod tests {
     fn unread_values_sort_last_both_ways_and_headers_toggle() {
         let by = |s: Sort| table(&sample(), None, "", false, s).rows.iter().map(|r| r.pid).collect::<Vec<_>>();
         assert_eq!(by(DEFAULT_SORT), vec![10, 20, 40]);
-        assert_eq!(by(Sort { field: Field::Dedicated, ascending: true }), vec![20, 10, 40]);
-        let s = DEFAULT_SORT.clicked(Field::Name);
-        assert_eq!(s, Sort { field: Field::Name, ascending: true });
+        assert_eq!(by(Sort { field: Field::Dedicated, gpu: -1, ascending: true }), vec![20, 10, 40]);
+        let s = DEFAULT_SORT.clicked(Field::Name, -1);
+        assert_eq!(s, Sort { field: Field::Name, gpu: -1, ascending: true });
         assert_eq!(by(s), vec![40, 10, 20]);
-        assert_eq!(s.clicked(Field::Name), Sort { field: Field::Name, ascending: false });
-        assert_eq!(DEFAULT_SORT.clicked(Field::Shared), Sort { field: Field::Shared, ascending: false });
+        assert_eq!(s.clicked(Field::Name, -1), Sort { field: Field::Name, gpu: -1, ascending: false });
+        assert_eq!(DEFAULT_SORT.clicked(Field::Shared, -1), Sort { field: Field::Shared, gpu: -1, ascending: false });
+        assert_eq!(DEFAULT_SORT.clicked(Field::Dedicated, 1), Sort { field: Field::Dedicated, gpu: 1, ascending: false }, "another GPU's column starts descending");
     }
 }
