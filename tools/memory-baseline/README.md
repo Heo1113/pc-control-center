@@ -7,11 +7,12 @@ IRON을 Rust로 다시 만들 가치가 있는지 판단하려고, **같은 측�
 
 | 후보 | 무엇을 보려는가 |
 |---|---|
-| IRON compressed (창 / 트레이) | 지금 배포하는 그대로의 IRON (`scripts/iron-publish.ps1`과 같은 압축 단일 파일) |
-| IRON plain (창 / 트레이) | 같은 빌드에서 단일 파일 압축만 끈 것. 압축 해제분이 Private 메모리를 늘리는지 확인 |
+| IRON compressed (창 / 트레이) | 기준선 측정 전까지 배포하던 압축 단일 파일 IRON |
+| IRON plain (창 / 트레이) | 같은 빌드에서 단일 파일 압축만 끈 것 = 지금 `scripts/iron-publish.ps1`이 만드는 배포본 |
 | 빈 WPF compressed / plain (창 / 트레이) | 창 1개 + 트레이 아이콘 + 1초 타이머뿐인 WPF 앱. .NET + WPF의 고정 비용 하한 |
 | Rust Win32 (창 / 트레이) | 같은 일을 하는 Rust + Win32 API 앱. Rust로 갔을 때의 하한 |
 | Rust egui/wgpu (창) | Rust GUI 툴킷(egui, GPU 렌더링)을 쓰면 하한이 얼마나 올라가는지 |
+| IRON lite Rust (창 / 트레이) | `rust/iron-lite`: IRON 핵심 화면(CPU·RAM·NVIDIA GPU·GPU 메모리 상위 프로세스)의 Rust 시제품 |
 
 "IRON − 빈 WPF"는 IRON 자체 기능이 쓰는 몫이고, "빈 WPF − Rust"는 런타임·UI 프레임워크를 바꿔서 줄일 수 있는 최대치입니다.
 Rust로 다시 만들어도 IRON 기능 몫(센서 라이브러리, 데이터, 그래프)은 상당 부분 남습니다.

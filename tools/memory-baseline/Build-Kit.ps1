@@ -26,7 +26,7 @@ function Publish([string]$Project, [string]$Name, [bool]$Compress) {
     Get-ChildItem $out -Filter *.pdb | Remove-Item -Force
 }
 
-# IRON as shipped (compressed single file, the same switches as scripts/iron-publish.ps1) and the same build uncompressed
+# IRON compressed (as shipped before the memory baseline) and uncompressed (as scripts/iron-publish.ps1 ships it now)
 Publish (Join-Path $root 'src/Iron.App/Iron.App.csproj') 'iron-compressed' $true
 Publish (Join-Path $root 'src/Iron.App/Iron.App.csproj') 'iron-plain' $false
 # the floor of any WPF + tray app: an empty window with a NotifyIcon and a 1 s timer
@@ -53,6 +53,15 @@ if (-not $SkipRust) {
     $candidates.Add([ordered]@{ label = 'Rust Win32 (창)'; exe = 'rust-tray/rust-tray.exe'; args = @() })
     $candidates.Add([ordered]@{ label = 'Rust Win32 (트레이)'; exe = 'rust-tray/rust-tray.exe'; args = @('--tray') })
     $candidates.Add([ordered]@{ label = 'Rust egui/wgpu (창)'; exe = 'rust-egui/rust-egui.exe'; args = @() })
+
+    # the Rust prototype of IRON's core view (rust/iron-lite): real readers, the same window size as IRON
+    cargo build --release --locked --manifest-path (Join-Path $root 'rust/iron-lite/Cargo.toml') --target x86_64-pc-windows-msvc `
+        --target-dir (Join-Path $work 'cargo')
+    if ($LASTEXITCODE -ne 0) { throw "cargo build iron-lite failed ($LASTEXITCODE)" }
+    New-Item -ItemType Directory -Force -Path (Join-Path $Kit 'iron-lite') | Out-Null
+    Copy-Item (Join-Path $work 'cargo/x86_64-pc-windows-msvc/release/iron-lite.exe') (Join-Path $Kit 'iron-lite')
+    $candidates.Add([ordered]@{ label = 'IRON lite Rust (창)'; exe = 'iron-lite/iron-lite.exe'; args = @() })
+    $candidates.Add([ordered]@{ label = 'IRON lite Rust (트레이)'; exe = 'iron-lite/iron-lite.exe'; args = @('--tray') })
 }
 
 $candidates | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $Kit 'candidates.json') -Encoding utf8

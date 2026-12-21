@@ -7,6 +7,8 @@ on:
     branches: [claude/hopeful-brown-aq92se]
     paths:
       - tools/memory-baseline/**
+      - rust/iron-lite/**
+      - scripts/iron-publish.ps1
       - .github/workflows/memory-baseline.yml
   workflow_dispatch:
     inputs:
@@ -28,7 +30,7 @@ jobs:
   measure:
     name: Windows - memory of IRON vs empty WPF vs Rust (no GPU on the runner)
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     defaults:
       run:
         shell: pwsh
@@ -41,12 +43,53 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Build the kit
-        id: kit
+      - name: IRON release package (scripts/iron-publish.ps1, uncompressed single file)
+        run: |
+          ./scripts/iron-publish.ps1 -OutputDir dist/iron-release
+          $exe = Get-Item dist/iron-release/Iron.App-win-x64/Iron.App.exe
+          $zip = Get-Item dist/iron-release/Iron.App-win-x64.zip
+          "Iron.App.exe {0:N1} MB, zip {1:N1} MB" -f ($exe.Length / 1MB), ($zip.Length / 1MB)
+          "## IRON 배포본 (압축 끈 단일 파일)`n`nIron.App.exe {0:N1} MB · zip {1:N1} MB`n" -f ($exe.Length / 1MB), ($zip.Length / 1MB) | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+
+      - name: IRON lite tests
         run: |
           rustc --version
           cargo --version
-          ./tools/memory-baseline/Build-Kit.ps1 -Kit dist/memory-baseline-kit
+          cargo test --locked --manifest-path rust/iron-lite/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed ($LASTEXITCODE)" }
+
+      - name: Build the kit
+        id: kit
+        run: ./tools/memory-baseline/Build-Kit.ps1 -Kit dist/memory-baseline-kit
+
+      - name: IRON lite screenshots (real readers on the runner, and demo data at 100 %, 150 % and narrow)
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        run: |
+          $exe = (Resolve-Path dist/memory-baseline-kit/iron-lite/iron-lite.exe).Path
+          $dir = New-Item -ItemType Directory -Force -Path dist/iron-lite-screens
+          $cases = @(
+            @('real-1100x760', '--screenshot', "$dir/real-1100x760.bmp"),
+            @('demo-1100x760', '--demo', '--screenshot', "$dir/demo-1100x760.bmp"),
+            @('demo-1100x760-150', '--demo', '--screenshot', "$dir/demo-1100x760-150.bmp", '--dpi', '144'),
+            @('demo-560x700', '--demo', '--screenshot', "$dir/demo-560x700.bmp", '--size', '560x700')
+          )
+          $failed = 0
+          foreach ($c in $cases) {
+            $p = Start-Process $exe -ArgumentList $c[1..($c.Count - 1)] -Wait -PassThru
+            $file = Get-Item "$dir/$($c[0]).bmp" -ErrorAction SilentlyContinue
+            "{0}: exit {1}, {2}" -f $c[0], $p.ExitCode, $(if ($file) { '{0:N0} bytes' -f $file.Length } else { 'no file' })
+            if ($p.ExitCode -ne 0 -or -not $file) { $failed++ }
+          }
+          if ($failed) { throw "$failed screenshot(s) failed" }
+
+      - name: Upload the screenshots
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iron-lite-screens
+          path: dist/iron-lite-screens/**
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload the kit (to measure on a PC with a GPU)
         if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
@@ -59,7 +102,7 @@ jobs:
 
       - name: Measure (mock HWiNFO on 8764 so IRON reads data as on a real PC)
         if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
-        timeout-minutes: 95
+        timeout-minutes: 110
         env:
           MINUTES: ${{ github.event.inputs.minutes || '3' }}
           ROUNDS: ${{ github.event.inputs.rounds || '2' }}
