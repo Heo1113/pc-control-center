@@ -130,6 +130,8 @@ pub enum Hit {
     /// A process in the tray popup: open the window on it, filtered to its GPU.
     OpenProcess(u32, Luid),
     OpenWindow,
+    /// The tray popup's close key.
+    ClosePopup,
     OpenTrends,
     /// A GPU slab: the processes tab filtered to that GPU (its NVML index).
     OpenGpu(u32),

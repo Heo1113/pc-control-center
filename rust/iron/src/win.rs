@@ -400,8 +400,8 @@ unsafe fn tray_menu(hwnd: HWND) {
 
 unsafe fn popup_rect(main: HWND) -> RECT {
     unsafe {
-        let (dpi, hdip) = with_app(|a| (a.fonts.dpi as i32, screens::popup_height_dip(&a.snap))).unwrap_or((96, 300.0));
-        let (w, h) = (360 * dpi / 96, (hdip * dpi as f32 / 96.0) as i32);
+        let (dpi, (wdip, hdip)) = with_app(|a| (a.fonts.dpi as i32, screens::popup_size_dip(&a.snap, &a.effective_settings()))).unwrap_or((96, (408.0, 414.0)));
+        let (w, h) = ((wdip * dpi as f32 / 96.0).round() as i32, (hdip * dpi as f32 / 96.0).round() as i32);
         let id = NOTIFYICONIDENTIFIER { cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: main, uID: 1, guidItem: std::mem::zeroed() };
         let mut icon = RECT::default();
         let anchor = if Shell_NotifyIconGetRect(&id, &mut icon) == 0 {
@@ -461,7 +461,8 @@ unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
                 buffered_paint(hwnd, |hdc, w, h| {
                     with_app(|a| {
                         let s = a.effective_settings();
-                        a.popup_targets = screens::draw_popup(hdc, w, h, &a.fonts, &a.snap, &s);
+                        let targets = screens::draw_popup(hdc, w, h, &a.fonts, &a.view(&s, &a.snap));
+                        a.popup_targets = targets;
                     });
                 });
                 0
@@ -472,7 +473,13 @@ unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
                 if let Some(hit) = with_app(|a| ui::hit_at(&a.popup_targets, x, y)).flatten() {
                     let main = with_app(|a| a.main).unwrap_or(null_mut());
                     DestroyWindow(hwnd);
-                    on_hit(main, hit);
+                    if hit != Hit::ClosePopup {
+                        // IRON: every popup action opens the window on it
+                        on_hit(main, hit);
+                        if hit != Hit::OpenWindow {
+                            on_hit(main, Hit::OpenWindow);
+                        }
+                    }
                 }
                 0
             }
@@ -572,6 +579,7 @@ unsafe fn on_hit(hwnd: HWND, hit: Hit) {
                 need_show = true;
             }
             Hit::OpenWindow => need_show = true,
+            Hit::ClosePopup => {}
             Hit::OpenGpu(index) => {
                 a.set_tab(Tab::Processes);
                 let name = a.snap.gpus.iter().find(|g| g.index == index).map(|g| crate::wddm::short_gpu_name(&g.name).unwrap_or_else(|| g.name.clone()));
@@ -1225,7 +1233,12 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         last
     };
     // the popup is as tall as its content, like the real one
-    let size = if o.popup { (360, screens::popup_height_dip(&snap).ceil() as i32) } else { o.size };
+    let size = if o.popup {
+        let (w, h) = screens::popup_size_dip(&snap, &settings);
+        (w as i32, h.ceil() as i32)
+    } else {
+        o.size
+    };
     let (w, h) = (size.0 * o.dpi as i32 / 96, size.1 * o.dpi as i32 / 96);
     let mut ui = Ui::new(&settings, o.tab);
     if ui.tab == Tab::Processes {
@@ -1265,7 +1278,7 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         }
         let old = SelectObject(dc, bmp as HGDIOBJ);
         if o.popup {
-            screens::draw_popup(dc, w, h, &fonts, &snap, &settings);
+            screens::draw_popup(dc, w, h, &fonts, &view);
         } else {
             screens::draw(dc, w, h, &fonts, &view);
         }

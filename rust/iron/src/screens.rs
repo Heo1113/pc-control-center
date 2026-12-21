@@ -313,83 +313,17 @@ fn settings(c: &mut Canvas, body: RECT, v: &View) {
 
 // ---- tray popup ----
 
-pub fn draw_popup(hdc: HDC, width: i32, height: i32, fonts: &Fonts, s: &Snapshot, settings: &Settings) -> Vec<Target> {
-    let mut c = Canvas::new(hdc, fonts);
-    c.fill(rect(0, 0, width, height), PAPER);
-    c.frame(rect(0, 0, width, height), RULE);
-    let pad = c.px(12.0);
-    let x0 = pad;
-    let x1 = width - pad;
-    let hh = c.px(36.0);
-    c.fill(rect(1, 1, width - 1, hh), HEAD);
-    c.text(c.fonts.bold, INK, rect(x0, 0, x1, hh), if s.mock { "IRON · 모의" } else { "IRON" }, LEFT);
-    let open = rect(x1 - c.px(70.0), c.px(6.0), x1, hh - c.px(6.0));
-    c.text(c.fonts.small, INK, open, "열기  →", RIGHT);
-    c.hit(open, Hit::OpenWindow);
-    let trend = rect(x1 - c.px(150.0), c.px(6.0), x1 - c.px(80.0), hh - c.px(6.0));
-    c.text(c.fonts.small, SHADE, trend, "추세 · G", RIGHT);
-    c.hit(trend, Hit::OpenTrends);
-    let mut y = hh + c.px(8.0);
-    c.text(c.fonts.small, MUTED, rect(x0, y, x1, y + c.px(18.0)), "NVML · VRAM 사용량", LEFT);
-    y += c.px(20.0);
-    if s.gpus.is_empty() {
-        c.text(c.fonts.normal, MUTED, rect(x0, y, x1, y + c.px(22.0)), s.nvml_note.as_deref().unwrap_or("NVIDIA GPU 없음"), LEFT);
-        y += c.px(26.0);
-    }
-    for g in &s.gpus {
-        let hot = g.temp_c.is_some_and(|t| f64::from(t) >= settings.gpu_temperature_limit_c);
-        c.text(c.fonts.bold, FG, rect(x0, y, x1, y + c.px(20.0)), &gpu_label(g.index, &g.name), LEFT);
-        let right = format!("{} · {}", g.util_pct.map_or("N/A".into(), |u| format!("{u}%")), g.temp_c.map_or("N/A".into(), |t| format!("{t}°C")));
-        c.text(c.fonts.small, if hot { HOT } else { FG }, rect(x0, y, x1, y + c.px(20.0)), &right, RIGHT);
-        y += c.px(22.0);
-        let share = match (g.mem_used, g.mem_total) {
-            (Some(u), Some(t)) if t > 0 => Some(u as f64 / t as f64),
-            _ => None,
-        };
-        c.bar(rect(x0, y, x1, y + c.px(6.0)), share, ACCENT);
-        y += c.px(8.0);
-        let vram = match (g.mem_used, g.mem_total) {
-            (Some(u), Some(t)) => format!("VRAM {} · 여유 {}", used_of(u, t), bytes(t.saturating_sub(u))),
-            _ => "VRAM N/A".into(),
-        };
-        c.text(c.fonts.small, MUTED, rect(x0, y, x1, y + c.px(18.0)), &vram, LEFT);
-        y += c.px(24.0);
-    }
-    c.fill(rect(x0, y, x1, y + 1), SHADE);
-    y += c.px(8.0);
-    c.text(c.fonts.small, MUTED, rect(x0, y, x1, y + c.px(18.0)), "WDDM · GPU별 전용 1위", LEFT);
-    y += c.px(20.0);
-    let slots = procview::slots(&s.procs);
-    let filters: Vec<Option<i64>> = if slots.is_empty() { vec![None] } else { slots.iter().map(|sl| Some(sl.luid)).collect() };
-    let mut any = false;
-    for f in filters {
-        let t = procview::table(&s.procs, f, "", settings.show_software_adapter, DEFAULT_SORT);
-        if let Some(p) = t.rows.first() {
-            any = true;
-            let r = rect(x0, y, x1, y + c.px(22.0));
-            c.text(c.fonts.small, MUTED, rect(x0, y, x0 + c.px(110.0), y + c.px(22.0)), &p.shown.adapter, LEFT);
-            c.text(c.fonts.normal, FG, rect(x0 + c.px(110.0), y, x1 - c.px(70.0), y + c.px(22.0)), &crate::procview::display_name(p), LEFT);
-            c.text(c.fonts.normal, FG, rect(x1 - c.px(70.0), y, x1, y + c.px(22.0)), &opt_bytes(p.shown.dedicated), RIGHT);
-            c.hit(r, Hit::OpenProcess(p.pid, p.shown.luid));
-            y += c.px(24.0);
-        }
-    }
-    if !any {
-        c.text(c.fonts.normal, MUTED, rect(x0, y, x1, y + c.px(22.0)), s.proc_note.as_deref().unwrap_or("측정값 없음"), LEFT);
-        y += c.px(24.0);
-    }
-    if let Some(w) = &s.wireview {
-        c.fill(rect(x0, y + c.px(4.0), x1, y + c.px(5.0)), SHADE);
-        y += c.px(10.0);
-        c.text(c.fonts.small, MUTED, rect(x0, y, x1, y + c.px(20.0)), "WireView", LEFT);
-        c.text(c.fonts.normal, FG, rect(x0, y, x1, y + c.px(20.0)), &fmt1(w.power_w, " W"), RIGHT);
-    }
-    c.targets
+/// The tray popup (IRON's TrayView), `width` × `height` pixels.
+pub fn draw_popup(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Vec<Target> {
+    let c = Canvas::new(hdc, fonts);
+    c.fill(rect(0, 0, width, height), crate::shell::BG);
+    let mut ink = crate::ink::Ink::new(hdc, fonts.dpi, &fonts.cache);
+    let w = ink.dip(width);
+    crate::tray::draw(&mut ink, w, v);
+    std::mem::take(&mut ink.targets)
 }
 
-/// The popup's height for this sample (so it fits its content).
-pub fn popup_height_dip(s: &Snapshot) -> f32 {
-    let gpus = s.gpus.len().max(1) as f32;
-    let tops = procview::slots(&s.procs).len().max(1) as f32;
-    36.0 + 8.0 + 20.0 + gpus * 54.0 + 8.0 + 20.0 + tops * 24.0 + if s.wireview.is_some() { 32.0 } else { 0.0 } + 16.0
+/// The popup's size in DIP for this sample (IRON's width; the height of its content).
+pub fn popup_size_dip(s: &Snapshot, settings: &Settings) -> (f32, f32) {
+    (crate::tray::WIDTH as f32, crate::tray::height(s.gpus.len(), settings.show_external_devices) as f32)
 }

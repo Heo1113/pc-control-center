@@ -47,6 +47,8 @@ mod shell;
 #[cfg(windows)]
 mod timeline;
 #[cfg(windows)]
+mod tray;
+#[cfg(windows)]
 mod screens;
 #[cfg(windows)]
 mod sensors;

@@ -184,7 +184,7 @@ pub struct ChromeState<'a> {
     pub alert_short: &'a str,
 }
 
-fn state_color(alert: bool, s: Signal) -> COLORREF {
+pub fn state_color(alert: bool, s: Signal) -> COLORREF {
     if alert {
         return DANGER;
     }
@@ -195,7 +195,7 @@ fn state_color(alert: bool, s: Signal) -> COLORREF {
     }
 }
 
-fn dot_color(s: Signal) -> COLORREF {
+pub fn dot_color(s: Signal) -> COLORREF {
     match s {
         Signal::Live => G1,
         Signal::Stale | Signal::Offline | Signal::Partial => MARKER,

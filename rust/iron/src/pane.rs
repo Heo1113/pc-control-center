@@ -133,7 +133,7 @@ fn process_bar(ink: &Ink, x: f64, y: f64, w: f64, h: f64, fraction: Option<f64>,
 }
 
 /// A program icon (small, large handles) at `size` DIP; false when there is none or it does not draw.
-fn draw_icon(ink: &Ink, x: f64, y: f64, size: f64, icon: Option<(usize, usize)>) -> bool {
+pub fn draw_icon(ink: &Ink, x: f64, y: f64, size: f64, icon: Option<(usize, usize)>) -> bool {
     let Some((small, large)) = icon else { return false };
     let r = ink.rect(x, y, size, size);
     let px = (r.right - r.left).min(r.bottom - r.top);
