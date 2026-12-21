@@ -78,6 +78,8 @@ struct App {
     bubble_text: Option<String>,
     bubble_closed: Option<Instant>,
     search: HWND,
+    /// Its font: size in pixels, line height, handle (made by place_search for the size the pane was drawn with).
+    search_font: (i32, i32, HFONT),
     edit_brush: HBRUSH,
     /// The settings' number boxes (numeric::FIELDS order), their brush, why a text is refused, and which has the focus.
     fields: [HWND; 4],
@@ -1047,10 +1049,34 @@ unsafe fn focus_search(hwnd: HWND) {
 /// Puts the search box where the last paint left room for it (wherever the process pane shows).
 unsafe fn place_search(hwnd: HWND) {
     unsafe {
-        let Some((s, r, on)) = with_app(|a| (a.search, a.frame.search, matches!(a.ui.tab, Tab::Processes | Tab::Overview))) else { return };
+        let Some((s, r, on, px, mut font)) = with_app(|a| {
+            let px = (a.frame.search_size * a.fonts.dpi as f64 / 96.0).round() as i32;
+            (a.search, a.frame.search, matches!(a.ui.tab, Tab::Processes | Tab::Overview), px, a.search_font)
+        }) else {
+            return;
+        };
         match r.filter(|_| on) {
             Some(r) => {
-                SetWindowPos(s, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                if font.0 != px {
+                    let old = font.2;
+                    let new = crate::paint::search_font(px);
+                    let hdc = GetDC(s);
+                    let before = SelectObject(hdc, new as HGDIOBJ);
+                    let mut tm: TEXTMETRICW = std::mem::zeroed();
+                    GetTextMetricsW(hdc, &mut tm);
+                    SelectObject(hdc, before);
+                    ReleaseDC(s, hdc);
+                    font = (px, tm.tmHeight, new);
+                    with_app(|a| a.search_font = font);
+                    SendMessageW(s, WM_SETFONT, new as WPARAM, 1);
+                    if !old.is_null() {
+                        DeleteObject(old as HGDIOBJ);
+                    }
+                }
+                // an edit box writes at its top: as tall as its line, in the middle
+                let h = font.1.min(r.bottom - r.top);
+                let y = r.top + (r.bottom - r.top - h) / 2;
+                SetWindowPos(s, null_mut(), r.left, y, r.right - r.left, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             }
             None => {
                 if GetFocus() == s {
@@ -1157,6 +1183,18 @@ unsafe extern "system" fn search_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
                 pointer_moved(parent, hwnd, (p.x, p.y));
             }
             WM_MOUSELEAVE => pointer_left(parent),
+            WM_PAINT if GetWindowTextLengthW(hwnd) == 0 => {
+                // IRON's hint lies under the empty box: this one covers the hint drawn below it, so it draws it itself
+                let r = DefSubclassProc(hwnd, msg, wparam, lparam);
+                HideCaret(hwnd);
+                let hdc = GetDC(hwnd);
+                let mut rc = RECT::default();
+                GetClientRect(hwnd, &mut rc);
+                with_app(|a| crate::pane::search_hint(&crate::ink::Ink::new(hdc, a.fonts.dpi, &a.fonts.cache), rc.bottom, a.frame.search_size));
+                ReleaseDC(hwnd, hdc);
+                ShowCaret(hwnd);
+                return r;
+            }
             WM_LBUTTONDOWN | WM_RBUTTONDOWN => hide_bubble(),
             WM_KEYDOWN => {
                 hide_bubble();
@@ -1352,6 +1390,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         SetCapture(hwnd);
                     }
                     on_hit(hwnd, hit);
+                } else if let Some(s) = with_app(|a| a.frame.search.filter(|r| x >= r.left && x < r.right && y >= r.top && y < r.bottom).map(|_| a.search)).flatten() {
+                    SetFocus(s); // above or below the search box's line
                 } else {
                     SetFocus(hwnd);
                 }
@@ -1397,6 +1437,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     let mut buf = [0u16; 256];
                     let n = GetWindowTextW(s, buf.as_mut_ptr(), buf.len() as i32).max(0) as usize;
                     let text = String::from_utf16_lossy(&buf[..n]);
+                    if n <= 1 {
+                        InvalidateRect(s, null(), 1); // the hint comes or goes
+                    }
                     with_app(|a| {
                         if a.ui.search != text {
                             a.ui.search = text;
@@ -1433,7 +1476,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let dpi = (wparam & 0xffff) as u32;
                 with_app(|a| {
                     a.fonts = Fonts::new(dpi);
-                    SendMessageW(a.search, WM_SETFONT, a.fonts.normal as WPARAM, 0);
                     for f in a.fields {
                         SendMessageW(f, WM_SETFONT, a.fonts.mono as WPARAM, 0);
                     }
@@ -1589,6 +1631,7 @@ pub fn run(o: Options) -> i32 {
                 bubble_text: None,
                 bubble_closed: None,
                 search: null_mut(),
+                search_font: (0, 0, null_mut()),
                 edit_brush: CreateSolidBrush(SEARCH_BG),
                 fields: [null_mut(); 4],
                 field_brush: CreateSolidBrush(crate::pages::INPUT_BG),
@@ -1635,7 +1678,6 @@ pub fn run(o: Options) -> i32 {
         with_app(|a| {
             a.main = hwnd;
             a.search = search;
-            SendMessageW(search, WM_SETFONT, a.fonts.normal as WPARAM, 0);
             SendMessageW(search, EM_SETLIMITTEXT, 120, 0);
             a.fields = fields;
             for f in fields {
@@ -1674,9 +1716,13 @@ pub fn run(o: Options) -> i32 {
             DispatchMessageW(&msg);
         }
         let brush = with_app(|a| a.edit_brush);
+        let font = with_app(|a| a.search_font.2);
         APP.with(|a| a.borrow_mut().take()); // stops the sampling thread: NVML shutdown and counters closed before exit
         if let Some(b) = brush {
             DeleteObject(b as HGDIOBJ);
+        }
+        if let Some(f) = font.filter(|f| !f.is_null()) {
+            DeleteObject(f as HGDIOBJ);
         }
         0
     }

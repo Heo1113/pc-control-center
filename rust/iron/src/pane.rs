@@ -67,6 +67,8 @@ pub struct Input<'a> {
 pub struct Output {
     /// Where the search box's edit control goes: x, y, width, height in DIP.
     pub search: Option<(f64, f64, f64, f64)>,
+    /// Its text size.
+    pub search_size: f64,
     pub pids: Vec<u32>,
     pub visible_rows: usize,
     /// The row the pane shows as selected (IRON selects the first row when the selection is gone).
@@ -172,6 +174,13 @@ fn fit_label(ink: &Ink, full: &str, fallback: &str, face: Face, size: f64, width
     }
     let t: String = chars[..low].iter().collect::<String>() + "…";
     if fits(&t) { (t, true) } else { (String::new(), true) }
+}
+
+const SEARCH_HINT: &str = "이름 / PID";
+
+/// The hint again, on the empty edit control that covers the one below it (`h`: the control's height in pixels).
+pub fn search_hint(ink: &Ink, h: i32, size: f64) {
+    ink.text(SEARCH_HINT, UI, size, MUTED, 2.0, ink.dip(h) / 2.0, f64::INFINITY, Align::Left);
 }
 
 /// LedgerButton under the pointer.
@@ -285,7 +294,7 @@ pub fn draw(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, input: &Input, t: &
     ink.tip(sx + 28.0, sy, hint_x - (sx + 28.0), search_h, Tip::Text(crate::tips::SEARCH));
     if ui.search.is_empty() {
         ink.text("/", MONO, body, FG, hint_x + 10.0, tm, 20.0, Align::Center);
-        ink.text("이름 / PID", UI, body, MUTED, sx + 9.0 + 13.0 + 6.0 + 2.0, tm, hint_x - sx - 30.0, Align::Left);
+        ink.text(SEARCH_HINT, UI, body, MUTED, sx + 9.0 + 13.0 + 6.0 + 2.0, tm, hint_x - sx - 30.0, Align::Left);
     } else {
         if ink.over(hint_x, sy, 20.0, search_h) {
             ink.fill(KEY_HOVER, hint_x, sy + 1.0, 20.0, search_h - 2.0);
@@ -294,6 +303,7 @@ pub fn draw(ink: &mut Ink, x0: f64, y0: f64, w: f64, h: f64, input: &Input, t: &
         ink.hit(hint_x, sy, 20.0, search_h, Hit::ClearSearch);
     }
     out.search = Some((sx + 9.0 + 13.0 + 6.0, sy + 3.0, hint_x - (sx + 28.0), search_h - 6.0));
+    out.search_size = body;
     right = sx;
     if show_source {
         let size = if compact { 11.0 } else { meta };

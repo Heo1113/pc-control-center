@@ -40,6 +40,7 @@ pub struct Frame {
     pub tips: Vec<TipArea>,
     /// Where the search box goes (processes tab only).
     pub search: Option<RECT>,
+    pub search_size: f64,
     /// The table's PIDs in order, and how many rows fit.
     pub table_pids: Vec<u32>,
     pub visible_rows: usize,
@@ -81,6 +82,7 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
             let top = by + used + chrome.gap;
             let input = crate::pane::Input { snap: v.snap, hist: v.hist, ui: v.ui, show_software: v.settings.show_software_adapter, window_w: w, window_h: h };
             let out = crate::pane::draw(&mut ink, bx, top, bw, (by + bh - top).max(0.0), &input, &table);
+            frame.search_size = out.search_size;
             frame.search = out.search.map(|(x, y, w, h)| px(x, y, w, h));
             frame.table_pids = out.pids;
             frame.visible_rows = out.visible_rows;

@@ -154,7 +154,7 @@ jobs:
           $bad = [System.Collections.Generic.List[string]]::new()
           function Go($x, $y) { $q = New-Object W+P; $q.X = $x; $q.Y = $y; [void][W]::ClientToScreen($main, [ref]$q); [void][W]::SetCursorPos($q.X - 1, $q.Y); Start-Sleep -Milliseconds 30; [void][W]::SetCursorPos($q.X, $q.Y) }
           function Tip { $h = [W]::FindWindow('IronRust.Tip', [NullString]::Value); $h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h) }
-          function Hand { $i = New-Object W+CI; $i.Size = [Runtime.InteropServices.Marshal]::SizeOf($i); [void][W]::GetCursorInfo([ref]$i); $i.Cursor -eq [W]::LoadCursor([IntPtr]::Zero, [IntPtr]32649) }
+          function Hand { $i = New-Object W+CI; $i.Size = [Runtime.InteropServices.Marshal]::SizeOf($i); [void][W]::GetCursorInfo([ref]$i); $script:cursor = "flags $($i.Flags), cursor $($i.Cursor), hand $([W]::LoadCursor([IntPtr]::Zero, [IntPtr]32649)), arrow $([W]::LoadCursor([IntPtr]::Zero, [IntPtr]32512))"; $i.Cursor -eq [W]::LoadCursor([IntPtr]::Zero, [IntPtr]32649) }
           function Shot($name) {
             $r = New-Object W+R; [void][W]::GetWindowRect($main, [ref]$r)
             $b = New-Object System.Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T)
@@ -163,7 +163,7 @@ jobs:
           }
           function Want($what, $is, $should) { "{0}: {1} (want {2})" -f $what, $is, $should; if ($is -ne $should) { $bad.Add($what) } }
           Go 700 27; Start-Sleep -Milliseconds 1200 # nothing there: any tooltip is closed
-          Go 470 27; Start-Sleep -Milliseconds 400
+          Go 310 27; Start-Sleep -Milliseconds 400
           Want 'tab: tooltip after 0.4 s' (Tip) $false
           Start-Sleep -Milliseconds 1300
           Want 'tab: tooltip after 1.7 s' (Tip) $true
@@ -172,20 +172,27 @@ jobs:
           Go 300 100; Start-Sleep -Milliseconds 1500
           Want 'GPU: tooltip' (Tip) $true
           Want 'GPU: hand' (Hand) $true
+          $cursor
           Shot 'gpu'
           Start-Sleep -Milliseconds 2500
           Want 'GPU: tooltip stays over new samples' (Tip) $true
-          Go 620 27; Start-Sleep -Milliseconds 1500
+          Go 430 27; Start-Sleep -Milliseconds 1500
           Want 'other tab: tooltip' (Tip) $true
           [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 1500
           Want 'after a click: tooltip' (Tip) $false
           Shot 'after-click'
-          Go 470 27; Start-Sleep -Milliseconds 1500
+          Go 310 27; Start-Sleep -Milliseconds 1500
           Want 'back on the tab: tooltip' (Tip) $true
           $r = New-Object W+R; [void][W]::GetWindowRect($main, [ref]$r)
           [void][W]::SetCursorPos([Math]::Max(0, $r.L - 40), $r.B + 20); Start-Sleep -Milliseconds 500
           "pointer moved to $([Math]::Max(0, $r.L - 40)),$($r.B + 20); window $($r.L),$($r.T) - $($r.Rt),$($r.B)"
           Want 'outside: tooltip' (Tip) $false
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.SendKeys]::SendWait('/'); Start-Sleep -Milliseconds 400
+          [System.Windows.Forms.SendKeys]::SendWait('py1'); Start-Sleep -Milliseconds 600
+          Shot 'search'
+          [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 600
+          Shot 'search-cleared'
           $before = [W]::GetGuiResources($p.Handle, 0)
           foreach ($i in 1..150) { Go (20 + ($i * 37) % 900) (20 + ($i * 53) % 600) }
           Start-Sleep 1
