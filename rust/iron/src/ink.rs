@@ -523,9 +523,8 @@ impl<'a> Ink<'a> {
         width
     }
 
-    /// Lines of `text` that fit `width`, broken as WPF breaks them: after spaces and between Hangul syllables (UAX #14's
-    /// ideographic class; not before closing or after opening punctuation); a piece wider than the line is broken by
-    /// characters.
+    /// Lines of `text` that fit `width`, broken as WPF breaks them: after spaces and between Hangul syllables
+    /// (linebreak.rs); a piece wider than the line is broken by characters.
     pub fn wrap(&self, text: &str, face: Face, size: f64, width: f64) -> Vec<String> {
         let mut lines = Vec::new();
         for para in text.split('\n') {

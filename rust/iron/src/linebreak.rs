@@ -7,15 +7,14 @@ fn hangul(c: char) -> bool {
 
 /// The text cut at its break opportunities; each piece keeps the spaces after it.
 pub fn pieces(text: &str) -> Vec<&str> {
-    let closing = |c: char| matches!(c, ',' | '.' | ')' | ']' | '}' | '!' | '?' | ':' | ';' | '%' | '」' | '』' | '’' | '”' | '·' | '…');
-    let opening = |c: char| matches!(c, '(' | '[' | '{' | '「' | '『' | '‘' | '“');
     let mut pieces = Vec::new();
     let mut start = 0;
     let mut prev: Option<char> = None;
     for (i, c) in text.char_indices() {
         if let Some(p) = prev {
             let after_space = p == ' ' && c != ' ';
-            let ideographic = (hangul(c) || hangul(p)) && c != ' ' && p != ' ' && !closing(c) && !opening(p);
+            // between two syllables only: WPF keeps "1초" and "IRON이" together
+            let ideographic = hangul(c) && hangul(p);
             if after_space || ideographic {
                 pieces.push(&text[start..i]);
                 start = i;
@@ -34,7 +33,7 @@ mod tests {
     #[test]
     fn breaks_like_wpf() {
         assert_eq!(pieces("창을 열면"), ["창", "을 ", "열", "면"]);
-        assert_eq!(pieces("IRON이 (GPU) 1초."), ["IRON", "이 ", "(GPU) ", "1", "초."]);
+        assert_eq!(pieces("IRON이 (GPU) 1초."), ["IRON이 ", "(GPU) ", "1초."]);
         assert_eq!(pieces("a b"), ["a ", "b"]);
     }
 }
