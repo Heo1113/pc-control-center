@@ -187,7 +187,7 @@ impl Flow<'_, '_> {
     /// NumericField: the label, the box (92 DIP) with its unit, "미설정", the range, and the error under it.
     fn numeric(&mut self, f: Field, v: &View, out: &mut Output) {
         let spec = f.spec();
-        self.para(spec.label, UI_SEMI, self.m.small, INK_MUTED, 0.0, None);
+        self.para(spec.label, LABEL, self.m.small, INK_MUTED, 0.0, None);
         self.y += 4.0;
         let line = self.text_h(MONO, self.m.label);
         let h = line + 8.0 + 2.0;
@@ -324,7 +324,7 @@ fn diagnostics(f: &mut Flow, v: &View) {
         }
         f.y += dh + 3.0;
     }
-    f.para("측정 방식", UI_SEMI, f.m.small, INK_MUTED, 14.0, None);
+    f.para("측정 방식", LABEL, f.m.small, INK_MUTED, 14.0, None);
     f.y += 4.0;
     f.note("GPU 온도·사용률·VRAM·보드 전력·클럭: NVIDIA 드라이버(NVML)에서 읽습니다. 값이 없으면 N/A로 표시합니다.", 0.0);
     f.note("CPU 사용률·RAM: Windows 성능 카운터에서 읽습니다.", 3.0);
@@ -332,7 +332,7 @@ fn diagnostics(f: &mut Flow, v: &View) {
     f.note("SSD 온도: Windows 저장장치 드라이버(NVMe)에서 먼저 읽고, 없으면 HWiNFO(REST) 값을 씁니다.", 3.0);
     f.note("프로세스별 GPU 메모리: Windows GPU 성능 카운터에서 읽습니다. GPU 카드의 VRAM 값과 합산하지 않습니다.", 3.0);
     f.switch("소프트웨어 어댑터(Microsoft Basic Render 등) 프로세스도 표시", v.settings.show_software_adapter, 10.0, Hit::Setting(SettingAction::ShowSoftware));
-    f.para("설정 파일", UI_SEMI, f.m.small, INK_MUTED, 14.0, None);
+    f.para("설정 파일", LABEL, f.m.small, INK_MUTED, 14.0, None);
     f.y += 4.0;
     f.para(&v.settings_path, MONO, mono, INK_BEZEL, 0.0, None);
     for n in v.notes {
@@ -525,11 +525,11 @@ fn device_strip(ink: &mut Ink, x: f64, y: f64, w: f64, m: Metrics, t: &PowerText
 fn connector(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts) {
     bezel(ink, r.0, r.1, r.2, r.3);
     let (l, w, top, bot) = inside(r, m);
-    let lab_h = ink.line_height(UI_SEMI, m.label);
+    let lab_h = ink.line_height(LABEL, m.label);
     let badge_h = ink.line_height(MONO, m.small) + 4.0 + 2.0;
     let head_h = lab_h.max(badge_h);
     let mid = top + head_h / 2.0;
-    let lw = ink.text("커넥터 실측 전력", UI_SEMI, m.label, INK_MUTED, l, mid, w, Align::Left);
+    let lw = ink.text("커넥터 실측 전력", LABEL, m.label, INK_MUTED, l, mid, w, Align::Left);
     let sw = ink.measure(t.source, MONO, m.small);
     let bx = l + lw + 10.0;
     if bx + sw + 16.0 <= l + w {
@@ -537,7 +537,7 @@ fn connector(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts) {
         ink.text(t.source, MONO, m.small, ORANGE_ON_BEZEL, bx + 8.0, mid, sw + 1.0, Align::Left);
     }
     // bottom: the NVML board power of the card the WireView sits on, and the difference
-    let lab_s = ink.line_height(UI_SEMI, m.small);
+    let lab_s = ink.line_height(LABEL, m.small);
     let nvml_h = ink.line_height(MONO, 11.0) + 2.0;
     let val_h = ink.line_height(MONO_BOLD, m.value);
     let line1 = lab_s.max(nvml_h);
@@ -546,12 +546,12 @@ fn connector(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts) {
     let cw = (w - 12.0) / 2.0;
     let ry = by + 11.0;
     let nw = ink.measure("NVML", MONO, 11.0) + 12.0;
-    let bl = ink.text(&t.board_label, UI_SEMI, m.small, INK_MUTED, l, ry + line1 / 2.0, (cw - nw - 8.0).max(6.0), Align::Left);
+    let bl = ink.text(&t.board_label, LABEL, m.small, INK_MUTED, l, ry + line1 / 2.0, (cw - nw - 8.0).max(6.0), Align::Left);
     ink.frame(NVML_EDGE, l + bl + 8.0, ry + line1 / 2.0 - nvml_h / 2.0, nw, nvml_h, 1.0);
     ink.text("NVML", MONO, 11.0, NVML_INK, l + bl + 14.0, ry + line1 / 2.0, nw, Align::Left);
     ink.text(&t.board, MONO_BOLD, m.value, NVML_INK, l, ry + line1 + 3.0 + val_h / 2.0, cw, Align::Left);
     let x2 = l + cw + 12.0;
-    ink.text("Δ PCIe 슬롯 + 오차", UI_SEMI, m.small, INK_MUTED, x2, ry + lab_s / 2.0, cw, Align::Left);
+    ink.text("Δ PCIe 슬롯 + 오차", LABEL, m.small, INK_MUTED, x2, ry + lab_s / 2.0, cw, Align::Left);
     ink.text(&t.slot, MONO_BOLD, m.value, INK_STRONG, x2, ry + lab_s + 3.0 + val_h / 2.0, cw, Align::Left);
     // the reading
     let mut y = top + head_h + 8.0;
@@ -570,7 +570,7 @@ fn connector(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts) {
     let connector_ink = if t.alert { ERROR_INK } else { INK_STRONG };
     for (i, (label, value, color)) in [("전압", &t.voltage, INK_STRONG), ("커넥터 IN/OUT", &t.connector, connector_ink), ("팬 듀티 · 케이블 정격", &t.fan, INK_STRONG)].into_iter().enumerate() {
         let cx = l + i as f64 * (c3 + 12.0);
-        ink.text(label, UI_SEMI, m.small, INK_MUTED, cx, y + lab_s / 2.0, c3, Align::Left);
+        ink.text(label, LABEL, m.small, INK_MUTED, cx, y + lab_s / 2.0, c3, Align::Left);
         ink.text(value, MONO_BOLD, m.value, color, cx, y + lab_s + 3.0 + val_h / 2.0, c3, Align::Left);
     }
 }
@@ -603,14 +603,14 @@ fn pin_meter(ink: &Ink, x: f64, y: f64, w: f64, h: f64, value: Option<f64>, thre
 fn pins(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, limit: f64) {
     bezel(ink, r.0, r.1, r.2, r.3);
     let (l, w, top, bot) = inside(r, m);
-    let lab_h = ink.line_height(UI_SEMI, m.label);
+    let lab_h = ink.line_height(LABEL, m.label);
     let mid = top + lab_h / 2.0;
     let dw = ink.measure(&t.delta, MONO_BOLD, m.small);
     let prefix = "MAX−MIN Δ ";
     let pw = ink.measure(prefix, MONO, m.small);
     ink.text(&t.delta, MONO_BOLD, m.small, if t.alert { ERROR_INK } else { INK_BEZEL }, l + w - dw, mid, dw + 1.0, Align::Left);
     ink.text(prefix, MONO, m.small, INK_MUTED, l + w - dw - pw, mid, pw + 1.0, Align::Left);
-    ink.text("핀 전류 · 12V 6핀 (A)", UI_SEMI, m.label, INK_MUTED, l, mid, (w - dw - pw - 8.0).max(6.0), Align::Left);
+    ink.text("핀 전류 · 12V 6핀 (A)", LABEL, m.label, INK_MUTED, l, mid, (w - dw - pw - 8.0).max(6.0), Align::Left);
     let ml = ink.line_height(MONO, m.small);
     let block = 10.0 + t.confirm.as_ref().map_or(0.0, |_| ml + 4.0) + ml + 2.0 + ml;
     let mut y = bot - block + 10.0;
@@ -647,18 +647,18 @@ fn pins(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, limit: f64) {
 fn totals(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, v: &View, out: &mut Output) {
     bezel(ink, r.0, r.1, r.2, r.3);
     let (l, w, top, bot) = inside(r, m);
-    let lab_h = ink.line_height(UI_SEMI, m.label);
-    ink.text("GPU 전력 합계 · 전기요금 (NVML 보드 합계)", UI_SEMI, m.label, INK_MUTED, l, top + lab_h / 2.0, w, Align::Left);
+    let lab_h = ink.line_height(LABEL, m.label);
+    ink.text("GPU 전력 합계 · 전기요금 (NVML 보드 합계)", LABEL, m.label, INK_MUTED, l, top + lab_h / 2.0, w, Align::Left);
     let note_h = ink.para_height(&t.note, MONO, m.small, w, None);
     ink.para(&t.note, MONO, m.small, if t.partial { AMBER } else { INK_MUTED }, l, bot - note_h, w, None);
     let c3 = (w - 28.0) / 3.0;
-    let lab_s = ink.line_height(UI_SEMI, m.small);
+    let lab_s = ink.line_height(LABEL, m.small);
     let tile_h = ink.line_height(MONO_BOLD, m.tile);
     let f = Field::Tariff;
     let spec = f.spec();
     let i = f.index();
     let error = v.field_errors.get(i).and_then(|e| e.as_deref());
-    let label_h = ink.para_height(spec.label, UI_SEMI, m.small, c3, None);
+    let label_h = ink.para_height(spec.label, LABEL, m.small, c3, None);
     let line = ink.line_height(MONO, m.label);
     let box_h = line + 8.0 + 2.0;
     let err_h = error.map_or(0.0, |e| 4.0 + ink.para_height(e, UI, m.small, c3, None));
@@ -672,13 +672,13 @@ fn totals(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, v: &View, out: &mu
     ];
     for (k, (label, value, color)) in cells.into_iter().enumerate() {
         let cx = l + k as f64 * (c3 + 14.0);
-        ink.text(label, UI_SEMI, m.small, INK_MUTED, cx, gy + lab_s / 2.0, c3, Align::Left);
+        ink.text(label, LABEL, m.small, INK_MUTED, cx, gy + lab_s / 2.0, c3, Align::Left);
         ink.text(value, MONO_BOLD, m.tile, color, cx, gy + lab_s + 4.0 + tile_h / 2.0, c3, Align::Left);
     }
     // the tariff, clipped to its cell as IRON's StackPanel is
     let cx = l + 2.0 * (c3 + 14.0);
     let right = cx + c3;
-    ink.para(spec.label, UI_SEMI, m.small, INK_MUTED, cx, gy, c3, None);
+    ink.para(spec.label, LABEL, m.small, INK_MUTED, cx, gy, c3, None);
     let by = gy + label_h + 4.0;
     let bw = 92.0_f64.min(c3);
     let edge = if error.is_some() { ERROR_EDGE } else if v.focused_field == Some(i) { ACCENT } else { INPUT_EDGE };
@@ -760,14 +760,14 @@ fn chart(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, nvml: &[Option<f64>], wi
 fn trend(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, v: &View) {
     bezel(ink, r.0, r.1, r.2, r.3);
     let (l, w, top, bot) = inside(r, m);
-    let lab_h = ink.line_height(UI_SEMI, m.label);
+    let lab_h = ink.line_height(LABEL, m.label);
     let mid = top + lab_h / 2.0;
     let wire_label = "WireView 12V-2x6";
     let nw = ink.measure(&t.trend_label, MONO, m.small);
     let ww = ink.measure(wire_label, MONO, m.small);
     let legend = 22.0 + nw + 14.0 + 22.0 + ww;
     let mut x = l + w - legend;
-    ink.text("전력 추세 · 최근 60초", UI_SEMI, m.label, INK_MUTED, l, mid, (x - l - 8.0).max(6.0), Align::Left);
+    ink.text("전력 추세 · 최근 60초", LABEL, m.label, INK_MUTED, l, mid, (x - l - 8.0).max(6.0), Align::Left);
     ink.fill(NVML_INK, x, mid - 1.0, 16.0, 2.0);
     ink.text(&t.trend_label, MONO, m.small, INK_MUTED, x + 22.0, mid, nw + 1.0, Align::Left);
     x += 22.0 + nw + 14.0;
@@ -797,7 +797,7 @@ pub fn power(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v: &V
     let mut top = y - scroll + bt;
     let bottom = y - scroll + content - bb;
     let strip_h = device_strip(ink, ix, top, iw, m, &t, false);
-    let hand_h = 22.0 + ink.para_height(HANDOVER, UI_SEMI, m.label, iw - 34.0, None);
+    let hand_h = 22.0 + ink.para_height(HANDOVER, LABEL, m.label, iw - 34.0, None);
     let low_h = if m.two { 250.0 } else { 520.0 };
     let split_h = (bottom - top - strip_h - hand_h - low_h - 3.0 * m.row).max(0.0);
     device_strip(ink, ix, top, iw, m, &t, true);
@@ -807,7 +807,7 @@ pub fn power(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v: &V
     pins(ink, b, m, &t, v.settings.pin_current_limit_a);
     top += split_h + m.row;
     chassis(ink, ix, top, iw, hand_h);
-    ink.para(HANDOVER, UI_SEMI, m.label, INK_CHASSIS, ix + 17.0, top + 11.0, iw - 34.0, None);
+    ink.para(HANDOVER, LABEL, m.label, INK_CHASSIS, ix + 17.0, top + 11.0, iw - 34.0, None);
     top += hand_h + m.row;
     let (a, b) = split(ix, top, iw, low_h, m, 0.0);
     totals(ink, a, m, &t, v, &mut out);
@@ -833,7 +833,7 @@ fn flux_panel(f: &mut Flow, t: &DeviceTexts) {
         f.ink.text("Antec FLUX PRO", UI_BOLD, f.m.gpu_name, INK_BEZEL, f.x, f.y + h / 2.0, f.w, Align::Left);
     }
     f.y += h;
-    f.para(&t.flux_status, UI_SEMI, f.m.label, LAG, 16.0, None);
+    f.para(&t.flux_status, LABEL, f.m.label, LAG, 16.0, None);
     f.para("설정에서 케이스 온도 표시를 켤 수 있습니다. iUnity 실행 시에는 송신을 보류합니다.", UI, f.m.label, INK_BEZEL, 6.0, None);
     f.divider(14.0, 14.0);
     f.para(&t.preview, MONO, f.m.small, INK_MUTED, 0.0, None);
@@ -847,10 +847,10 @@ fn wireview_panel(f: &mut Flow, t: &DeviceTexts) {
     let bw = f.ink.measure(t.badge, MONO, m.small) + 15.0 + 2.0;
     let bh = f.text_h(MONO, m.small) + 4.0 + 2.0;
     let left_w = (f.w - bw - 8.0).max(40.0);
-    let kind_h = f.text_h(UI_SEMI, m.small);
+    let kind_h = f.text_h(LABEL, m.small);
     let name_h = f.text_h(UI_BOLD, m.gpu_name);
     if f.paint {
-        f.ink.text("전력 계측기 · 12V-2x6", UI_SEMI, m.small, INK_MUTED, f.x, f.y + kind_h / 2.0, left_w, Align::Left);
+        f.ink.text("전력 계측기 · 12V-2x6", LABEL, m.small, INK_MUTED, f.x, f.y + kind_h / 2.0, left_w, Align::Left);
         f.ink.text("Thermal Grizzly WireView Pro II", UI_BOLD, m.gpu_name, DEVICE_TITLE, f.x, f.y + kind_h + 4.0 + name_h / 2.0, left_w, Align::Left);
         let bx = f.x + f.w - bw;
         f.ink.frame(ACCENT, bx, f.y, bw, bh, 1.0);

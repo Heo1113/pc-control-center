@@ -23,6 +23,9 @@ pub enum Family {
     Data,
     /// ReadoutFont: Bahnschrift, Arial Narrow, Segoe UI.
     Readout,
+    /// IronTokens' IronDisplayFont (Segoe UI, Malgun Gothic): the bezel pages' label styles. Same faces as `Ui`, but WPF
+    /// draws its SemiBold Hangul in Malgun Gothic's regular face, where UiFont's comes out bold.
+    Display,
 }
 
 /// A family and a weight (400 normal, 500 medium, 600 semibold, 700 bold).
@@ -36,6 +39,8 @@ pub const MONO: Face = Face(Family::Data, 400);
 pub const MONO_BOLD: Face = Face(Family::Data, 700);
 pub const DISPLAY: Face = Face(Family::Readout, 700);
 pub const UNIT: Face = Face(Family::Readout, 500);
+/// Iron.Text.BezelLabel and the other SemiBold IronDisplayFont styles.
+pub const LABEL: Face = Face(Family::Display, 600);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Align {
@@ -52,7 +57,7 @@ struct Font {
 
 /// Fonts per DPI, made on first use and kept (bounded) for the window's life.
 pub struct FontCache {
-    names: [Vec<u16>; 3],
+    names: [Vec<u16>; 4],
     fallback: Vec<u16>,
     fonts: RefCell<HashMap<(Face, u32, bool), Font>>,
 }
@@ -94,6 +99,7 @@ impl FontCache {
             first_installed(hdc, &["Segoe UI", "Malgun Gothic"]),
             first_installed(hdc, &["Cascadia Mono", "Consolas", "Malgun Gothic"]),
             first_installed(hdc, &["Bahnschrift", "Arial Narrow", "Segoe UI"]),
+            first_installed(hdc, &["Segoe UI", "Malgun Gothic"]),
         ];
         // SAFETY: the DC from GetDC above.
         unsafe { ReleaseDC(std::ptr::null_mut(), hdc) };
@@ -116,9 +122,11 @@ impl FontCache {
         let f = fonts.entry((face, px10, fallback)).or_insert_with(|| {
             let name = if fallback { &self.fallback } else { &self.names[face.0 as usize] };
             let height = -((px10 as f64 / 10.0).round().max(1.0) as i32);
+            // Malgun Gothic has no semibold: through IronDisplayFont WPF draws it in the regular face (GDI would pick bold)
+            let weight = if fallback && face.0 == Family::Display && face.1 < 700 { 400 } else { face.1 as i32 };
             // SAFETY: a NUL-terminated face name; the font is deleted in Drop or when the cache is cleared.
             unsafe {
-                let handle = CreateFontW(height, 0, 0, 0, face.1 as i32, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, name.as_ptr());
+                let handle = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, name.as_ptr());
                 let old = SelectObject(hdc, handle as HGDIOBJ);
                 let mut tm: TEXTMETRICW = std::mem::zeroed();
                 GetTextMetricsW(hdc, &mut tm);
