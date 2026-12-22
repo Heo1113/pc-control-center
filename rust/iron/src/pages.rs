@@ -811,7 +811,7 @@ fn trend(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, v: &View) {
 pub fn power(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, m: Metrics, v: &View) -> Output {
     let content = h.max(if m.two { 760.0 } else { 1320.0 });
     let scrolls = content > h;
-    let w = if scrolls { w - SCROLL_ROOM - 4.0 } else { w };
+    let w = if scrolls { w - SCROLL_ROOM } else { w };
     let scroll = v.ui.page_scroll.clamp(0.0, (content - h).max(0.0));
     let t = power_texts(v.snap, v.settings, v.status.kind == StatusKind::Loading, v.pin_alert, v.pin_over);
     let mut out = Output::default();
@@ -836,7 +836,7 @@ pub fn power(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, m: Metrics, v: &View
     totals(ink, a, m, &t, v, &mut out);
     trend(ink, b, m, &t, v);
     if scrolls {
-        scrollbar(ink, x + w + 4.0, y, h, content, scroll);
+        scrollbar(ink, x + w, y, h, content, scroll);
     }
     finish(out, y, h, content)
 }
@@ -935,7 +935,7 @@ pub fn devices(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, m: Metrics, v: &Vi
     };
     let (mut ha, mut hb, mut foot, mut content) = heights(ink, w);
     let scrolls = content > h;
-    let w = if scrolls { w - SCROLL_ROOM - 4.0 } else { w };
+    let w = if scrolls { w - SCROLL_ROOM } else { w };
     if scrolls {
         (ha, hb, foot, content) = heights(ink, w);
     }
@@ -959,7 +959,7 @@ pub fn devices(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, m: Metrics, v: &Vi
     let fy = rb.1 + rb.3 + 14.0;
     b.ink.para(t.footnote, UI, m.small, INK_CHASSIS_MUTED, x + bl + 2.0, fy, iw - 2.0, None);
     if scrolls {
-        scrollbar(b.ink, x + w + 4.0, y, h, content, scroll);
+        scrollbar(b.ink, x + w, y, h, content, scroll);
     }
     finish(Output::default(), y, h, content)
 }

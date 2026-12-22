@@ -9,18 +9,19 @@ public static class Acc {
   [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("oleacc")] static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IAccessible o);
-  public static IAccessible Client(IntPtr h) {
+  static IAccessible Client(IntPtr h) {
   var iid = new Guid("618736e0-3c3d-11cf-810c-00aa00389b71"); IAccessible o;
   var hr = AccessibleObjectFromWindow(h, 0xFFFFFFFC, ref iid, out o);
   if (hr != 0) throw new Exception("AccessibleObjectFromWindow 0x" + hr.ToString("x8"));
   return o;
   }
-  public static string[] List(IAccessible o) {
+  public static string[] List(IntPtr hwnd) {
+  var o = Client(hwnd);
   var r = new string[o.accChildCount];
   for (var i = 0; i < r.Length; i++) { int x, y, w, h; o.accLocation(out x, out y, out w, out h, i + 1); r[i] = o.get_accRole(i + 1) + "|" + o.get_accName(i + 1) + "|" + x + "," + y + " " + w + "x" + h; }
   return r;
   }
-  public static void Press(IAccessible o, int child) { o.accDoDefaultAction(child); }
+  public static void Press(IntPtr hwnd, int child) { Client(hwnd).accDoDefaultAction(child); }
 }
 '@
 $p = Start-Process $Exe -ArgumentList '--demo', '--tab', 'overview', '--layout', 'viewer', '--settings-dir', "$env:TEMP/iron-uia", '--exit-after', '60' -PassThru
@@ -33,8 +34,7 @@ try {
   function Caption { $s = New-Object System.Text.StringBuilder 200; [void][Acc]::GetWindowText($main, $s, 200); $s.ToString() }
   $p.Refresh(); $before = [Math]::Round($p.PrivateMemorySize64 / 1MB, 1)
   Want 'caption' (Caption) 'IRON   /   하드웨어 모니터    ·    모의 데이터'
-  $client = [Acc]::Client($main)
-  $items = [Acc]::List($client)
+  $items = [Acc]::List($main)
   "MSAA: $($items.Count) items"
   $items | ForEach-Object { "  $_" }
   foreach ($n in '설정', '트레이로 숨기기', '프로세스 상세 열기 또는 접기', 'GPU 필터 전체', '01  계측') { Want "has $n" (@($items | Where-Object { $_ -like "43|$n|*" }).Count) 1 }
@@ -47,7 +47,7 @@ try {
   Want 'UI Automation sees them' ($all.Count -ge $items.Count) $true
   $at = 0..($items.Count - 1) | Where-Object { $items[$_] -like '43|설정|*' } | Select-Object -First 1
   if ($null -ne $at) {
-  [Acc]::Press($client, $at + 1); Start-Sleep 1
+  [Acc]::Press($main, $at + 1); Start-Sleep 1
   Want 'caption after pressing 설정' (Caption) 'IRON   /   설정    ·    모의 데이터'
   }
   $p.Refresh(); "private: $before MB before, $([Math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB after"

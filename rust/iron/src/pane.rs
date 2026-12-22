@@ -29,8 +29,8 @@ const BAR_LIGHT: COLORREF = hex(0xdddfd3);
 const BAR_DARK: COLORREF = hex(0x56614e);
 const BAR_DETAIL: COLORREF = hex(0xbfc6b6);
 // ProcessTrace: the marker at 21/255 and 62/255 over the inspector
-const TRACE_FILL: COLORREF = hex(0xd1cdbe);
-const TRACE_GRID: COLORREF = hex(0xbdab98);
+const TRACE_FILL: COLORREF = hex(0xd3cebe);
+const TRACE_GRID: COLORREF = hex(0xc9b49e);
 
 const SCROLLBAR_RESERVE: f64 = 17.0; // SystemParameters.VerticalScrollBarWidth in ArrangeMatrix
 const SCROLLBAR: f64 = 10.0; // IRON's ScrollBar style
@@ -605,11 +605,11 @@ fn trace(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, values: Option<&crate::m
     }
     for j in 0..=12 {
         let gx = x + w * j as f64 / 12.0;
-        ink.polyline(&[(gx, y), (gx, y + h)], TRACE_GRID, 1.0, true);
+        ink.dashed(&[(gx, y), (gx, y + h)], TRACE_GRID, 1.0, &[1.0, 1.0]);
     }
     for j in 0..=4 {
         let gy = y + h * j as f64 / 4.0;
-        ink.polyline(&[(x, gy), (x + w, gy)], TRACE_GRID, 1.0, true);
+        ink.dashed(&[(x, gy), (x + w, gy)], TRACE_GRID, 1.0, &[1.0, 1.0]);
     }
     let Some(values) = values else { return };
     let n = crate::model::HISTORY;

@@ -121,6 +121,33 @@ fn first_installed(hdc: HDC, names: &[&str]) -> Vec<u16> {
     wide(pick)
 }
 
+/// How much larger than drawn a line's outline is worked out.
+const FINE: f32 = 16.0;
+
+/// Draws a path with a pen `FINE` times its width, and deletes both. GDI+ draws a pen thinner than about 1.5 px as one
+/// pixel; WPF spreads 1.4 px over the pixels it covers, so the line's outline is filled instead.
+///
+/// SAFETY: a valid graphics, pen and path, not used afterwards.
+unsafe fn stroke(g: *mut gp::GpGraphics, pen: *mut gp::GpPen, path: *mut gp::GpPath, color: COLORREF) {
+    unsafe {
+        let (mut up, mut down, mut brush) = (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        gp::GdipCreateMatrix2(FINE, 0.0, 0.0, FINE, 0.0, 0.0, &mut up);
+        gp::GdipCreateMatrix2(1.0 / FINE, 0.0, 0.0, 1.0 / FINE, 0.0, 0.0, &mut down);
+        gp::GdipTransformPath(path, up);
+        if gp::GdipWidenPath(path, pen, std::ptr::null_mut(), 1.0) == gp::Ok {
+            gp::GdipTransformPath(path, down);
+            gp::GdipSetPathFillMode(path, gp::FillModeWinding);
+            gp::GdipCreateSolidFill(argb(color), &mut brush);
+            gp::GdipFillPath(g, brush.cast(), path);
+            gp::GdipDeleteBrush(brush.cast());
+        }
+        gp::GdipDeleteMatrix(up);
+        gp::GdipDeleteMatrix(down);
+        gp::GdipDeletePen(pen);
+        gp::GdipDeletePath(path);
+    }
+}
+
 impl FontCache {
     pub fn new() -> FontCache {
         // SAFETY: a screen DC used only to ask which faces exist, then released.
@@ -811,10 +838,8 @@ impl<'a> Ink<'a> {
         // SAFETY: GDI+ objects made and deleted here.
         unsafe {
             let mut pen = std::ptr::null_mut();
-            gp::GdipCreatePen1(argb(color), (thickness * self.s) as f32, gp::UnitPixel, &mut pen);
-            gp::GdipDrawPath(g, pen, path);
-            gp::GdipDeletePen(pen);
-            gp::GdipDeletePath(path);
+            gp::GdipCreatePen1(argb(color), (thickness * self.s) as f32 * FINE, gp::UnitPixel, &mut pen);
+            stroke(g, pen, path, color);
         }
     }
 
@@ -841,7 +866,7 @@ impl<'a> Ink<'a> {
         // SAFETY: GDI+ objects made and deleted here; the point buffer outlives the call.
         unsafe {
             let mut pen = std::ptr::null_mut();
-            gp::GdipCreatePen1(argb(color), (thickness * self.s) as f32, gp::UnitPixel, &mut pen);
+            gp::GdipCreatePen1(argb(color), (thickness * self.s) as f32 * FINE, gp::UnitPixel, &mut pen);
             gp::GdipSetPenLineJoin(pen, gp::LineJoinRound);
             match dash {
                 Some([]) => {
@@ -852,8 +877,10 @@ impl<'a> Ink<'a> {
                 }
                 None => {}
             }
-            gp::GdipDrawLines(g, pen, pts.as_ptr(), pts.len() as i32);
-            gp::GdipDeletePen(pen);
+            let mut path = std::ptr::null_mut();
+            gp::GdipCreatePath(gp::FillModeWinding, &mut path);
+            gp::GdipAddPathLine2(path, pts.as_ptr(), pts.len() as i32);
+            stroke(g, pen, path, color);
         }
     }
 
