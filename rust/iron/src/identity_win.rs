@@ -748,14 +748,27 @@ fn work(rx: mpsc::Receiver<Job>, shared: Arc<Mutex<Shared>>) {
                 if *n > 2 {
                     continue;
                 }
-            } else if lock(&shared).done.get(&job.pid).is_some_and(|i| i.created == e.created && i.image_name.eq_ignore_ascii_case(&e.name) && (i.icon_read || !job.icon)) {
-                lock(&shared).pending.remove(&job.pid);
-                continue;
+            } else {
+                let known = lock(&shared).done.get(&job.pid).filter(|i| i.created == e.created && i.image_name.eq_ignore_ascii_case(&e.name)).cloned();
+                if let Some(mut i) = known {
+                    if job.icon && !i.icon_read {
+                        // only the icon is missing: what the module check found stays (it runs at most twice per process)
+                        let path = open(job.pid).ok().and_then(|h| image_path(&h).ok());
+                        let info = Arc::make_mut(&mut i);
+                        (info.icon, info.icon_read) = (path.and_then(|p| ctx.icon(&p)), true);
+                        lock(&shared).done.insert(job.pid, i);
+                    }
+                    lock(&shared).pending.remove(&job.pid);
+                    continue;
+                }
             }
             let parent = procs.and_then(|s| s.get(&e.parent)).filter(|p| p.created <= e.created).map(|p| p.name.clone());
-            let (info, wants) = resolve(&job, &e, parent, &ctx, dict);
+            let (mut info, wants) = resolve(&job, &e, parent, &ctx, dict);
             {
                 let mut st = lock(&shared);
+                if let Some(old) = st.done.get(&job.pid).filter(|o| o.created == info.created && o.icon_read && !info.icon_read) {
+                    (info.icon, info.icon_read) = (old.icon, true); // a module check asked for before the icon was
+                }
                 st.done.insert(job.pid, Arc::new(info));
                 st.pending.remove(&job.pid);
                 st.shown_pending.remove(&job.pid);
@@ -859,7 +872,11 @@ mod tests {
         };
         let i = wait(false, &|i| i.created != 0);
         assert!(i.icon.is_none() && !i.icon_read);
+        let mut found = (*i).clone();
+        found.notes.push("found by a module check".into());
+        lock(&r.shared).done.insert(pid, Arc::new(found));
         let i = wait(true, &|i| i.icon_read);
+        assert!(i.notes.iter().any(|n| n == "found by a module check"), "reading the icon keeps what is known: {:?}", i.notes);
         assert!(i.icon.is_some(), "every program file has an icon in Windows");
         assert!(wait(false, &|_| true).icon.is_some(), "an icon once read stays");
     }
