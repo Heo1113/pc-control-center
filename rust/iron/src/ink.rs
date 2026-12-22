@@ -191,7 +191,7 @@ impl FontCache {
         let f = fonts.entry((face, px10, fallback)).or_insert_with(|| {
             let name = match &self.semibold[face.0 as usize] {
                 _ if fallback => &self.fallback,
-                Some(n) if face.1 == 600 => n,
+                Some(n) if (500..=600).contains(&face.1) => n, // WPF takes the semibold for a medium too
                 _ => &self.names[face.0 as usize],
             };
             let height = -((px10 as f64 / 10.0).round().max(1.0) as i32);
@@ -210,7 +210,9 @@ impl FontCache {
                 let typographic = GetOutlineTextMetricsW(hdc, size, &mut o) != 0 && o.otmfsSelection & 0x80 != 0;
                 SelectObject(hdc, old);
                 let gdi = (tm.tmAscent, tm.tmHeight);
-                let (ascent, height) = if typographic { (o.otmAscent, o.otmAscent + o.otmDescent.abs() + o.otmLineGap as i32) } else { gdi };
+                // the line gap goes half above and half below (Bahnschrift has one)
+                let gap = o.otmLineGap as i32;
+                let (ascent, height) = if typographic { (o.otmAscent + (gap + 1) / 2, o.otmAscent + o.otmDescent.abs() + gap) } else { gdi };
                 Font { handle, ascent, height, gdi }
             }
         });
