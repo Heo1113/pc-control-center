@@ -50,8 +50,11 @@ pub enum Align {
 
 struct Font {
     handle: HFONT,
+    /// The line as WPF measures it.
     ascent: i32,
     height: i32,
+    /// GDI's own line, which an edit box writes in.
+    gdi: (i32, i32),
 }
 
 /// Fonts per DPI, made on first use and kept (bounded) for the window's life.
@@ -145,6 +148,11 @@ impl FontCache {
         &self.names[1]
     }
 
+    fn gdi_line(&self, hdc: HDC, face: Face, px10: u32) -> (i32, i32) {
+        self.get(hdc, face, px10, false);
+        self.fonts.borrow().get(&(face, px10, false)).map_or((0, 0), |f| f.gdi)
+    }
+
     fn get(&self, hdc: HDC, face: Face, px10: u32, fallback: bool) -> (HFONT, i32, i32) {
         let mut fonts = self.fonts.borrow_mut();
         if fonts.len() > 160 {
@@ -169,8 +177,14 @@ impl FontCache {
                 let old = SelectObject(hdc, handle as HGDIOBJ);
                 let mut tm: TEXTMETRICW = std::mem::zeroed();
                 GetTextMetricsW(hdc, &mut tm);
+                // a font that asks for its typographic metrics (Cascadia) gets them in WPF, never in GDI
+                let mut o: OUTLINETEXTMETRICW = std::mem::zeroed();
+                let size = size_of::<OUTLINETEXTMETRICW>() as u32;
+                let typographic = GetOutlineTextMetricsW(hdc, size, &mut o) != 0 && o.otmfsSelection & 0x80 != 0;
                 SelectObject(hdc, old);
-                Font { handle, ascent: tm.tmAscent, height: tm.tmHeight }
+                let gdi = (tm.tmAscent, tm.tmHeight);
+                let (ascent, height) = if typographic { (o.otmAscent, o.otmAscent + o.otmDescent.abs() + o.otmLineGap as i32) } else { gdi };
+                Font { handle, ascent, height, gdi }
             }
         });
         (f.handle, f.ascent, f.height)
@@ -504,6 +518,13 @@ impl<'a> Ink<'a> {
         self.run_width(face, size, &w, &runs) as f64 / self.s
     }
 
+    /// An edit box that writes on the baseline of `text`: how far above the line's top it starts and its height, in DIP.
+    pub fn edit_line(&self, face: Face, size: f64) -> (f64, f64) {
+        let ascent = self.font(face, size, false).1;
+        let (a, h) = self.fonts.gdi_line(self.hdc, face, (size * self.s * 10.0).round() as u32);
+        ((a - ascent) as f64 / self.s, h as f64 / self.s)
+    }
+
     /// Line height in DIP (the font's ascent plus descent).
     pub fn line_height(&self, face: Face, size: f64) -> f64 {
         self.font(face, size, false).2 as f64 / self.s
@@ -585,7 +606,7 @@ impl<'a> Ink<'a> {
             Align::Right => x - width,
             Align::Center => x - width / 2.0,
         };
-        let top = self.px(middle) - height / 2;
+        let top = self.px(middle - height as f64 / self.s / 2.0);
         self.word(text, left, width, top, height);
         self.draw_runs(face, size, color, &w, &runs, self.px(left), top + ascent);
         width
@@ -680,8 +701,9 @@ impl<'a> Ink<'a> {
         let width = nw + gap + uw;
         let left = if right { x - width } else { x };
         let (_, ascent, height) = self.font(DISPLAY, size, false);
-        let baseline = self.px(middle) - height / 2 + ascent;
-        self.word(&format!("{number} {unit}"), left, width, self.px(middle) - height / 2, height);
+        let top = self.px(middle - height as f64 / self.s / 2.0);
+        let baseline = top + ascent;
+        self.word(&format!("{number} {unit}"), left, width, top, height);
         let n: Vec<u16> = number.encode_utf16().collect();
         let nr = self.runs(DISPLAY, size, &n);
         self.draw_runs(DISPLAY, size, color, &n, &nr, self.px(left), baseline);

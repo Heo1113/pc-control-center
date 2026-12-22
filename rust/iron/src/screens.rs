@@ -102,9 +102,9 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
         }
         Tab::Settings | Tab::Power | Tab::Devices => {
             let out = match v.ui.tab {
-                Tab::Power => crate::pages::power(&mut ink, bx, by, bw, bh, w, v),
-                Tab::Devices => crate::pages::devices(&mut ink, bx, by, bw, bh, w, v),
-                _ => crate::pages::settings(&mut ink, bx, by, bw, bh, w, v),
+                Tab::Power => crate::pages::power(&mut ink, bx, by, bw, bh, crate::pages::Metrics::of(w, h), v),
+                Tab::Devices => crate::pages::devices(&mut ink, bx, by, bw, bh, crate::pages::Metrics::of(w, h), v),
+                _ => crate::pages::settings(&mut ink, bx, by, bw, bh, crate::pages::Metrics::of(w, h), v),
             };
             // the page scrolls under the chrome: cover what lies outside the body, keep only the body's targets
             ink.fill(crate::shell::BG, 0.0, 0.0, w, by);

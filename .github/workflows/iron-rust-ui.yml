@@ -201,44 +201,12 @@ jobs:
           if ($p.HasExited) { $bad.Add('the window closed') } else { $p.Kill() }
           if ($bad.Count) { throw "mouse check: $($bad -join '; ')" }
 
-      - name: Accessibility and caption of the live window (UI Automation)
+      - name: Accessibility and caption of the live window (MSAA, UI Automation)
         if: ${{ !cancelled() }}
         run: |
-          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-          "fonts: $((Get-ChildItem C:/Windows/Fonts/* -Include malgun*, segui*, segoeui*, cascadia*, bahn*).Name -join ', ')"
           $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
-          $p = Start-Process $exe -ArgumentList '--demo', '--tab', 'overview', '--layout', 'viewer', '--settings-dir', "$env:RUNNER_TEMP/iron-uia", '--exit-after', '60' -PassThru
-          Start-Sleep 4
-          Add-Type -TypeDefinition @'
-          using System; using System.Runtime.InteropServices; using System.Text;
-          public static class V {
-            [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
-            [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-          }
-          '@
-          $main = [V]::FindWindow('IronRust.Main', [NullString]::Value)
-          if ($main -eq [IntPtr]::Zero) { throw 'no window' }
-          $p.Refresh(); $private = [Math]::Round($p.PrivateMemorySize64 / 1MB, 1)
-          $bad = [System.Collections.Generic.List[string]]::new()
-          function Want($what, $is, $should) { "{0}: {1} (want {2})" -f $what, $is, $should; if ($is -ne $should) { $bad.Add($what) } }
-          function Caption { $s = [System.Text.StringBuilder]::new(200); [void][V]::GetWindowText($main, $s, 200); $s.ToString() }
-          Want 'caption' (Caption) 'IRON   /   하드웨어 모니터    ·    모의 데이터'
-          $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)
-          function Items { $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) }
-          [void](Items); Start-Sleep 1
-          $all = @(Items)
-          "elements: $($all.Count)"
-          $all | ForEach-Object { "  {0} | {1}" -f $_.Current.ControlType.ProgrammaticName, $_.Current.Name }
-          foreach ($n in '설정', '트레이로 숨기기', '프로세스 상세 열기 또는 접기', 'GPU 필터 전체') { Want "has $n" (@($all | Where-Object { $_.Current.Name -eq $n }).Count -ge 1) $true }
-          Want 'has a process' (@($all | Where-Object { $_.Current.Name -match ' · PID \d+ · ' }).Count -ge 1) $true
-          $settings = $all | Where-Object { $_.Current.Name -eq '설정' } | Select-Object -First 1
-          if ($settings) {
-            $settings.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
-            Want 'caption after pressing 설정' (Caption) 'IRON   /   설정    ·    모의 데이터'
-          }
-          $p.Refresh(); "private: $private MB before, $([Math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB after"
-          if ($p.HasExited) { $bad.Add('the window closed') } else { $p.Kill() }
-          if ($bad.Count) { throw "accessibility check: $($bad -join '; ')" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/iron-rust-accessibility.ps1 -Exe $exe
+          if ($LASTEXITCODE -ne 0) { throw 'accessibility check failed' }
 
       - name: WPF IRON reference renders (mock data, same sizes, 100 %)
         if: ${{ !cancelled() }}

@@ -34,9 +34,9 @@ const BUTTON_EDGE: COLORREF = hex(0x4a4e49);
 const ALLOC: COLORREF = hex(0xcada9f);
 const ONLINE: COLORREF = hex(0x6f8743);
 const THUMB: COLORREF = hex(0x8a887e);
-/// Iron.TextBox as WPF lays it out (measured on its screenshots): the box is the line plus 16 DIP tall (border, Padding 7,4
+/// Iron.TextBox as WPF lays it out (measured on its screenshots): the box is the line plus 18 DIP tall (border, Padding 7,4
 /// and the text host's own margins), and the text starts 17 DIP in.
-const BOX_EXTRA: f64 = 16.0;
+const BOX_EXTRA: f64 = 18.0;
 const TEXT_INSET: f64 = 17.0;
 /// IRON's scrollbar, kept beside a page taller than the view.
 const SCROLL_ROOM: f64 = 10.0;
@@ -66,8 +66,9 @@ pub struct Metrics {
 }
 
 impl Metrics {
-    pub fn of(window_w: f64) -> Metrics {
-        if window_w >= 1200.0 {
+    /// By the window's size (LayoutRules.MetricsFor): a wide window lower than 820 DIP has the compact type too.
+    pub fn of(window_w: f64, window_h: f64) -> Metrics {
+        if window_w >= 1200.0 && window_h >= 820.0 {
             Metrics {
                 label: 15.0,
                 small: 12.5,
@@ -218,7 +219,8 @@ impl Flow<'_, '_> {
             x += 12.0;
             self.ink.text(&format!("허용 {}", spec.range_text()), MONO, self.m.small, INK_MUTED, x, mid, (self.x + self.w - x).max(0.0), Align::Left);
         }
-        out.fields[i] = Some((self.x + TEXT_INSET - 1.0, self.y + (h - line) / 2.0, 92.0 - TEXT_INSET - 7.0, line));
+        let (rise, tall) = self.ink.edit_line(MONO, self.m.label);
+        out.fields[i] = Some((self.x + TEXT_INSET - 1.0, self.y + (h - line) / 2.0 - rise, 92.0 - TEXT_INSET - 7.0, tall));
         self.y += h;
         if let Some(e) = error {
             self.para(e, UI, self.m.small, ERROR_INK, 4.0, None);
@@ -354,22 +356,21 @@ fn diagnostics(f: &mut Flow, v: &View) {
 }
 
 /// The settings page in the body (x, y, w, h), scrolled by `v.ui.page_scroll`.
-pub fn settings(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v: &View) -> Output {
-    let m = Metrics::of(window_w);
+pub fn settings(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, m: Metrics, v: &View) -> Output {
     let mut out = Output::default();
     let measure = |ink: &mut Ink, w: f64| -> f64 {
         let mut o = Output::default();
         let col_w = if m.two { (w - m.gap) / 2.0 } else { w };
-        let mut a = Flow { ink, paint: false, x: 0.0, w: col_w - 40.0, y: 0.0, m };
+        let mut a = Flow { ink, paint: false, x: 0.0, w: col_w - 42.0, y: 0.0, m };
         general(&mut a, v, &mut o);
         let ga = a.y;
-        let mut b = Flow { ink: a.ink, paint: false, x: 0.0, w: col_w - 40.0, y: 0.0, m };
+        let mut b = Flow { ink: a.ink, paint: false, x: 0.0, w: col_w - 42.0, y: 0.0, m };
         limits(&mut b, v, &mut o);
         let gb = b.y;
-        let mut d = Flow { ink: b.ink, paint: false, x: 0.0, w: w - 40.0, y: 0.0, m };
+        let mut d = Flow { ink: b.ink, paint: false, x: 0.0, w: w - 42.0, y: 0.0, m };
         diagnostics(&mut d, v);
-        let panels = if m.two { ga.max(gb) + 32.0 } else { ga + 32.0 + m.gap + gb + 32.0 };
-        panels + 14.0 + d.y + 28.0
+        let panels = if m.two { ga.max(gb) + 34.0 } else { ga + 34.0 + m.gap + gb + 34.0 };
+        panels + 14.0 + d.y + 30.0
     };
     let mut content = measure(ink, w);
     let scrolls = content > h;
@@ -383,30 +384,30 @@ pub fn settings(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v:
     // heights first (the two panels share their row's height)
     let (ga, gb) = {
         let mut o = Output::default();
-        let mut a = Flow { ink, paint: false, x: 0.0, w: col_w - 40.0, y: 0.0, m };
+        let mut a = Flow { ink, paint: false, x: 0.0, w: col_w - 42.0, y: 0.0, m };
         general(&mut a, v, &mut o);
-        let ga = a.y + 32.0;
-        let mut b = Flow { ink: a.ink, paint: false, x: 0.0, w: col_w - 40.0, y: 0.0, m };
+        let ga = a.y + 34.0;
+        let mut b = Flow { ink: a.ink, paint: false, x: 0.0, w: col_w - 42.0, y: 0.0, m };
         limits(&mut b, v, &mut o);
-        (ga, b.y + 32.0)
+        (ga, b.y + 34.0)
     };
     let (ax, ay, bx, by) = if m.two { (x, top, x + col_w + m.gap, top) } else { (x, top, x, top + ga + m.gap) };
     let (ha, hb) = if m.two { (ga.max(gb), ga.max(gb)) } else { (ga, gb) };
     bezel(ink, ax, ay, col_w, ha);
     bezel(ink, bx, by, col_w, hb);
-    let mut a = Flow { ink, paint: true, x: ax + 20.0, w: col_w - 40.0, y: ay + 16.0, m };
+    let mut a = Flow { ink, paint: true, x: ax + 21.0, w: col_w - 42.0, y: ay + 17.0, m };
     general(&mut a, v, &mut out);
-    let mut b = Flow { ink: a.ink, paint: true, x: bx + 20.0, w: col_w - 40.0, y: by + 16.0, m };
+    let mut b = Flow { ink: a.ink, paint: true, x: bx + 21.0, w: col_w - 42.0, y: by + 17.0, m };
     limits(&mut b, v, &mut out);
     let dy = by + hb + 14.0;
     let ink = b.ink;
     let dh = {
-        let mut d = Flow { ink, paint: false, x: 0.0, w: w - 40.0, y: 0.0, m };
+        let mut d = Flow { ink, paint: false, x: 0.0, w: w - 42.0, y: 0.0, m };
         diagnostics(&mut d, v);
-        d.y + 28.0
+        d.y + 30.0
     };
     bezel(ink, x, dy, w, dh);
-    let mut d = Flow { ink, paint: true, x: x + 20.0, w: w - 40.0, y: dy + 14.0, m };
+    let mut d = Flow { ink, paint: true, x: x + 21.0, w: w - 42.0, y: dy + 15.0, m };
     diagnostics(&mut d, v);
     if scrolls {
         scrollbar(d.ink, x + w + 4.0, y, h, content, scroll);
@@ -710,7 +711,8 @@ fn totals(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, v: &View, out: &mu
     if v.draw_field_text {
         ink.text(&f.text(v.settings), MONO, m.label, hex(0xffffff), cx + TEXT_INSET, mid, bw - TEXT_INSET - 8.0, Align::Left);
     }
-    out.fields[i] = Some((cx + TEXT_INSET - 1.0, by + (box_h - line) / 2.0, bw - TEXT_INSET - 7.0, line));
+    let (rise, tall) = ink.edit_line(MONO, m.label);
+    out.fields[i] = Some((cx + TEXT_INSET - 1.0, by + (box_h - line) / 2.0 - rise, bw - TEXT_INSET - 7.0, tall));
     let mut x = cx + bw + 8.0;
     let uw = ink.measure(spec.unit, MONO, m.small);
     if x + uw <= right {
@@ -806,8 +808,7 @@ fn trend(ink: &mut Ink, r: Rect, m: Metrics, t: &PowerTexts, v: &View) {
 }
 
 /// The power page in the body (x, y, w, h): MinHeight 760 (1320 narrow), so it scrolls in a short window.
-pub fn power(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v: &View) -> Output {
-    let m = Metrics::of(window_w);
+pub fn power(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, m: Metrics, v: &View) -> Output {
     let content = h.max(if m.two { 760.0 } else { 1320.0 });
     let scrolls = content > h;
     let w = if scrolls { w - SCROLL_ROOM - 4.0 } else { w };
@@ -916,8 +917,7 @@ fn wireview_panel(f: &mut Flow, t: &DeviceTexts) {
 }
 
 /// The devices page in the body (x, y, w, h): the two device panels side by side (stacked when narrow), and the footnote.
-pub fn devices(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, window_w: f64, v: &View) -> Output {
-    let m = Metrics::of(window_w);
+pub fn devices(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, m: Metrics, v: &View) -> Output {
     let t = device_texts(v.snap, v.status.kind == StatusKind::Loading, v.pin_alert);
     let [bl, bt, br, bb] = m.body;
     let heights = |ink: &mut Ink, w: f64| -> (f64, f64, f64, f64) {

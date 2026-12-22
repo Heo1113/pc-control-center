@@ -34,7 +34,7 @@ fn reading(label: &str, value: Option<f64>, unit: &str, tenths: bool) -> String 
 /// A TrayButton: transparent (or `fill`), 2-DIP border only on hover; returns nothing, records the hit.
 fn button(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, fill: Option<windows_sys::Win32::Foundation::COLORREF>, hit: Hit) {
     if let Some(f) = fill {
-        ink.round_rect(x, y, w, h, 2.0, f);
+        ink.round_rect(x + 2.0, y + 2.0, w - 4.0, h - 4.0, 2.0, f); // inside the 2 DIP border
     }
     if ink.over(x, y, w, h) {
         ink.frame(ACCENT, x, y, w, h, 2.0);
@@ -70,8 +70,11 @@ pub fn draw(ink: &mut Ink, w: f64, v: &View) {
     ink.text(&label, UI_SEMI, 12.0, color, sl + 9.0 + 22.0, mid, tw + 1.0, Align::Left);
     button(ink, sl, 5.0, sw, 33.0, None, Hit::Status);
     // ---- labels (33)
-    ink.text("NVML · VRAM 사용량", UI_BOLD, 13.0, FG, 14.0, 43.0 + 16.5, w / 2.0, Align::Left);
-    ink.text("WDDM · GPU별 전용 1위", UI, 12.0, FG, w - 14.0, 43.0 + 16.5, w / 2.0 - 20.0, Align::Right);
+    // both at the top of one row, which is as tall as the larger of them and centred
+    let (tall, low) = (ink.line_height(UI_BOLD, 13.0), ink.line_height(UI, 12.0));
+    let top = 43.0 + ((33.0 - tall) / 2.0).floor();
+    ink.text("NVML · VRAM 사용량", UI_BOLD, 13.0, FG, 14.0, top + tall / 2.0, w / 2.0, Align::Left);
+    ink.text("WDDM · GPU별 전용 1위", UI, 12.0, FG, w - 14.0, top + low / 2.0, w / 2.0 - 20.0, Align::Right);
     // ---- devices
     let x = 12.0;
     let dw = w - 24.0;

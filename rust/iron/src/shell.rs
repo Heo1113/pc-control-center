@@ -251,7 +251,7 @@ pub fn draw(ink: &mut Ink, c: &Chrome, st: &ChromeState) {
         let bw = rail(w, 6.0);
         let left = *right - 1.0 - bw;
         if active {
-            ink.fill(ACCENT, left, by, bw, bh);
+            ink.fill(ACCENT, left + 2.0, by + 2.0, bw - 4.0, bh - 4.0); // inside the 2 DIP border
         }
         ink.stroke_geometry(&Geometry::parse(path), left + (bw - w) / 2.0, mid - h / 2.0, 1.0, color, 1.4);
         if ink.over(left, by, bw, bh) {
@@ -289,7 +289,7 @@ pub fn draw(ink: &mut Ink, c: &Chrome, st: &ChromeState) {
         }
         let active = st.tab == *t;
         if active {
-            ink.fill(ACCENT, l, by, w, bh);
+            ink.fill(ACCENT, l + 2.0, by + 2.0, w - 4.0, bh - 4.0);
         }
         ink.text(label, UI_SEMI, c.bar_font, if active { FG } else { INK }, l + w / 2.0, mid, w, Align::Center);
         if ink.over(l, by, w, bh) {
@@ -308,7 +308,7 @@ pub fn draw(ink: &mut Ink, c: &Chrome, st: &ChromeState) {
             let l = x + 1.0;
             let active = st.tab == t;
             if active {
-                ink.fill(ACCENT, l, y, w, c.optional);
+                ink.fill(ACCENT, l + 2.0, y + 2.0, w - 4.0, c.optional - 4.0);
             }
             ink.text(label, UI_SEMI, 12.0, if active { FG } else { INK }, l + w / 2.0, y + c.optional / 2.0, w, Align::Center);
             if ink.over(l, y, w, c.optional) {
