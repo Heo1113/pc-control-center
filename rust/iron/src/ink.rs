@@ -57,6 +57,8 @@ struct Font {
 /// Fonts per DPI, made on first use and kept (bounded) for the window's life.
 pub struct FontCache {
     names: [Vec<u16>; 4],
+    /// The families' semibold faces, where installed: GDI lists them as families of their own and would take the bold.
+    semibold: [Option<Vec<u16>>; 4],
     fallback: Vec<u16>,
     /// The weights the fallback family is installed in.
     fallback_weights: Vec<i32>,
@@ -128,10 +130,14 @@ impl FontCache {
             first_installed(hdc, &["Bahnschrift", "Arial Narrow", "Segoe UI"]),
             first_installed(hdc, &["Segoe UI", "Malgun Gothic"]),
         ];
+        let semibold = names.each_ref().map(|n| {
+            let name = String::from_utf16_lossy(&n[..n.len() - 1]) + " Semibold";
+            installed(hdc, &name).then(|| wide(&name))
+        });
         let fallback_weights = weights(hdc, "Malgun Gothic");
         // SAFETY: the DC from GetDC above.
         unsafe { ReleaseDC(std::ptr::null_mut(), hdc) };
-        FontCache { names, fallback: wide("Malgun Gothic"), fallback_weights, fonts: RefCell::new(HashMap::new()) }
+        FontCache { names, semibold, fallback: wide("Malgun Gothic"), fallback_weights, fonts: RefCell::new(HashMap::new()) }
     }
 
     /// The data family's face name (NUL-terminated), for the window's edit boxes.
@@ -148,7 +154,11 @@ impl FontCache {
             }
         }
         let f = fonts.entry((face, px10, fallback)).or_insert_with(|| {
-            let name = if fallback { &self.fallback } else { &self.names[face.0 as usize] };
+            let name = match &self.semibold[face.0 as usize] {
+                _ if fallback => &self.fallback,
+                Some(n) if face.1 == 600 => n,
+                _ => &self.names[face.0 as usize],
+            };
             let height = -((px10 as f64 / 10.0).round().max(1.0) as i32);
             // Malgun Gothic has no semibold: WPF takes the nearest weight that is installed, which is bold for 600 on a PC
             // with malgunbd.ttf and regular without it (GDI would make up a bold then)
@@ -458,9 +468,8 @@ impl<'a> Ink<'a> {
         }
         let mut out: Vec<(bool, std::ops::Range<usize>)> = Vec::new();
         for (i, g) in glyphs.iter().enumerate() {
-            // spaces and surrogates follow the run they sit in
+            // surrogates follow the run they sit in; a space is the primary font's, also between Hangul, as in WPF
             let missing = *g == 0xffff && !(0xd800..0xe000).contains(&text[i]);
-            let missing = if text[i] == 0x20 { out.last().is_some_and(|r| r.0) } else { missing };
             match out.last_mut() {
                 Some((m, r)) if *m == missing => r.end = i + 1,
                 _ => out.push((missing, i..i + 1)),

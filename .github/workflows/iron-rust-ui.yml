@@ -205,16 +205,25 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-          "fonts: $((Get-ChildItem C:/Windows/Fonts/malgun*).Name -join ', ')"
+          "fonts: $((Get-ChildItem C:/Windows/Fonts/* -Include malgun*, segui*, segoeui*, cascadia*, bahn*).Name -join ', ')"
           $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
           $p = Start-Process $exe -ArgumentList '--demo', '--tab', 'overview', '--layout', 'viewer', '--settings-dir', "$env:RUNNER_TEMP/iron-uia", '--exit-after', '60' -PassThru
           Start-Sleep 4
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices; using System.Text;
+          public static class V {
+            [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+          }
+          '@
+          $main = [V]::FindWindow('IronRust.Main', [NullString]::Value)
+          if ($main -eq [IntPtr]::Zero) { throw 'no window' }
           $p.Refresh(); $private = [Math]::Round($p.PrivateMemorySize64 / 1MB, 1)
           $bad = [System.Collections.Generic.List[string]]::new()
           function Want($what, $is, $should) { "{0}: {1} (want {2})" -f $what, $is, $should; if ($is -ne $should) { $bad.Add($what) } }
-          function Caption { $p.Refresh(); $p.MainWindowTitle }
+          function Caption { $s = [System.Text.StringBuilder]::new(200); [void][V]::GetWindowText($main, $s, 200); $s.ToString() }
           Want 'caption' (Caption) 'IRON   /   하드웨어 모니터    ·    모의 데이터'
-          $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+          $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)
           function Items { $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) }
           [void](Items); Start-Sleep 1
           $all = @(Items)
