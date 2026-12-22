@@ -137,6 +137,7 @@ struct App {
     /// IRON's FluxAvailable: the case output exists only with real data and PawnIO (--cpu-pawnio).
     flux_available: bool,
     external_flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    software_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// What lies under the pointer: what a click does and the tooltip.
@@ -207,8 +208,10 @@ impl App {
         out.update(on, crate::flux::Sample::from(&self.snap, std::time::Instant::now()));
     }
 
-    /// The window and the readers agree on whether the external devices show (the USB list is scanned only then).
-    fn sync_external(&self) {
+    /// The window and the readers agree on whether the external devices show (the USB list is scanned only then) and the
+    /// software adapters' processes (their icons are read only then).
+    fn sync_readers(&self) {
+        self.software_flag.store(self.settings.show_software_adapter, std::sync::atomic::Ordering::Relaxed);
         if let Some(f) = &self.external_flag {
             f.store(self.show_external(), std::sync::atomic::Ordering::Relaxed);
         }
@@ -972,8 +975,8 @@ unsafe fn on_hit(hwnd: HWND, hit: Hit) {
                 if ui::apply(&mut a.settings, act) {
                     if matches!(act, ui::SettingAction::ShowExternal) {
                         a.external_override = None;
-                        a.sync_external();
                     }
+                    a.sync_readers();
                     if matches!(act, ui::SettingAction::Flux) {
                         a.update_flux();
                     }
@@ -1837,6 +1840,7 @@ pub fn run(o: Options) -> i32 {
                 flux: None,
                 flux_available: false,
                 external_flag: None,
+                software_flag: Default::default(),
             })
         });
 
@@ -1881,7 +1885,8 @@ pub fn run(o: Options) -> i32 {
                 a.external_flag = Some(sensor_options.external.clone());
             }
             a.flux_available = !o.demo && o.cpu_pawnio;
-            a.sync_external();
+            a.software_flag = sensor_options.software.clone();
+            a.sync_readers();
         });
         let collector = Collector::start(o.demo, !o.tray, sensor_options, move || {
             PostMessageW(target as HWND, SAMPLE_MESSAGE, 0, 0);
@@ -1941,6 +1946,7 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         last
     } else {
         let options = SensorOptions { pawnio: o.cpu_pawnio.then_some(o.ram_dimms), ..Default::default() };
+        options.software.store(settings.show_software_adapter, std::sync::atomic::Ordering::Relaxed);
         let mut sensors = Sensors::new(&options);
         let mut last = Snapshot::default();
         for i in 0..3 {

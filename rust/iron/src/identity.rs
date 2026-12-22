@@ -443,6 +443,8 @@ pub struct Identity {
     pub notes: Vec<String>,
     /// The program's icons (small, large) as icon handles; None shows the letter mark. Kept for the whole run by the reader.
     pub icon: Option<(usize, usize)>,
+    /// Whether the icon was looked for: not while no screen can show the process.
+    pub icon_read: bool,
 }
 
 impl Identity {
@@ -1297,6 +1299,7 @@ pub fn compose_pending(pid: u32, image_name: &str) -> Identity {
         command_line: None,
         notes: vec!["식별 중".into()],
         icon: None,
+        icon_read: false,
     }
 }
 
@@ -1348,6 +1351,7 @@ fn build(
         command_line: raw_command_line.map(redact),
         notes,
         icon: None,
+        icon_read: false,
     }
 }
 

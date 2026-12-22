@@ -639,6 +639,8 @@ impl HostContext for WinContext {
 struct Job {
     pid: u32,
     module_check: u8,
+    /// Read the program's icon too.
+    icon: bool,
 }
 
 #[derive(Default)]
@@ -670,16 +672,21 @@ impl Resolver {
         self.shared.lock().unwrap_or_else(|e| e.into_inner()).done.len()
     }
 
-    /// The identity of the process with this PID now, or its pending identity while it is being read.
-    pub fn identify(&self, pid: u32, name: &str) -> Arc<Identity> {
+    /// The identity of the process with this PID now, or its pending identity while it is being read. Its icon is read only
+    /// with `icon` (a screen can show the process): Windows' icon code stays in memory once it was used.
+    pub fn identify(&self, pid: u32, name: &str, icon: bool) -> Arc<Identity> {
         let mut st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(i) = st.done.get(&pid) {
             if i.image_name.eq_ignore_ascii_case(name) {
-                return i.clone();
+                let i = i.clone();
+                if icon && !i.icon_read && st.pending.insert(pid) && self.tx.as_ref().is_none_or(|tx| tx.try_send(Job { pid, module_check: 0, icon }).is_err()) {
+                    st.pending.remove(&pid);
+                }
+                return i;
             }
             st.done.remove(&pid); // another program has this PID now
         }
-        if st.pending.insert(pid) && self.tx.as_ref().is_none_or(|tx| tx.try_send(Job { pid, module_check: 0 }).is_err()) {
+        if st.pending.insert(pid) && self.tx.as_ref().is_none_or(|tx| tx.try_send(Job { pid, module_check: 0, icon }).is_err()) {
             st.pending.remove(&pid); // queue full: asked again on the next sample
         }
         let pending = st.shown_pending.entry(pid).or_insert_with(|| Arc::new(identity::compose_pending(pid, name)));
@@ -741,12 +748,12 @@ fn work(rx: mpsc::Receiver<Job>, shared: Arc<Mutex<Shared>>) {
                 if *n > 2 {
                     continue;
                 }
-            } else if lock(&shared).done.get(&job.pid).is_some_and(|i| i.created == e.created && i.image_name.eq_ignore_ascii_case(&e.name)) {
+            } else if lock(&shared).done.get(&job.pid).is_some_and(|i| i.created == e.created && i.image_name.eq_ignore_ascii_case(&e.name) && (i.icon_read || !job.icon)) {
                 lock(&shared).pending.remove(&job.pid);
                 continue;
             }
             let parent = procs.and_then(|s| s.get(&e.parent)).filter(|p| p.created <= e.created).map(|p| p.name.clone());
-            let (info, wants) = resolve(job.pid, &e, parent, job.module_check, &ctx, dict);
+            let (info, wants) = resolve(&job, &e, parent, &ctx, dict);
             {
                 let mut st = lock(&shared);
                 st.done.insert(job.pid, Arc::new(info));
@@ -755,8 +762,8 @@ fn work(rx: mpsc::Receiver<Job>, shared: Arc<Mutex<Shared>>) {
             }
             if wants {
                 match module_checks.get(&key).copied().unwrap_or(0) {
-                    0 => jobs.push(Job { pid: job.pid, module_check: 1 }),
-                    1 => rechecks.push((Instant::now() + MODULE_RECHECK, Job { pid: job.pid, module_check: 2 })),
+                    0 => jobs.push(Job { module_check: 1, ..job }),
+                    1 => rechecks.push((Instant::now() + MODULE_RECHECK, Job { module_check: 2, ..job })),
                     _ => {}
                 }
             }
@@ -781,7 +788,8 @@ fn lock(m: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
 }
 
 /// Reads what a standard user may read and composes the identity; every failure becomes a note.
-fn resolve(pid: u32, e: &Proc, parent: Option<String>, module_check: u8, ctx: &WinContext, dict: &RoleDictionary) -> (Identity, bool) {
+fn resolve(job: &Job, e: &Proc, parent: Option<String>, ctx: &WinContext, dict: &RoleDictionary) -> (Identity, bool) {
+    let Job { pid, module_check, icon } = *job;
     let mut f = Facts { pid, created: e.created, image_name: e.name.clone(), parent, ..Facts::default() };
     if pid > 4 {
         match open(pid) {
@@ -818,7 +826,9 @@ fn resolve(pid: u32, e: &Proc, parent: Option<String>, module_check: u8, ctx: &W
     }
     // the raw command line lives only in this call; the identity keeps its redacted form
     let (mut info, wants) = identity::compose(&f, ctx, dict);
-    info.icon = f.image_path.as_deref().and_then(|p| ctx.icon(p));
+    if icon {
+        (info.icon, info.icon_read) = (f.image_path.as_deref().and_then(|p| ctx.icon(p)), true);
+    }
     (info, wants)
 }
 
@@ -830,6 +840,28 @@ mod tests {
     fn protected_processes_have_names() {
         let names = process_names().expect("process list");
         assert!(names.values().any(|n| n.eq_ignore_ascii_case("csrss.exe")), "{names:?}");
+    }
+
+    #[test]
+    fn the_icon_is_read_once_it_is_asked_for() {
+        let pid = std::process::id();
+        let name = process_names().expect("process list")[&pid].clone();
+        let r = Resolver::start();
+        let wait = |icon: bool, ready: &dyn Fn(&Identity) -> bool| {
+            for _ in 0..100 {
+                let i = r.identify(pid, &name, icon);
+                if ready(&i) {
+                    return i;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            panic!("not identified in 10 s");
+        };
+        let i = wait(false, &|i| i.created != 0);
+        assert!(i.icon.is_none() && !i.icon_read);
+        let i = wait(true, &|i| i.icon_read);
+        assert!(i.icon.is_some(), "every program file has an icon in Windows");
+        assert!(wait(false, &|_| true).icon.is_some(), "an icon once read stays");
     }
 
     #[test]

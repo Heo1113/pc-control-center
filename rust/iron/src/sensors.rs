@@ -46,6 +46,7 @@ pub struct Sensors {
     disk: Result<DiskRead, String>,
     nvme: NvmeWorker,
     external: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    software: std::sync::Arc<std::sync::atomic::AtomicBool>,
     usb: Option<(Instant, Option<Vec<bool>>)>,
     /// Process identity, started the first time the process table is read.
     identity: Option<crate::identity_win::Resolver>,
@@ -58,6 +59,8 @@ pub struct Sensors {
 pub struct SensorOptions {
     /// Whether the external devices are shown: only then is the USB device list scanned (read only).
     pub external: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Whether the table shows the processes on software adapters: only then are their icons read.
+    pub software: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// `--cpu-pawnio` (Some(0)) or `--ram-pawnio N` (Some(N)): the CPU and DIMM readers of IRON-DIMM.cmd.
     pub pawnio: Option<usize>,
 }
@@ -76,6 +79,7 @@ impl Sensors {
             disk: DiskRead::open(),
             nvme: NvmeWorker::start(),
             external: o.external.clone(),
+            software: o.software.clone(),
             usb: None,
             identity: None,
             pawnio: o.pawnio.map(crate::pawnio::Reader::start),
@@ -208,9 +212,12 @@ impl Sensors {
         }
         let mut rows = compose(&memory, &self.adapters, engines.as_ref(), |pid| names.get(&pid).cloned().unwrap_or_else(|| format!("PID {pid}")));
         // what each process is (read on the identity thread; the executable name until it is known)
+        let software = self.software.load(std::sync::atomic::Ordering::Relaxed);
         let resolver = self.identity.get_or_insert_with(crate::identity_win::Resolver::start);
         for r in &mut rows {
-            r.identity = Some(resolver.identify(r.pid, &r.name));
+            // a process on software adapters alone is in the table only when the setting shows them
+            let icon = software || r.usages().any(|u| !u.software);
+            r.identity = Some(resolver.identify(r.pid, &r.name, icon));
         }
         sort_rows(&mut rows);
         // forget the names of processes that no longer use the GPU, so a reused PID is looked up again
