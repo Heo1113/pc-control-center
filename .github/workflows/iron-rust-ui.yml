@@ -105,6 +105,23 @@ jobs:
           (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
           if ($p.ExitCode -ne 0 -or $text) { throw "PawnIO run failed" }
 
+      - name: iron.exe carries IRON's icon and version information
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
+          $v = (Get-Item $exe).VersionInfo
+          $v | Format-List ProductName, FileDescription, CompanyName, FileVersion, ProductVersion, OriginalFilename, Language | Out-String
+          if ($v.ProductName -ne 'IRON' -or $v.FileDescription -ne 'IRON (Rust)' -or $v.FileVersion -ne '0.1.0' -or $v.FileMajorPart -ne 0 -or $v.FileMinorPart -ne 1) { throw 'version information is wrong' }
+          $ico = (Resolve-Path src/Iron.App/Assets/iron.ico).Path
+          foreach ($size in 16, 32, 48, 256) {
+            $a = [Drawing.Icon]::ExtractIcon($exe, 0, $size).ToBitmap()
+            $b = [Drawing.Icon]::ExtractIcon($ico, 0, $size).ToBitmap()
+            $diff = 0; $drawn = 0
+            for ($y = 0; $y -lt $a.Height; $y++) { for ($x = 0; $x -lt $a.Width; $x++) { $p = $a.GetPixel($x, $y); if ($p.A) { $drawn++ }; if ($p -ne $b.GetPixel($x, $y)) { $diff++ } } }
+            "icon ${size}: $($a.Width)x$($a.Height), $drawn pixels drawn, $diff differ from iron.ico"
+            if ($a.Width -ne $size -or -not $drawn -or $diff) { throw "the $size px icon is wrong" }
+          }
+
       - name: Notification area icon on a light and a dark taskbar
         run: |
           cargo test --locked --manifest-path rust/iron/Cargo.toml tray -- --nocapture --test-threads=1

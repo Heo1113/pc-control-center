@@ -54,7 +54,8 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
   스크립트를 위해 받기만 하고, 주소를 주면 오류로 끝납니다. WPF IRON은 바꾸지 않았습니다.
 - **Windows 종료·재시작**: ASRock FAQ 544는 AM5에서 하드웨어 모니터링 프로그램이 켜진 채 재시작하면 0d로 멈출 수 있다고 안내합니다.
   PawnIO로 읽는 IRON도 여기에 해당하므로, `WM_ENDSESSION`을 받으면 센서 스레드와 FLUX 송신을 끝낸 뒤 응답합니다. 이전 이식본에는 이
-  처리가 없었습니다. CI에서 신호를 보내 스레드가 끝나는 것을 확인합니다. 실제 보드에서 0d가 없어지는지는 확인 전입니다.
+  처리가 없었습니다. CI에서 신호를 보내 스레드가 끝나는 것을 확인합니다. 사용자 보고:
+  Rust 판을 켜 둔 채 재시작 정상(2026-12-22, 횟수는 기록되지 않음).
 - **FLUX PRO 송신 조건**: IRON과 같게 실측 + PawnIO(`--cpu-pawnio`)일 때만 켤 수 있고, 그 밖에는 스위치가 눌리지 않으며
   "실측 모드와 --cpu-pawnio 필요"를 표시합니다(이전 이식본은 HWiNFO Tctl로도 송신했으나 IRON 규칙으로 되돌림). PawnIO 모드에서는
   IRON처럼 외부 장치 표시 설정과 관계없이 USB 장치 목록을 읽지 않습니다.
@@ -88,6 +89,8 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
 - **트레이 아이콘**: WPF처럼 작업 표시줄이 밝은지 어두운지에 따라 아이콘을 고르고(`tray-on-light.ico`/`tray-on-dark.ico`), 정상이 아니면
   상태 색 점을 찍습니다(`trayicon.rs`). 도구 설명·메뉴 항목·더블클릭·처음 숨길 때의 안내도 같습니다. 다른 점: 실행 중에 Windows 테마를 바꾸면
   바로 따라가고(WPF는 다시 켜야 할 수 있음), 우클릭 메뉴는 WinForms가 아니라 Windows 기본 메뉴 모양입니다.
+- **실행 파일 정보**: `build.rs`가 IRON의 아이콘(`iron.ico`)과 제품·버전 정보를 `iron.exe`에 넣습니다. 작업 관리자에서 WPF 판과 구분되도록
+  설명은 "IRON (Rust)"입니다. 디지털 서명은 없습니다.
 - **마우스 동작**: 강조(hover), 손 모양 포인터, 도구 설명(tooltip), 추세 그래프를 끌어 시점 고르기는 IRON의 스타일과 문구를 옮겼습니다.
   도구 설명은 WPF 기본값처럼 1초 뒤에 포인터 아래에 뜨고, 100 ms 안에 옮겨 가면 바로 다음 것이 뜨며, 클릭·키·휠에 닫힙니다. 문구는
   뜨기 직전에만 만듭니다(`rust/iron/src/tips.rs`).
