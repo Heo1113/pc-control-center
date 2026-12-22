@@ -105,6 +105,11 @@ jobs:
           (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
           if ($p.ExitCode -ne 0 -or $text) { throw "PawnIO run failed" }
 
+      - name: Notification area icon on a light and a dark taskbar
+        run: |
+          cargo test --locked --manifest-path rust/iron/Cargo.toml tray -- --nocapture --test-threads=1
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed ($LASTEXITCODE)" }
+
       - name: Windows shutdown stops the readers (WM_ENDSESSION, IRON-DIMM.cmd's arguments)
         run: |
           Add-Type -TypeDefinition @'

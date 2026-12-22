@@ -36,6 +36,8 @@ mod alerts;
 mod procview;
 mod settings;
 mod storage;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod trayicon;
 mod ui;
 #[cfg(windows)]
 mod ink;

@@ -1,9 +1,9 @@
 //! The window, the tray icon and popup, input, settings autosave and the screenshot mode.
 
 use crate::acc::{self, Item};
-use crate::alerts::{self, Phase, PinMonitor, PinStep};
+use crate::alerts::{self, Phase, PinMonitor, PinStep, StatusKind};
 use crate::collector::Collector;
-use crate::model::{demo, tooltip, History, Snapshot, HISTORY};
+use crate::model::{demo, History, Snapshot, HISTORY};
 use crate::paint::Fonts;
 /// IRON's search box (#E7E7DF).
 const SEARCH_BG: windows_sys::Win32::Foundation::COLORREF = crate::ink::hex(0xe7e7df);
@@ -11,7 +11,7 @@ use crate::screens::{self, Frame, View};
 use crate::sensors::{SensorOptions, Sensors};
 use crate::settings::{self, Settings, Store};
 use crate::ui::{self, Hit, Tab, Target, TipArea, Ui};
-use crate::{procview, Layout, Options};
+use crate::{procview, trayicon, Layout, Options};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
@@ -25,7 +25,7 @@ use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, SetProcess
 use windows_sys::Win32::UI::Controls::{EM_SETLIMITTEXT, EM_SETMARGINS, EM_SETSEL, WM_MOUSELEAVE};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::Shell::{
-    DefSubclassProc, SetWindowSubclass, Shell_NotifyIconGetRect, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE,
+    DefSubclassProc, SetWindowSubclass, Shell_NotifyIconGetRect, Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE,
     NIM_MODIFY, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -47,7 +47,6 @@ const BUBBLE_DELAY: u32 = 1000;
 const BUBBLE_BETWEEN: Duration = Duration::from_millis(100);
 const MENU_OPEN: usize = 1;
 const MENU_POPUP: usize = 2;
-const MENU_TRENDS: usize = 3;
 const MENU_EXIT: usize = 4;
 const SEARCH_ID: usize = 100;
 /// The settings' number boxes: FIELD_ID + numeric::FIELDS index.
@@ -67,7 +66,8 @@ fn caption(tab: Tab, demo: bool) -> String {
 }
 
 static APP_ICON: &[u8] = include_bytes!("../../../src/Iron.App/Assets/iron.ico");
-static TRAY_ICON: &[u8] = include_bytes!("../../../src/Iron.App/Assets/tray-on-dark.ico");
+/// TrayIcon.HintText: said once, the first time the window hides to the notification area.
+const HINT: &str = "IRON이 트레이에서 계속 실행 중입니다. 끄려면 트레이 아이콘 메뉴의 '완전 종료'를 누르세요.";
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -110,6 +110,9 @@ struct App {
     focused_field: Option<usize>,
     tip: String,
     tray_icon: HICON,
+    /// What the icon shows: the dot, and whether it is the one for a light taskbar.
+    tray_look: (StatusKind, bool),
+    hint_shown: bool,
     taskbar_created: u32,
     settings: Settings,
     store: Store,
@@ -312,7 +315,7 @@ impl App {
 }
 
 /// The best PNG or BMP entry of an .ico file for a square size, as an icon handle (null when none fits).
-fn icon_from_ico(ico: &[u8], size: i32) -> HICON {
+pub fn icon_from_ico(ico: &[u8], size: i32) -> HICON {
     let count = ico.get(4..6).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]) as usize);
     let mut best: Option<(i32, usize, usize)> = None; // (width, offset, length)
     for i in 0..count {
@@ -416,6 +419,61 @@ unsafe fn show(hwnd: HWND, visible: bool) {
     }
 }
 
+/// MainWindow.HideToTray, with the hint the first time.
+unsafe fn hide_to_tray(hwnd: HWND) {
+    unsafe {
+        show(hwnd, false);
+        let icon = with_app(|a| (!std::mem::replace(&mut a.hint_shown, true)).then(|| (a.tray_icon, a.tip.clone()))).flatten();
+        if let Some((icon, tip)) = icon {
+            let mut nid = tray_data(hwnd, icon, &tip);
+            nid.uFlags |= NIF_INFO;
+            for (dst, src) in nid.szInfoTitle.iter_mut().zip("IRON".encode_utf16()) {
+                *dst = src;
+            }
+            for (dst, src) in nid.szInfo.iter_mut().zip(HINT.encode_utf16().take(255)) {
+                *dst = src;
+            }
+            Shell_NotifyIconW(NIM_MODIFY, &nid);
+        }
+    }
+}
+
+/// The notification area icon and its text follow the state and Windows' colour mode; nothing is sent while both stay.
+unsafe fn update_tray(hwnd: HWND, light: Option<bool>) {
+    unsafe {
+        let changed = with_app(|a| {
+            let status = alerts::status(a.phase(), a.gpu_hot.contains(&true), a.pins.alert);
+            let signal = crate::shell::signals(&a.snap).2;
+            let look = (alerts::tray_status(status.kind, signal), light.unwrap_or(a.tray_look.1));
+            let tip = if a.sampled {
+                crate::model::tooltip(&a.snap, if status.kind == StatusKind::Alert { status.text } else { signal.name() })
+            } else {
+                a.tip.clone()
+            };
+            if look == a.tray_look && tip == a.tip {
+                return None;
+            }
+            let mut old = null_mut();
+            if look != a.tray_look {
+                let icon = trayicon::load(look.0, look.1, trayicon::small_size());
+                if !icon.is_null() {
+                    old = std::mem::replace(&mut a.tray_icon, icon);
+                    a.tray_look = look;
+                }
+            }
+            a.tip = tip;
+            Some((a.tray_icon, a.tip.clone(), old))
+        })
+        .flatten();
+        if let Some((icon, tip, old)) = changed {
+            Shell_NotifyIconW(NIM_MODIFY, &tray_data(hwnd, icon, &tip));
+            if !old.is_null() {
+                DestroyIcon(old);
+            }
+        }
+    }
+}
+
 unsafe fn cycle_layout(hwnd: HWND, to: Option<Layout>) {
     unsafe {
         let next = with_app(|a| {
@@ -439,7 +497,7 @@ unsafe fn cycle_layout(hwnd: HWND, to: Option<Layout>) {
 unsafe fn tray_menu(hwnd: HWND) {
     unsafe {
         let menu = CreatePopupMenu();
-        for (id, label) in [(MENU_OPEN, "열기"), (MENU_POPUP, "트레이 팝업  T"), (MENU_TRENDS, "추세 분석  G")] {
+        for (id, label) in [(MENU_OPEN, "IRON 열기"), (MENU_POPUP, "트레이 팝업")] {
             let w = wide(label);
             AppendMenuW(menu, MF_STRING, id, w.as_ptr());
         }
@@ -454,10 +512,6 @@ unsafe fn tray_menu(hwnd: HWND) {
         match cmd as usize {
             MENU_OPEN => show(hwnd, true),
             MENU_POPUP => open_popup(hwnd),
-            MENU_TRENDS => {
-                with_app(|a| a.set_tab(Tab::Trends));
-                show(hwnd, true);
-            }
             MENU_EXIT => {
                 DestroyWindow(hwnd);
             }
@@ -985,7 +1039,7 @@ unsafe fn on_hit(hwnd: HWND, hit: Hit) {
             cycle_layout(hwnd, to);
         }
         if hide {
-            show(hwnd, false);
+            hide_to_tray(hwnd);
         }
         if need_show {
             show(hwnd, true);
@@ -1375,18 +1429,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     if !a.take() {
                         return None;
                     }
-                    let tip = tooltip(&a.snap);
-                    let changed = tip != a.tip;
-                    if changed {
-                        a.tip = tip;
-                    }
-                    Some((changed.then(|| (a.tray_icon, a.tip.clone())), a.shown, a.popup))
+                    Some((a.shown, a.popup))
                 })
                 .flatten();
-                if let Some((tip, shown, popup)) = update {
-                    if let Some((icon, tip)) = tip {
-                        Shell_NotifyIconW(NIM_MODIFY, &tray_data(hwnd, icon, &tip));
-                    }
+                if let Some((shown, popup)) = update {
+                    update_tray(hwnd, None);
                     if shown {
                         InvalidateRect(hwnd, null(), 0);
                     }
@@ -1409,6 +1456,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                             open_popup(hwnd);
                         }
                     }
+                    WM_LBUTTONDBLCLK => show(hwnd, true),
                     WM_RBUTTONUP => tray_menu(hwnd),
                     _ => {}
                 }
@@ -1562,11 +1610,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             WM_CLOSE => {
                 // the close button keeps it in the notification area unless the setting says otherwise
                 if with_app(|a| a.settings.close_to_tray).unwrap_or(true) {
-                    show(hwnd, false);
+                    hide_to_tray(hwnd);
                 } else {
                     DestroyWindow(hwnd);
                 }
                 0
+            }
+            WM_SETTINGCHANGE => {
+                update_tray(hwnd, Some(trayicon::light_taskbar())); // light or dark mode switched
+                DefWindowProcW(hwnd, msg, wparam, lparam)
             }
             WM_DPICHANGED => {
                 let dpi = (wparam & 0xffff) as u32;
@@ -1668,7 +1720,8 @@ pub fn run(o: Options) -> i32 {
         let dpi = GetDpiForSystem().max(96);
         let big = icon_from_ico(APP_ICON, GetSystemMetrics(SM_CXICON));
         let small = icon_from_ico(APP_ICON, GetSystemMetrics(SM_CXSMICON));
-        let tray_icon = icon_from_ico(TRAY_ICON, GetSystemMetrics(SM_CXSMICON));
+        let tray_look = (StatusKind::Loading, trayicon::light_taskbar());
+        let tray_icon = trayicon::load(tray_look.0, tray_look.1, trayicon::small_size());
         let cursor = LoadCursorW(null_mut(), IDC_ARROW);
         let wc = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
@@ -1752,6 +1805,8 @@ pub fn run(o: Options) -> i32 {
                 focused_field: None,
                 tip: "IRON".into(),
                 tray_icon,
+                tray_look,
+                hint_shown: false,
                 taskbar_created: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
                 prev_tab: if ui.tab == Tab::Trends { Tab::Overview } else { ui.tab },
                 ui,

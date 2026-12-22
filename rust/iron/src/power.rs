@@ -28,7 +28,7 @@ fn krw(v: f64) -> String {
 }
 
 /// ProcessRowViewModel.Short: "RTX 5080" → "5080".
-fn short_adapter(name: &str) -> String {
+pub fn short_adapter(name: &str) -> String {
     if let Some(rest) = name.strip_prefix("RTX ") {
         rest.to_string()
     } else if name.contains("Basic Render") {

@@ -2,6 +2,8 @@
 //! after three consecutive distinct measurements with a pin at or over the current limit. Display only: nothing here
 //! changes how the hardware behaves.
 
+use crate::model::SourceState;
+
 pub const PIN_LATCH_READINGS: usize = 3;
 pub const APPROACHING_SHARE: f64 = 0.72;
 
@@ -145,6 +147,16 @@ pub fn status(phase: Phase, any_gpu_hot: bool, pin_alert: bool) -> Status {
     }
 }
 
+/// MonitorSession.TrayStatus: the dot on the notification area icon.
+pub fn tray_status(status: StatusKind, signal: SourceState) -> StatusKind {
+    match signal {
+        _ if status == StatusKind::Alert => StatusKind::Alert,
+        SourceState::Offline | SourceState::Unavailable | SourceState::Off => StatusKind::Disconnected,
+        SourceState::Stale | SourceState::Partial | SourceState::Connecting => StatusKind::Loading,
+        SourceState::Live | SourceState::Synthetic => status,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,6 +211,14 @@ mod tests {
         assert!(!m.alert);
         m.evaluate_run(None, 7.0, None);
         assert!(!m.alert);
+    }
+
+    #[test]
+    fn the_tray_dot_follows_the_signal() {
+        assert_eq!(tray_status(StatusKind::Alert, SourceState::Offline), StatusKind::Alert);
+        assert_eq!(tray_status(StatusKind::Online, SourceState::Live), StatusKind::Online);
+        assert_eq!(tray_status(StatusKind::Online, SourceState::Partial), StatusKind::Loading);
+        assert_eq!(tray_status(StatusKind::Online, SourceState::Unavailable), StatusKind::Disconnected);
     }
 
     #[test]

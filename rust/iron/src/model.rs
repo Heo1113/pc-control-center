@@ -361,72 +361,21 @@ impl History {
 }
 
 const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
-const MIB: f64 = 1024.0 * 1024.0;
 
-/// 0.9 GB and up in GB with one decimal, below that in whole MB; a few KB read "<1 MB", not "0 MB".
-pub fn bytes(b: u64) -> String {
-    let f = b as f64;
-    if f >= 0.9 * GIB {
-        format!("{:.1} GB", f / GIB)
-    } else if b > 0 && f < 0.5 * MIB {
-        "<1 MB".to_string()
-    } else {
-        format!("{:.0} MB", f / MIB)
-    }
-}
-
-/// A counter value that was not read shows "—", never 0 (IRON-04).
-pub fn opt_bytes(b: Option<u64>) -> String {
-    b.map_or_else(|| "—".to_string(), bytes)
-}
-
-/// Engine load of one process on its adapter: "93% Compute", "0%" when idle, "—" when not read.
-pub fn engine_text(util: Option<f64>, engine: &str) -> String {
-    match util {
-        None => "—".to_string(),
-        Some(v) if engine.is_empty() => format!("{v:.0}%"),
-        Some(v) => format!("{v:.0}% {engine}"),
-    }
-}
-
-/// "10.2 / 24.0 GB": both in GB when the total is, so the two numbers compare at a glance.
-pub fn used_of(used: u64, total: u64) -> String {
-    if total as f64 >= 0.9 * GIB {
-        format!("{:.1} / {:.1} GB", used as f64 / GIB, total as f64 / GIB)
-    } else {
-        format!("{} / {}", bytes(used), bytes(total))
-    }
-}
-
-pub fn opt_pct(v: Option<f32>) -> String {
-    v.map_or_else(|| "N/A".to_string(), |v| format!("{v:.0}%"))
-}
-
-/// The notification area tooltip: at most 127 UTF-16 units (NOTIFYICONDATAW.szTip), cut at a line end when longer.
-pub fn tooltip(s: &Snapshot) -> String {
-    let mut lines = vec![
-        "IRON".to_string(),
-        format!("CPU {} · RAM {}", opt_pct(s.cpu_pct), used_of(s.ram_used, s.ram_total)),
-    ];
+/// The notification area tooltip (ShellViewModel.ApplyTray): the state, then each GPU's temperature and load; at most 127
+/// UTF-16 units (NOTIFYICONDATAW.szTip).
+pub fn tooltip(s: &Snapshot, summary: &str) -> String {
+    let mut out = format!("IRON · {summary}");
     for g in &s.gpus {
-        let mut line = format!("GPU{} {}", g.index, g.util_pct.map_or("N/A".into(), |v| format!("{v}%")));
-        if let (Some(u), Some(t)) = (g.mem_used, g.mem_total) {
-            line += &format!(" · VRAM {}", used_of(u, t));
-        }
-        if let Some(t) = g.temp_c {
-            line += &format!(" · {t}°C");
-        }
-        lines.push(line);
+        let name = crate::wddm::short_gpu_name(&g.name).unwrap_or_else(|| g.name.clone());
+        let or_na = |v: Option<String>| v.unwrap_or_else(|| "N/A".into());
+        out += &format!(" · {} {} {}", crate::power::short_adapter(&name), or_na(g.temp_c.map(|t| format!("{t}°C"))), or_na(g.util_pct.map(|u| format!("{u}%"))));
     }
-    let mut out = String::new();
-    for line in lines {
-        let candidate = if out.is_empty() { line.clone() } else { format!("{out}\n{line}") };
-        if candidate.encode_utf16().count() > 127 {
-            break;
-        }
-        out = candidate;
+    if s.mock {
+        out += " · 모의";
     }
-    out
+    let units: Vec<u16> = out.encode_utf16().collect();
+    if units.len() <= 127 { out } else { String::from_utf16_lossy(&units[..126]) + "…" }
 }
 
 /// A synthetic sample for `--demo` / `--source mock` (screens without the hardware): smooth, deterministic waves, never
@@ -569,16 +518,6 @@ mod tests {
     }
 
     #[test]
-    fn sizes_read_in_gb_from_0_9_gb() {
-        assert_eq!(bytes(512 << 20), "512 MB");
-        assert_eq!(bytes(4096), "<1 MB");
-        assert_eq!(bytes(0), "0 MB");
-        assert_eq!(bytes(1 << 30), "1.0 GB");
-        assert_eq!(used_of(10 << 30, 24 << 30), "10.0 / 24.0 GB");
-        assert_eq!(used_of(100 << 20, 512 << 20), "100 MB / 512 MB");
-    }
-
-    #[test]
     fn history_keeps_the_last_minute_and_marks_gaps() {
         let mut h = History::default();
         for i in 0..70 {
@@ -603,19 +542,16 @@ mod tests {
             g.index = i;
             s.gpus.push(g);
         }
-        let tip = tooltip(&s);
-        assert!(tip.encode_utf16().count() <= 127, "{tip}");
-        assert!(tip.starts_with("IRON\nCPU "));
-        assert!(!tip.ends_with('\n'));
+        let tip = tooltip(&s, "정상");
+        assert_eq!(tip.encode_utf16().count(), 127, "{tip}");
+        assert!(tip.starts_with("IRON · 정상 · 4090") && tip.ends_with('…'), "{tip}");
+        s.gpus.truncate(1);
+        (s.gpus[0].temp_c, s.gpus[0].util_pct, s.gpus[0].name) = (Some(48), None, "NVIDIA GeForce RTX 5080".into());
+        assert_eq!(tooltip(&s, "일부 N/A"), "IRON · 일부 N/A · 5080 48°C N/A · 모의");
     }
 
     #[test]
-    fn a_missing_value_reads_na_not_zero() {
-        assert_eq!(opt_pct(None), "N/A");
-        assert_eq!(opt_bytes(None), "—");
-        assert_eq!(engine_text(None, ""), "—");
-        assert_eq!(engine_text(Some(0.0), ""), "0%");
-        assert_eq!(engine_text(Some(93.04), "Compute"), "93% Compute");
+    fn a_share_of_nothing_has_no_percent() {
         assert_eq!(percent(1, 0), None);
     }
 }

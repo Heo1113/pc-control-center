@@ -85,6 +85,9 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
   맑은 고딕 가운데 가장 가까운 굵기로 그리고(600은 Bold), 한글 사이 공백은 첫 글꼴의 폭을 씁니다. Cascadia Mono와 Bahnschrift의 줄 높이는 GDI
   값이 아니라 WPF처럼 글꼴의 typographic 값에서 구합니다(CI의 "Font metrics" 단계가 WPF 값을 출력합니다). CI 화면(100 %)에서 잰 글자 위치는
   WPF와 1픽셀 안에서 같습니다. 숫자 입력 칸의 크기는 WPF 스크린샷에서 잰 값입니다.
+- **트레이 아이콘**: WPF처럼 작업 표시줄이 밝은지 어두운지에 따라 아이콘을 고르고(`tray-on-light.ico`/`tray-on-dark.ico`), 정상이 아니면
+  상태 색 점을 찍습니다(`trayicon.rs`). 도구 설명·메뉴 항목·더블클릭·처음 숨길 때의 안내도 같습니다. 다른 점: 실행 중에 Windows 테마를 바꾸면
+  바로 따라가고(WPF는 다시 켜야 할 수 있음), 우클릭 메뉴는 WinForms가 아니라 Windows 기본 메뉴 모양입니다.
 - **마우스 동작**: 강조(hover), 손 모양 포인터, 도구 설명(tooltip), 추세 그래프를 끌어 시점 고르기는 IRON의 스타일과 문구를 옮겼습니다.
   도구 설명은 WPF 기본값처럼 1초 뒤에 포인터 아래에 뜨고, 100 ms 안에 옮겨 가면 바로 다음 것이 뜨며, 클릭·키·휠에 닫힙니다. 문구는
   뜨기 직전에만 만듭니다(`rust/iron/src/tips.rs`).
