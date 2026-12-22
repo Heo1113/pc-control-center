@@ -41,7 +41,7 @@ pub enum PinStep {
 }
 
 impl PinStep {
-    /// From the measurement ids (HWiNFO's measurement count): only exactly one more continues the run.
+    /// From the measurement ids (the source's measurement count): only exactly one more continues the run.
     pub fn between(last: Option<i64>, now: Option<i64>) -> PinStep {
         match (last, now) {
             (Some(a), Some(b)) if a == b => PinStep::Same,

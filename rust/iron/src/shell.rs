@@ -346,7 +346,7 @@ pub fn draw(ink: &mut Ink, c: &Chrome, st: &ChromeState) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{HWINFO_SOURCE, NVML_SOURCE, WDDM_SOURCE};
+    use crate::model::{NVML_SOURCE, STORAGE_SOURCE, WDDM_SOURCE};
 
     #[test]
     fn chrome_follows_resize_bar() {
@@ -379,8 +379,8 @@ mod tests {
         let (n, w, all) = signals(&s);
         assert_eq!((n, w, all), (Signal::Live, Signal::Live, Signal::Live));
         let row = |name, state| crate::model::SourceRow { name, state, text: String::new() };
-        // IRON-DIMM.cmd: HWiNFO switched off is not a fault
-        s.sources = vec![row(NVML_SOURCE, Signal::Live), row(WDDM_SOURCE, Signal::Live), row(HWINFO_SOURCE, Signal::Off)];
+        // a source that is switched off is not a fault
+        s.sources = vec![row(NVML_SOURCE, Signal::Live), row(WDDM_SOURCE, Signal::Live), row(STORAGE_SOURCE, Signal::Off)];
         assert_eq!(signals(&s).2, Signal::Live);
         s.sources[2].state = Signal::Connecting;
         assert_eq!(signals(&s).2, Signal::Connecting);

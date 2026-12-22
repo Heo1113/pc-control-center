@@ -61,11 +61,11 @@ jobs:
           $cases.Add(@('real-1024x697-overview', '--tab', 'overview', '--size', '1024x697'))
           # IRON-DIMM.cmd's readers on a runner: not a Ryzen (or no PawnIO), so the CPU and RAM rows say why they are N/A
           foreach ($tab in 'overview', 'settings') {
-            $cases.Add(@("real-1100x820-$tab-pawnio", '--tab', $tab, '--size', '1100x820', '--cpu-pawnio', '--ram-pawnio', '4', '--hwinfo-url', 'off', '--external-devices', 'off'))
+            $cases.Add(@("real-1100x820-$tab-pawnio", '--tab', $tab, '--size', '1100x820', '--cpu-pawnio', '--ram-pawnio', '4', '--external-devices', 'off'))
           }
           # diagnostics open, tall enough to see it whole
           $cases.Add(@('1100x1700-settings-diagnostics', '--demo', '--tab', 'settings', '--size', '1100x1700', '--diagnostics'))
-          $cases.Add(@('real-1100x1700-settings-diagnostics', '--tab', 'settings', '--size', '1100x1700', '--diagnostics', '--cpu-pawnio', '--ram-pawnio', '4', '--hwinfo-url', 'off', '--external-devices', 'off'))
+          $cases.Add(@('real-1100x1700-settings-diagnostics', '--tab', 'settings', '--size', '1100x1700', '--diagnostics', '--cpu-pawnio', '--ram-pawnio', '4', '--external-devices', 'off'))
           # the pointer resting on something: highlight and tooltip
           foreach ($h in @('gpu', '300,100'), @('cpu', '150,281'), @('ram', '500,281'), @('ssd', '850,281'), @('tab', '470,27'), @('status', '950,27'), @('footer', '100,807'),
                          @('row-name', '90,434'), @('row-gpu', '335,434'), @('row-cell', '450,434'), @('header', '440,369'), @('search', '620,332'), @('maximum', '415,333'), @('detail', '940,470'), @('key', '209,333')) {
@@ -99,11 +99,49 @@ jobs:
         run: |
           $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
           $err = "$env:RUNNER_TEMP/pawnio-stderr.txt"
-          $p = Start-Process $exe -ArgumentList '--source', 'real', '--layout', 'viewer', '--settings-dir', "$env:RUNNER_TEMP/iron-pawnio", '--cpu-pawnio', '--ram-pawnio', '4', '--external-devices', 'off', '--hwinfo-url', 'off', '--exit-after', '6' -Wait -PassThru -RedirectStandardError $err
+          $p = Start-Process $exe -ArgumentList '--source', 'real', '--layout', 'viewer', '--settings-dir', "$env:RUNNER_TEMP/iron-pawnio", '--cpu-pawnio', '--ram-pawnio', '4', '--external-devices', 'off', '--exit-after', '6' -Wait -PassThru -RedirectStandardError $err
           $text = Get-Content $err -Raw -ErrorAction SilentlyContinue
           "exit $($p.ExitCode); stderr: $(if ($text) { $text } else { '(empty)' })"
           (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
           if ($p.ExitCode -ne 0 -or $text) { throw "PawnIO run failed" }
+
+      - name: Windows shutdown stops the readers (WM_ENDSESSION, IRON-DIMM.cmd's arguments)
+        run: |
+          Add-Type -TypeDefinition @'
+          using System; using System.Diagnostics; using System.Linq; using System.Runtime.InteropServices;
+          public static class S {
+            [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
+            [DllImport("kernel32")] static extern IntPtr OpenThread(uint a, bool i, int id);
+            [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
+            [DllImport("kernel32")] static extern int GetThreadDescription(IntPtr h, out IntPtr s);
+            [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr p);
+            public static string Threads(int pid) {
+              return string.Join(", ", Process.GetProcessById(pid).Threads.Cast<ProcessThread>().Select(t => {
+                var h = OpenThread(0x0800, false, t.Id); if (h == IntPtr.Zero) return "";
+                IntPtr s; var name = ""; if (GetThreadDescription(h, out s) >= 0) { name = Marshal.PtrToStringUni(s); LocalFree(s); }
+                CloseHandle(h); return name; }).Where(n => n != "").OrderBy(n => n));
+            }
+          }
+          '@
+          $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
+          $p = Start-Process $exe -ArgumentList '--source', 'real', '--layout', 'viewer', '--settings-dir', "$env:RUNNER_TEMP/iron-endsession", '--cpu-pawnio', '--ram-pawnio', '4', '--external-devices', 'off', '--exit-after', '60' -PassThru
+          try {
+            Start-Sleep 5
+            $h = [S]::FindWindow('IronRust.Main', [NullString]::Value)
+            if ($h -eq [IntPtr]::Zero) { throw 'no window' }
+            $r = [IntPtr]::Zero
+            $before = [S]::Threads($p.Id); "running: $before"
+            [void][S]::SendMessageTimeout($h, 0x16, [IntPtr]0, [IntPtr]0, 2, 10000, [ref]$r)
+            $kept = [S]::Threads($p.Id); "shutdown called off: $kept"
+            $w = [Diagnostics.Stopwatch]::StartNew()
+            $ok = [S]::SendMessageTimeout($h, 0x16, [IntPtr]1, [IntPtr]0, 2, 10000, [ref]$r)
+            $ms = $w.ElapsedMilliseconds
+            $after = [S]::Threads($p.Id); "shutdown: answered in $ms ms, left: $(if ($after) { $after } else { '(none)' })"
+            if ($before -notmatch 'sampler' -or $kept -notmatch 'sampler') { throw 'the sampler was not running before the shutdown' }
+            if ($ok -eq [IntPtr]::Zero -or $ms -gt 4500) { throw 'too slow: Windows ends a program after 5 s' }
+            if ($after -match 'sampler|IRON CPU') { throw 'a reader is still running' }
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
 
       - name: Package the Rust IRON (iron.exe, IRON-DIMM.cmd, PawnIO module licence)
         run: |

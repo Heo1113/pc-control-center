@@ -114,8 +114,8 @@ impl NvmeReading {
 }
 
 /// The SSD temperature shown, its source and the detail: Windows' driver when at least one NVMe disk gave a value (the
-/// highest), otherwise HWiNFO's highest confirmed NVMe drive, otherwise N/A with both reasons. Never mixed in one value.
-pub fn ssd_temperature(native: Option<&NvmeReading>, hwinfo_max_c: Option<f64>, hwinfo_read: bool) -> (Option<f64>, Option<String>, String) {
+/// highest), otherwise N/A with the reason.
+pub fn ssd_temperature(native: Option<&NvmeReading>) -> (Option<f64>, Option<String>, String) {
     if let Some(n) = native
         && let Some(c) = n.max_c()
     {
@@ -130,29 +130,18 @@ pub fn ssd_temperature(native: Option<&NvmeReading>, hwinfo_max_c: Option<f64>, 
         return (Some(c), Some("Windows 저장장치 드라이버".into()), detail);
     }
     let why = match native {
-        None => Some("사용 안 함 또는 값 없음".to_string()),
-        Some(NvmeReading { error: Some(e), .. }) => Some(e.clone()),
-        Some(n) if n.disks.is_empty() => Some(format!("NVMe 디스크 없음{}", n.note.as_ref().map(|x| format!(" · {x}")).unwrap_or_default())),
-        Some(n) => Some(format!("온도를 준 NVMe 디스크 없음 — {}", n.missing().join("; "))),
+        None => "첫 측정 대기".to_string(),
+        Some(NvmeReading { error: Some(e), .. }) => e.clone(),
+        Some(n) if n.disks.is_empty() => format!("NVMe 디스크 없음{}", n.note.as_ref().map(|x| format!(" · {x}")).unwrap_or_default()),
+        Some(n) => format!("온도를 준 NVMe 디스크 없음 — {}", n.missing().join("; ")),
     };
-    if let Some(h) = hwinfo_max_c {
-        let tail = why.map(|w| format!(" · Windows 질의: {w}")).unwrap_or_default();
-        return (Some(h), Some("HWiNFO".into()), format!("HWiNFO S.M.A.R.T. (확인된 NVMe 드라이브 중 최고){tail}"));
-    }
-    let head = why.map(|w| format!("Windows 질의: {w} · ")).unwrap_or_default();
-    (None, None, format!("{head}{}", if hwinfo_read { "HWiNFO: NVMe 온도 매핑 없음" } else { "HWiNFO 값 없음" }))
+    (None, None, format!("Windows 질의: {why}"))
 }
 
 /// STORAGE_DEVICE_DESCRIPTOR: the model (vendor dropped when it is only "ATA" or "NVMe") and the bus type.
 pub fn parse_device(data: &[u8]) -> (Option<String>, Option<u32>) {
-    let (model, _, bus) = parse_device_with_serial(data);
-    (model, bus)
-}
-
-/// The same with the serial number, used only to match a HWiNFO drive group to its disk (never shown or stored).
-pub fn parse_device_with_serial(data: &[u8]) -> (Option<String>, Option<String>, Option<u32>) {
     if data.len() < 32 {
-        return (None, None, None);
+        return (None, None);
     }
     let at = |field: usize| -> Option<String> {
         let off = u32::from_le_bytes(data[field..field + 4].try_into().ok()?) as usize;
@@ -163,7 +152,7 @@ pub fn parse_device_with_serial(data: &[u8]) -> (Option<String>, Option<String>,
         let s = String::from_utf8_lossy(&data[off..end]).trim().to_string();
         (!s.is_empty()).then_some(s)
     };
-    let (vendor, product, serial) = (at(12), at(16), at(24));
+    let (vendor, product) = (at(12), at(16));
     let bus = u32::from_le_bytes([data[28], data[29], data[30], data[31]]);
     let model = match (vendor, product) {
         (Some(v), p) if v.eq_ignore_ascii_case("ATA") || v.eq_ignore_ascii_case("NVMe") => p,
@@ -171,7 +160,7 @@ pub fn parse_device_with_serial(data: &[u8]) -> (Option<String>, Option<String>,
         (Some(v), None) => Some(v),
         (Some(v), Some(p)) => Some(format!("{v} {p}")),
     };
-    (model, serial, Some(bus))
+    (model, Some(bus))
 }
 
 #[cfg(test)]
@@ -205,7 +194,7 @@ mod tests {
     }
 
     #[test]
-    fn ssd_rule_prefers_the_driver_and_never_mixes() {
+    fn ssd_temperature_is_the_drivers_highest() {
         let n = NvmeReading {
             disks: vec![
                 NvmeDisk { number: 0, temp_c: Some(41.0), ..Default::default() },
@@ -214,14 +203,11 @@ mod tests {
             ],
             ..Default::default()
         };
-        let (c, src, detail) = ssd_temperature(Some(&n), Some(60.0), true);
+        let (c, src, detail) = ssd_temperature(Some(&n));
         assert_eq!((c, src.as_deref()), (Some(48.0), Some("Windows 저장장치 드라이버")));
         assert!(detail.contains("2/3") && detail.contains("디스크 2: x"));
         let none = NvmeReading::default();
-        assert_eq!(ssd_temperature(Some(&none), Some(60.0), true).0, Some(60.0));
-        let (c, _, detail) = ssd_temperature(Some(&none), None, false);
-        assert_eq!(c, None);
-        assert!(detail.contains("NVMe 디스크 없음") && detail.contains("HWiNFO 값 없음"));
+        assert_eq!(ssd_temperature(Some(&none)), (None, None, "Windows 질의: NVMe 디스크 없음".into()));
     }
 
     #[test]

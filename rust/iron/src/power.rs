@@ -39,7 +39,7 @@ fn short_adapter(name: &str) -> String {
 }
 
 /// What the power page says, worked out as IRON's ShellViewModel (ApplyPower, the NVML comparison) and
-/// WireViewViewModel.Apply do. The port never holds the WireView's USB port (HWiNFO reads it), so it is always "active".
+/// WireViewViewModel.Apply do. The port never opens the WireView's USB port, so it is always "active".
 #[derive(Debug, PartialEq)]
 pub struct PowerTexts {
     pub reading: bool,
@@ -72,7 +72,7 @@ pub struct PowerTexts {
 }
 
 pub fn power_texts(s: &Snapshot, settings: &Settings, loading: bool, pin_alert: bool, pin_over: usize) -> PowerTexts {
-    // IRON's mock puts the simulated WireView on GPU 00; HWiNFO does not say which card it sits on
+    // IRON's mock puts the simulated WireView on GPU 00; real data has no WireView values
     let attached = (s.mock && !s.gpus.is_empty()).then_some(0);
     let gpu = attached.and_then(|i| s.gpus.get(i));
     let name = gpu.map(|g| crate::wddm::short_gpu_name(&g.name).unwrap_or_else(|| g.name.clone()));
@@ -86,7 +86,7 @@ pub fn power_texts(s: &Snapshot, settings: &Settings, loading: bool, pin_alert: 
         (
             StatusKind::Disconnected,
             match s.wireview_usb {
-                Some(true) => "USB 장치 감지됨 · HWiNFO 값 없음",
+                Some(true) => "USB 장치 감지됨 · 값은 읽지 않음",
                 Some(false) => "미연결 · USB 장치 없음",
                 None => "미연결",
             },
@@ -151,9 +151,9 @@ pub fn power_texts(s: &Snapshot, settings: &Settings, loading: bool, pin_alert: 
         subtitle: if s.mock {
             "12V-2x6 커넥터 실측 · 읽기 전용 조회 · 펌웨어 v05 · USB 상세 정보는 '외부 장치'에"
         } else {
-            "12V-2x6 커넥터 실측 · HWiNFO 경유 · 펌웨어 확인 안 됨 · 직접 USB 미구현"
+            "12V-2x6 커넥터 · 실측에서는 값을 읽지 않음 · 직접 USB 미구현"
         },
-        source: if s.mock { "출처: WIREVIEW USB" } else { "출처: HWiNFO REST" },
+        source: if s.mock { "출처: WIREVIEW USB" } else { "출처: 없음" },
         state,
         power: w.and_then(|w| w.power_w).map_or_else(|| "—".into(), |p| format!("{p:.1}")),
         rating,
@@ -198,20 +198,20 @@ pub fn device_texts(s: &Snapshot, loading: bool, pin_alert: bool) -> DeviceTexts
     let temp = gpu.and_then(|g| g.temp_c).map_or_else(|| "N/A".into(), |t| format!("{:.1}°C", f64::from(t)));
     let card = match wire.attached.and_then(|i| s.gpus.get(i)) {
         Some(g) => crate::wddm::short_gpu_name(&g.name).unwrap_or_else(|| g.name.clone()),
-        None => "연결 GPU 미확인 (HWiNFO 경유)".into(),
+        None => "연결 GPU 미확인".into(),
     };
     DeviceTexts {
         flux_status: s.flux.as_ref().map_or_else(|| "실측 모드와 --cpu-pawnio 필요".to_string(), |f| f.state.clone()),
         preview: format!("표시 미리보기 · {caption}  {temp}"),
-        badge: if s.mock { "읽기 전용" } else { "HWiNFO 경유" },
+        badge: if s.mock { "읽기 전용" } else { "읽지 않음" },
         card,
         firmware: if s.mock { "v05 · 읽기 전용 조회" } else { "확인 안 됨 — IRON은 장치와 직접 통신하지 않음 (직접 USB 통신 미구현)" },
-        port_owner: if s.mock { "IRON 조회 중 (읽기 전용)" } else { "IRON은 COM 포트를 열지 않음 — HWiNFO가 읽음 (소유 프로그램 확인 안 됨)" },
+        port_owner: if s.mock { "IRON 조회 중 (읽기 전용)" } else { "IRON은 COM 포트를 열지 않음 (소유 프로그램 확인 안 됨)" },
         state: wire.state.1,
         footnote: if s.mock {
             "Stage 1: 실제 USB 장치(Antec FLUX PRO, WireView Pro II)에 접근하지 않습니다. 기존 iUnity·WireView 공식 앱은 삭제하거나 자동 시작을 끄지 마세요."
         } else {
-            "실측 모드: FLUX PRO 송신은 설정에서 별도로 켭니다. WireView는 직접 USB 통신 미구현 상태입니다. WireView 값은 HWiNFO REST로만 읽습니다. 기존 iUnity·WireView 공식 앱은 삭제하거나 자동 시작을 끄지 마세요."
+            "실측 모드: FLUX PRO 송신은 설정에서 별도로 켭니다. WireView는 직접 USB 통신 미구현 상태입니다. WireView 값은 읽지 않습니다. 기존 iUnity·WireView 공식 앱은 삭제하거나 자동 시작을 끄지 마세요."
         },
     }
 }
@@ -268,7 +268,7 @@ mod tests {
         s.mock = false;
         s.gpus.clear();
         let t = device_texts(&s, false, false);
-        assert_eq!((t.badge, t.card.as_str()), ("HWiNFO 경유", "연결 GPU 미확인 (HWiNFO 경유)"));
+        assert_eq!((t.badge, t.card.as_str()), ("읽지 않음", "연결 GPU 미확인"));
         assert_eq!(t.preview, "표시 미리보기 · GPU 00  N/A");
     }
 

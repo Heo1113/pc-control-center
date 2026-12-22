@@ -31,7 +31,7 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
 
 ## 단계
 
-상태는 2026-12-21 기준입니다. "코드 완료"는 Linux 시험과 Windows 대상 clippy를 통과했다는 뜻이며, 실기(GPU·HWiNFO·장치가 있는
+상태는 2026-12-21 기준입니다. "코드 완료"는 Linux 시험과 Windows 대상 clippy를 통과했다는 뜻이며, 실기(GPU·장치가 있는
 사용자 PC) 확인과는 다릅니다.
 
 | 단계 | 내용 | 상태 |
@@ -41,7 +41,7 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
 | 2 | 프로세스 화면(검색 `/`·Ctrl+F, 머리글 정렬, 키보드 탐색, GPU 필터 `[` `]` `0`, 상세 패널), 프로세스 신원(서비스 호스트·COM 서러게이트·실행기 판별, 명령줄 마스킹, 역할 사전), PID 재사용 구분 | 코드 완료(신원 규칙은 IRON 시험을 그대로 옮겨 통과, 프로그램 아이콘·글자 표시 포함) |
 | 3 | 개요·전력·추세(GPU 클럭·전력 한도, CPU 이름, NVMe 온도·디스크 읽기, 60초 추세 `G`, 경보·상태 규칙, 진단·데이터 출처) | 코드 완료, Windows CI 스크린샷 확인 |
 | 4 | 설정과 창(`settings.json` 같은 스키마, `--settings-dir`, 창 배치 순환·Ctrl+0, 닫기 동작, 트레이 팝업 `T`, CLI 옵션) | 코드 완료 |
-| 5 | HWiNFO REST(RC3 규칙: CPU Tctl·패키지 전력, NVMe, WireView 핀 전류 연속 측정, 측정 시계·신선도, 루프백만) | 코드 완료, 모의 서버 통합 시험 통과. 실제 HWiNFO 확인 전 |
+| 5 | HWiNFO REST(RC3 규칙: CPU Tctl·패키지 전력, NVMe, WireView 핀 전류 연속 측정, 측정 시계·신선도, 루프백만) | 2026-12-22 사용자 요청으로 뺌. 빌드에 들어가지 않음(아래 "IRON과 다르게 동작하는 부분") |
 | 6 | PawnIO(Ryzen Tctl·패키지 전력, DIMM 온도): `--cpu-pawnio`, `--ram-pawnio N`, `rust/iron/IRON-DIMM.cmd`(IRON-DIMM.cmd와 같은 인수) | 코드 완료, 규칙·변환 시험 통과, CI(비 Ryzen) 실행 확인. AM5 실기 확인 전 |
 | 7 | Antec FLUX PRO HID 출력(iUnity 보류, 7초 신선도, 15초 재시도, 1초 하트비트), USB 연결 감지(FLUX·WireView) | 코드 완료, 가짜 장치 시험 통과. 실제 장치 확인 전 |
 | 3a | 화면을 IRON과 같게(사용자 요청 "UI는 유지"): 제목줄·계기판·프로세스 표와 상세·추세 분석·트레이 팝업·설정·전력·외부 장치를 IRON의 XAML·그리기 코드(색·글꼴·여백·Metrics.Full/Compact/Narrow)대로 다시 그림 | 코드 완료, 전 화면을 CI 스크린샷으로 WPF 기준 화면과 비교함. 실기 확인 전 |
@@ -49,6 +49,12 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
 
 ## IRON과 다르게 동작하는 부분
 
+- **HWiNFO를 쓰지 않음(2026-12-22 사용자 요청)**: ASRock AM5 보드에서 재시작할 때 0d로 멈추는 문제를 피하려고 HWiNFO 연결을 뺐습니다.
+  CPU 온도·전력은 PawnIO, SSD 온도는 Windows 드라이버에서만 읽고, WireView 실측값은 읽는 경로가 없습니다. `--hwinfo-url off`는 기존
+  스크립트를 위해 받기만 하고, 주소를 주면 오류로 끝납니다. WPF IRON은 바꾸지 않았습니다.
+- **Windows 종료·재시작**: ASRock FAQ 544는 AM5에서 하드웨어 모니터링 프로그램이 켜진 채 재시작하면 0d로 멈출 수 있다고 안내합니다.
+  PawnIO로 읽는 IRON도 여기에 해당하므로, `WM_ENDSESSION`을 받으면 센서 스레드와 FLUX 송신을 끝낸 뒤 응답합니다. 이전 이식본에는 이
+  처리가 없었습니다. CI에서 신호를 보내 스레드가 끝나는 것을 확인합니다. 실제 보드에서 0d가 없어지는지는 확인 전입니다.
 - **FLUX PRO 송신 조건**: IRON과 같게 실측 + PawnIO(`--cpu-pawnio`)일 때만 켤 수 있고, 그 밖에는 스위치가 눌리지 않으며
   "실측 모드와 --cpu-pawnio 필요"를 표시합니다(이전 이식본은 HWiNFO Tctl로도 송신했으나 IRON 규칙으로 되돌림). PawnIO 모드에서는
   IRON처럼 외부 장치 표시 설정과 관계없이 USB 장치 목록을 읽지 않습니다.

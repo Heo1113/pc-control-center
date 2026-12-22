@@ -19,12 +19,12 @@ pub struct GpuReading {
     pub clock_mhz: Option<u32>,
 }
 
-/// CPU readings beyond the load: from HWiNFO (REST) or PawnIO. None = that source has no value (N/A).
+/// CPU readings beyond the load, from PawnIO. None = that source has no value (N/A).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CpuSensors {
     pub tctl_c: Option<f64>,
     pub package_power_w: Option<f64>,
-    /// Where the values come from, in words ("HWiNFO", "PawnIO").
+    /// Where the values come from, in words ("PawnIO").
     pub source: Option<String>,
 }
 
@@ -73,14 +73,14 @@ impl DimmTemps {
 pub struct Storage {
     /// The hottest NVMe disk's temperature.
     pub temp_c: Option<f64>,
-    /// Where the temperature came from ("Windows 저장장치 드라이버", "HWiNFO").
+    /// Where the temperature came from ("Windows 저장장치 드라이버").
     pub temp_source: Option<String>,
     /// How many disks gave a value, or why it is N/A.
     pub temp_detail: Option<String>,
     pub read_mbps: Option<f64>,
 }
 
-/// Thermal Grizzly WireView Pro II as HWiNFO shows it (read only). Measures only the 12V-2x6 connector; never added to
+/// Thermal Grizzly WireView Pro II (demo data only: the port has no real source for it). Measures only the 12V-2x6 connector; never added to
 /// or substituted for the NVML board power.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WireView {
@@ -92,9 +92,9 @@ pub struct WireView {
     pub cable_rating_w: Option<i64>,
     /// Currents of the six 12 V pins P1..P6 (empty when not read).
     pub pins_a: Vec<f64>,
-    /// HWiNFO's measurement count for these values (continuity of the pin warning).
+    /// The measurement count of these values (continuity of the pin warning).
     pub sample_id: Option<i64>,
-    /// The last consecutive measurements' pin sets as HWiNFO gave them, oldest first (at most three).
+    /// The last consecutive measurements' pin sets, oldest first (at most three).
     pub pin_run: Option<Vec<Vec<f64>>>,
 }
 
@@ -150,12 +150,11 @@ pub const SYSTEM_SOURCE: &str = "Windows CPU·RAM";
 pub const WDDM_SOURCE: &str = "WDDM 프로세스 GPU 메모리";
 pub const DISK_SOURCE: &str = "디스크 읽기(PDH)";
 pub const IDENTITY_SOURCE: &str = "프로세스 식별";
-pub const HWINFO_SOURCE: &str = "HWiNFO REST";
 pub const STORAGE_SOURCE: &str = "Windows 저장장치 온도(NVMe)";
 
 /// Where a source stands in IRON's list.
 pub fn source_order(name: &str) -> usize {
-    [NVML_SOURCE, SYSTEM_SOURCE, WDDM_SOURCE, DISK_SOURCE, IDENTITY_SOURCE, HWINFO_SOURCE, STORAGE_SOURCE].iter().position(|n| *n == name).unwrap_or(usize::MAX)
+    [NVML_SOURCE, SYSTEM_SOURCE, WDDM_SOURCE, DISK_SOURCE, IDENTITY_SOURCE, STORAGE_SOURCE].iter().position(|n| *n == name).unwrap_or(usize::MAX)
 }
 
 /// How a source is doing, for the diagnostics list (IRON's SourceStatus: name, state, detail).

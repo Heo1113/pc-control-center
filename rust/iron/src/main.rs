@@ -10,7 +10,6 @@
 //!   iron.exe --tab processes      start on a tab (overview, processes, trends, power, devices, settings)
 //!   iron.exe --layout half        start layout for this run (viewer, half, full)
 //!   iron.exe --settings-dir DIR   keep settings.json in DIR
-//!   iron.exe --hwinfo-url URL|off HWiNFO REST (loopback only; default http://127.0.0.1:8764/)
 //!   iron.exe --external-devices on|off   show or hide the power and devices tabs for this run
 //!   iron.exe --exit-after N                       smoke test: run as usual, close after N s, report faults on stderr
 //!   iron.exe --screenshot F.bmp [--tab T [--diagnostics] | --popup] [--hover X,Y] [--size 1100x820] [--dpi 96]   draw once to a BMP file and exit (no window)
@@ -22,8 +21,6 @@ mod collector;
 #[cfg(windows)]
 mod disks;
 mod flux;
-mod hwinfo;
-mod hwmodel;
 mod identity;
 #[cfg(windows)]
 mod identity_win;
@@ -94,8 +91,6 @@ pub struct Options {
     pub diagnostics: bool,
     /// Screenshot with the pointer resting at this DIP: the highlight and the tooltip there.
     pub hover: Option<(i32, i32)>,
-    /// HWiNFO REST address, or "off" (default http://127.0.0.1:8764/).
-    pub hwinfo_url: Option<String>,
     /// `--cpu-pawnio`: the Ryzen's Tctl/Tdie and package power through PawnIO (administrator; IRON-DIMM.cmd).
     pub cpu_pawnio: bool,
     /// `--ram-pawnio N`: also N DIMM temperatures (1–4; implies --cpu-pawnio).
@@ -145,7 +140,12 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                 let (x, y) = v.split_once(',').ok_or("--hover needs X,Y")?;
                 o.hover = Some((x.parse().map_err(|_| "bad --hover")?, y.parse().map_err(|_| "bad --hover")?));
             }
-            "--hwinfo-url" => o.hwinfo_url = Some(next("a loopback URL or off")?),
+            // the WPF IRON-DIMM.cmd passes "off"; there is no HWiNFO reader here to switch on
+            "--hwinfo-url" => {
+                if !next("off")?.eq_ignore_ascii_case("off") {
+                    return Err("--hwinfo-url: only off (this IRON does not read HWiNFO)".into());
+                }
+            }
             "--cpu-pawnio" => o.cpu_pawnio = true,
             "--ram-pawnio" => {
                 let v: usize = next("1..4")?.parse().map_err(|_| "--ram-pawnio needs 1..4")?;

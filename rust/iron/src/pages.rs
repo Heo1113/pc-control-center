@@ -245,7 +245,7 @@ fn general(f: &mut Flow, v: &View, out: &mut Output) {
     f.note("시작 프로그램 등록은 지원하지 않습니다 (IRON은 레지스트리·작업 스케줄러를 바꾸지 않음)", 8.0);
     f.divider(12.0, 12.0);
     f.numeric(Field::Interval, v, out);
-    f.note("화면을 다시 그리는 간격입니다. 센서는 각자 주기로 읽습니다 (GPU·Windows 1초, 프로세스 메모리 2초, HWiNFO 1초). 그래프는 이 값과 관계없이 최근 60초입니다.", 6.0);
+    f.note("화면을 다시 그리는 간격입니다. 센서는 각자 주기로 읽습니다 (GPU·Windows 1초, 프로세스 메모리 2초, CPU 온도 1초). 그래프는 이 값과 관계없이 최근 60초입니다.", 6.0);
     f.divider(14.0, 14.0);
     f.title("Antec FLUX PRO");
     f.switch("케이스에 CPU · GPU 00 온도 표시", s.flux_enabled, 0.0, v.flux_available.then_some(Hit::Setting(SettingAction::Flux)));
@@ -342,8 +342,8 @@ fn diagnostics(f: &mut Flow, v: &View) {
     f.y += 4.0;
     f.note("GPU 온도·사용률·VRAM·보드 전력·클럭: NVIDIA 드라이버(NVML)에서 읽습니다. 값이 없으면 N/A로 표시합니다.", 0.0);
     f.note("CPU 사용률·RAM: Windows 성능 카운터에서 읽습니다.", 3.0);
-    f.note("CPU 온도·패키지 전력: HWiNFO(REST)가 실행 중일 때만 읽습니다. 없으면 N/A로 표시합니다.", 3.0);
-    f.note("SSD 온도: Windows 저장장치 드라이버(NVMe)에서 먼저 읽고, 없으면 HWiNFO(REST) 값을 씁니다.", 3.0);
+    f.note("CPU 온도·패키지 전력: PawnIO로 읽습니다(IRON-DIMM.cmd, 관리자 권한). 없으면 N/A로 표시합니다.", 3.0);
+    f.note("SSD 온도: Windows 저장장치 드라이버(NVMe)에서 읽습니다. 없으면 N/A로 표시합니다.", 3.0);
     f.note("프로세스별 GPU 메모리: Windows GPU 성능 카운터에서 읽습니다. GPU 카드의 VRAM 값과 합산하지 않습니다.", 3.0);
     f.switch("소프트웨어 어댑터(Microsoft Basic Render 등) 프로세스도 표시", v.settings.show_software_adapter, 10.0, Some(Hit::Setting(SettingAction::ShowSoftware)));
     f.para("설정 파일", LABEL, f.m.small, INK_MUTED, 14.0, None);
@@ -913,7 +913,7 @@ fn wireview_panel(f: &mut Flow, t: &DeviceTexts) {
     }
     f.y += h + 10.0;
     f.divider(6.0, 12.0);
-    f.para("공식 WireView2가 장치 기록과 보호를 계속 담당합니다. IRON은 HWiNFO에 표시된 값만 읽습니다.", MONO, m.small, INK_MUTED, 0.0, None);
+    f.para("공식 WireView2가 장치 기록과 보호를 계속 담당합니다. IRON은 실측에서 WireView 값을 읽지 않습니다.", MONO, m.small, INK_MUTED, 0.0, None);
 }
 
 /// The devices page in the body (x, y, w, h): the two device panels side by side (stacked when narrow), and the footnote.

@@ -2,10 +2,9 @@
 //! time) and per-process GPU memory (the WDDM performance counters "GPU Process Memory"). Every reader reports why it
 //! has no value instead of showing zero.
 
-use crate::disks::{cpu_name, disk_inventory, DiskRead, NvmeWorker};
-use crate::hwinfo::{HwInfo, State as HwState};
+use crate::disks::{cpu_name, DiskRead, NvmeWorker};
 use crate::model::{
-    short_cpu_name, source_order, CpuSensors, GpuReading, Snapshot, SourceRow, SourceState, DISK_SOURCE, HWINFO_SOURCE, IDENTITY_SOURCE, NVML_SOURCE,
+    short_cpu_name, source_order, GpuReading, Snapshot, SourceRow, SourceState, DISK_SOURCE, IDENTITY_SOURCE, NVML_SOURCE,
     STORAGE_SOURCE, SYSTEM_SOURCE, WDDM_SOURCE,
 };
 use crate::storage::ssd_temperature;
@@ -46,31 +45,17 @@ pub struct Sensors {
     cpu_name: Option<String>,
     disk: Result<DiskRead, String>,
     nvme: NvmeWorker,
-    hwinfo: Result<HwInfo, String>,
     external: std::sync::Arc<std::sync::atomic::AtomicBool>,
     usb: Option<(Instant, Option<Vec<bool>>)>,
     /// Process identity, started the first time the process table is read.
     identity: Option<crate::identity_win::Resolver>,
-    /// PawnIO CPU (and DIMM) reader: its values replace HWiNFO's CPU values.
+    /// PawnIO CPU (and DIMM) reader: the only source of the CPU temperature and package power.
     pawnio: Option<crate::pawnio::Reader>,
 }
 
-impl SensorOptions {
-    pub fn from_url(url: Option<&str>) -> SensorOptions {
-        let hwinfo = match url {
-            Some(u) if u.eq_ignore_ascii_case("off") => Err("사용 안 함".to_string()),
-            Some(u) => crate::hwinfo::parse_base(u),
-            None => crate::hwinfo::parse_base("http://127.0.0.1:8764/"),
-        };
-        SensorOptions { hwinfo, external: Default::default(), pawnio: None }
-    }
-}
-
 /// What the readers are told at start.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SensorOptions {
-    /// The HWiNFO REST address (loopback only), or why it is not used ("off" or a refused address).
-    pub hwinfo: Result<std::net::SocketAddr, String>,
     /// Whether the external devices are shown: only then is the USB device list scanned (read only).
     pub external: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// `--cpu-pawnio` (Some(0)) or `--ram-pawnio N` (Some(N)): the CPU and DIMM readers of IRON-DIMM.cmd.
@@ -90,7 +75,6 @@ impl Sensors {
             cpu_name: cpu_name().as_deref().and_then(short_cpu_name),
             disk: DiskRead::open(),
             nvme: NvmeWorker::start(),
-            hwinfo: o.hwinfo.clone().map(|addr| HwInfo::start(addr, Duration::from_secs(1), Box::new(disk_inventory))),
             external: o.external.clone(),
             usb: None,
             identity: None,
@@ -137,30 +121,6 @@ impl Sensors {
         let system = if s.cpu_pct.is_none() && s.ram_total == 0 { SourceState::Unavailable } else { SourceState::Live };
         s.sources.push(SourceRow { name: SYSTEM_SOURCE, state: system, text: String::new() });
 
-        // HWiNFO (CPU temperature and package power, NVMe fallback, WireView): its own thread, read here
-        let hw = match &self.hwinfo {
-            Ok(h) => {
-                h.set_interval(if with_processes { Duration::from_secs(1) } else { Duration::from_secs(5) });
-                let (values, state, detail) = h.read();
-                let mut text = detail;
-                if let Some(v) = &values {
-                    for (label, st, why) in &v.mapping {
-                        text += &format!("\n{label}: {st}{}", why.as_ref().filter(|_| st != "OK").map(|w| format!(" — {w}")).unwrap_or_default());
-                    }
-                }
-                s.sources.push(SourceRow { name: HWINFO_SOURCE, state: hwinfo_state(state), text });
-                values
-            }
-            Err(why) => {
-                s.sources.push(SourceRow { name: HWINFO_SOURCE, state: SourceState::Off, text: why.clone() });
-                None
-            }
-        };
-        if let Some(v) = &hw {
-            s.cpu = CpuSensors { tctl_c: v.tctl_c, package_power_w: v.package_w, source: Some(if v.synthetic { "HWiNFO (합성 시험 데이터)".into() } else { "HWiNFO".into() }) };
-            s.wireview = v.wireview.clone();
-            s.mock = s.mock || v.synthetic;
-        }
         if let Some(p) = &self.pawnio {
             p.set_background(!with_processes);
             p.apply(&mut s, Instant::now());
@@ -182,7 +142,7 @@ impl Sensors {
         s.storage.read_mbps = self.disk.as_mut().ok().and_then(|d| d.read());
         self.nvme.set_shown(with_processes);
         let nvme = self.nvme.latest();
-        let (c, source, detail) = ssd_temperature(nvme.as_ref(), hw.as_ref().and_then(|v| v.nvme_max_c), hw.is_some());
+        let (c, source, detail) = ssd_temperature(nvme.as_ref());
         (s.storage.temp_c, s.storage.temp_source, s.storage.temp_detail) = (c, source, Some(detail));
         s.sources.push(match &nvme {
             Some(r) => {
@@ -285,18 +245,6 @@ impl Sensors {
         let total = now.1.checked_sub(prev.1)?;
         let idle = now.0.checked_sub(prev.0)?;
         (total > 0).then(|| ((1.0 - idle as f64 / total as f64) * 100.0).clamp(0.0, 100.0) as f32)
-    }
-}
-
-fn hwinfo_state(s: HwState) -> SourceState {
-    match s {
-        HwState::Off => SourceState::Off,
-        HwState::Connecting => SourceState::Connecting,
-        HwState::Live => SourceState::Live,
-        HwState::Synthetic => SourceState::Synthetic,
-        HwState::Stale => SourceState::Stale,
-        HwState::Offline => SourceState::Offline,
-        HwState::Unavailable => SourceState::Unavailable,
     }
 }
 

@@ -1,15 +1,14 @@
 //! Windows readers beyond the GPU: the processor name (registry), the disk read rate (PDH) and the NVMe temperature
 //! (storage driver, on a thread of its own so a driver call that does not return never holds up the samples).
 
-use crate::hwmodel::{DiskInfo, DiskInventory};
-use crate::storage::{parse_device, parse_device_with_serial, parse_temperature, win32_reason, NvmeDisk, NvmeReading, BUS_TYPE_NVME, STORAGE_DEVICE_TEMPERATURE_PROPERTY};
+use crate::storage::{parse_device, parse_temperature, win32_reason, NvmeDisk, NvmeReading, BUS_TYPE_NVME, STORAGE_DEVICE_TEMPERATURE_PROPERTY};
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_FILE_NOT_FOUND, INVALID_HANDLE_VALUE};
-use windows_sys::Win32::Storage::FileSystem::{CreateFileW, GetLogicalDrives, FILE_SHARE_READ, FILE_SHARE_WRITE, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, OPEN_EXISTING};
+use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
 use windows_sys::Win32::System::IO::DeviceIoControl;
 use windows_sys::Win32::System::Ioctl::IOCTL_STORAGE_QUERY_PROPERTY;
 use windows_sys::Win32::System::Performance::{
@@ -226,65 +225,4 @@ impl Drop for NvmeWorker {
             }
         }
     }
-}
-
-/// The Windows disk list for matching HWiNFO drive groups: number, model, serial (matching only), bus and drive letters.
-pub fn disk_inventory() -> DiskInventory {
-    let mut disks = Vec::new();
-    for n in 0..32u32 {
-        let path = wide(&format!(r"\\.\PhysicalDrive{n}"));
-        // SAFETY: a NUL-terminated path; the handle is checked and closed.
-        let h = unsafe { CreateFileW(path.as_ptr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, 0, null_mut()) };
-        if h == INVALID_HANDLE_VALUE {
-            continue;
-        }
-        let mut buf = [0u8; 1024];
-        // SAFETY: h is open until CloseHandle.
-        let (model, serial, bus) = match unsafe { query_property(h, 0, &mut buf) } {
-            Ok(got) if got >= 32 => parse_device_with_serial(&buf[..got]),
-            _ => (None, None, None),
-        };
-        // SAFETY: opened above.
-        unsafe { CloseHandle(h) };
-        disks.push(DiskInfo { number: Some(n as i64), model, friendly_name: None, serial, bus_type: bus.map(|b| b as i64), letters: Vec::new() });
-    }
-    // drive letters by the disks their extents are on (a spanned volume lists every disk)
-    // SAFETY: no arguments.
-    let mask = unsafe { GetLogicalDrives() };
-    for i in 0..26u32 {
-        if mask & (1 << i) == 0 {
-            continue;
-        }
-        let letter = char::from(b'A' + i as u8);
-        let path = wide(&format!(r"\\.\{letter}:"));
-        // SAFETY: as above.
-        let h = unsafe { CreateFileW(path.as_ptr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, 0, null_mut()) };
-        if h == INVALID_HANDLE_VALUE {
-            continue;
-        }
-        let mut buf = [0u8; 1024];
-        let mut got = 0u32;
-        // SAFETY: an output buffer with its size; no input.
-        let ok = unsafe { DeviceIoControl(h, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, null(), 0, buf.as_mut_ptr().cast(), buf.len() as u32, &mut got, null_mut()) };
-        // SAFETY: opened above.
-        unsafe { CloseHandle(h) };
-        if ok == 0 || got < 8 {
-            continue;
-        }
-        // VOLUME_DISK_EXTENTS: count at 0, DISK_EXTENT (24 bytes, DiskNumber first) from offset 8
-        let count = u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]) as usize;
-        for e in 0..count {
-            let o = 8 + e * 24;
-            if o + 4 > got as usize {
-                break;
-            }
-            let disk = u32::from_le_bytes([buf[o], buf[o + 1], buf[o + 2], buf[o + 3]]) as i64;
-            if let Some(d) = disks.iter_mut().find(|d| d.number == Some(disk))
-                && !d.letters.contains(&letter.to_string())
-            {
-                d.letters.push(letter.to_string());
-            }
-        }
-    }
-    DiskInventory { disks, error: None }
 }

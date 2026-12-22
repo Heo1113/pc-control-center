@@ -1586,6 +1586,18 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 info.ptMinTrackSize = POINT { x: 720 * dpi / 96, y: 560 * dpi / 96 }; // IRON's MinWidth and MinHeight
                 0
             }
+            // Windows shuts down, restarts or signs out: it ends the process without WM_DESTROY. Stop every reader now, so no
+            // PawnIO transfer (CPU registers, SMBus) is under way when the board resets (ASRock FAQ 544: 0d on AM5).
+            WM_ENDSESSION if wparam != 0 => {
+                let readers = with_app(|a| {
+                    a.flux_available = false;
+                    (a.flux.take(), a.collector.take())
+                });
+                KillTimer(hwnd, SAVE_TIMER);
+                with_app(App::save);
+                drop(readers); // waits for the reader threads
+                0
+            }
             WM_DESTROY => {
                 close_popup();
                 KillTimer(hwnd, SAVE_TIMER);
@@ -1791,8 +1803,7 @@ pub fn run(o: Options) -> i32 {
         }
         Shell_NotifyIconW(NIM_ADD, &tray_data(hwnd, tray_icon, "IRON"));
         let target = hwnd as usize; // a window handle may be posted to from any thread
-        let mut sensor_options = SensorOptions::from_url(o.hwinfo_url.as_deref());
-        sensor_options.pawnio = o.cpu_pawnio.then_some(o.ram_dimms);
+        let sensor_options = SensorOptions { pawnio: o.cpu_pawnio.then_some(o.ram_dimms), ..Default::default() };
         with_app(|a| {
             // as IRON: with PawnIO the USB device list is never scanned, whatever the external devices setting
             if !o.cpu_pawnio {
@@ -1858,8 +1869,7 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         }
         last
     } else {
-        let mut options = SensorOptions::from_url(o.hwinfo_url.as_deref());
-        options.pawnio = o.cpu_pawnio.then_some(o.ram_dimms);
+        let options = SensorOptions { pawnio: o.cpu_pawnio.then_some(o.ram_dimms), ..Default::default() };
         let mut sensors = Sensors::new(&options);
         let mut last = Snapshot::default();
         for i in 0..3 {

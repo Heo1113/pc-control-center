@@ -173,7 +173,7 @@ fn host(s: &Snapshot, i: usize) -> Option<String> {
         _ if s.mock => String::new(),
         _ => {
             let from = s.storage.temp_source.as_ref().map_or_else(
-                || "온도: Windows 저장장치 드라이버(NVMe)와 HWiNFO 모두 값을 주지 않았습니다 (N/A)".into(),
+                || "온도: Windows 저장장치 드라이버(NVMe)가 값을 주지 않았습니다 (N/A)".into(),
                 |f| format!("온도: {f}에서 읽은 NVMe 중 가장 높은 값"),
             );
             let detail = s.storage.temp_detail.as_ref().filter(|d| !d.is_empty()).map_or(String::new(), |d| format!(" ({d})"));
