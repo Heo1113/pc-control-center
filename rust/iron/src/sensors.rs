@@ -8,7 +8,7 @@ use crate::model::{
     STORAGE_SOURCE, SYSTEM_SOURCE, WDDM_SOURCE,
 };
 use crate::storage::ssd_temperature;
-use crate::wddm::{compose, luid, merge_engines, merge_memory, sort_rows, AdapterInfo, Luid};
+use crate::wddm::{compose, luid, merge_engines, is_listed, merge_memory, sort_rows, AdapterInfo, Luid};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
@@ -199,11 +199,11 @@ impl Sensors {
         }
         let names = &mut self.names;
         // from the system's process list: a protected or another user's process cannot be opened, but is named there
-        if memory.iter().any(|p| !names.contains_key(&p.pid)) && let Some(all) = crate::identity_win::process_names() {
-            for p in &memory {
-                if let Some(n) = all.get(&p.pid) {
-                    names.insert(p.pid, n.clone());
-                }
+        // (read only when a process that gets a row has no name yet: the list is long, and most GPU processes get no row)
+        let unnamed: Vec<u32> = memory.iter().filter(|p| is_listed(p) && !names.contains_key(&p.pid)).map(|p| p.pid).collect();
+        if !unnamed.is_empty() && let Some(all) = crate::identity_win::process_names() {
+            for pid in unnamed {
+                names.insert(pid, all.get(&pid).cloned().unwrap_or_else(|| format!("PID {pid}")));
             }
         }
         let mut rows = compose(&memory, &self.adapters, engines.as_ref(), |pid| names.get(&pid).cloned().unwrap_or_else(|| format!("PID {pid}")));
