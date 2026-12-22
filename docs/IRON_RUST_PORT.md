@@ -75,9 +75,10 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
   꽂힌 GPU는 IRON 모의처럼 데모에서만 GPU 00으로 두고, 실측에서는 IRON 2단계처럼 "연결 GPU 미확인"으로 둡니다.
 - **접근성**: WPF는 화면 요소를 UI Automation에 자동으로 내보냅니다. Rust 판은 창마다 IAccessible 하나로 단추·행·글자를 평평한 목록으로
   내보내며(`acc.rs`), 화면 낭독기나 자동화 도구가 물을 때만 만듭니다. 키보드 포커스 위치는 알리지 않습니다.
-- **글자 폭·굵기**: GDI의 정수 글자 폭 때문에 줄바꿈 위치가 WPF와 달라지는 문단이 있습니다. 줄바꿈 규칙(공백 뒤, 한글 음절
-  사이)과 SemiBold 한글을 설치된 가장 가까운 굵기(맑은 고딕 Bold가 있으면 굵게, 없으면 보통)로 그리는 것은 WPF의 글꼴 선택을 따랐고, 하단 상태줄의 "모의"는 WPF 화면처럼 굵게 그립니다.
-  숫자 입력 칸의 크기와 글자 위치는 WPF 스크린샷에서 잰 값입니다.
+- **글자**: WPF가 고르는 글꼴·굵기와 줄 높이를 그대로 계산합니다. SemiBold·Medium은 `Segoe UI Semibold` 같은 SemiBold 글꼴로, 한글은 설치된
+  맑은 고딕 가운데 가장 가까운 굵기로 그리고(600은 Bold), 한글 사이 공백은 첫 글꼴의 폭을 씁니다. Cascadia Mono와 Bahnschrift의 줄 높이는 GDI
+  값이 아니라 WPF처럼 글꼴의 typographic 값에서 구합니다(CI의 "Font metrics" 단계가 WPF 값을 출력합니다). CI 화면(100 %)에서 잰 글자 위치는
+  WPF와 1픽셀 안에서 같습니다. 숫자 입력 칸의 크기는 WPF 스크린샷에서 잰 값입니다.
 - **마우스 동작**: 강조(hover), 손 모양 포인터, 도구 설명(tooltip), 추세 그래프를 끌어 시점 고르기는 IRON의 스타일과 문구를 옮겼습니다.
   도구 설명은 WPF 기본값처럼 1초 뒤에 포인터 아래에 뜨고, 100 ms 안에 옮겨 가면 바로 다음 것이 뜨며, 클릭·키·휠에 닫힙니다. 문구는
   뜨기 직전에만 만듭니다(`rust/iron/src/tips.rs`).
