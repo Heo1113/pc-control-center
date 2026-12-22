@@ -37,7 +37,7 @@
             <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,12" />
             <v:NumericField DataContext="{Binding IntervalMs}" />
             <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0"
-                       Text="화면을 다시 그리는 간격입니다. 센서는 각자 주기로 읽습니다 (GPU·Windows 1초, 프로세스 메모리 2초, HWiNFO 1초). 그래프는 이 값과 관계없이 최근 60초입니다." />
+                       Text="화면을 다시 그리는 간격입니다. 센서는 각자 주기로 읽습니다 (GPU·Windows 1초, 프로세스 메모리 2초, CPU 온도 1초). 그래프는 이 값과 관계없이 최근 60초입니다." />
             <Rectangle Style="{StaticResource Iron.Divider}" Margin="0,14" />
             <TextBlock Text="Antec FLUX PRO" Style="{StaticResource SectionTitle}" />
             <CheckBox Style="{StaticResource Iron.Switch}" IsChecked="{Binding FluxEnabled}" IsEnabled="{Binding FluxAvailable}">
@@ -116,8 +116,8 @@
             <TextBlock Text="측정 방식" Style="{StaticResource Key}" Margin="0,14,0,4" />
             <TextBlock Style="{StaticResource Note}" Text="GPU 온도·사용률·VRAM·보드 전력·클럭: NVIDIA 드라이버(NVML)에서 읽습니다. 값이 없으면 N/A로 표시합니다." />
             <TextBlock Style="{StaticResource Note}" Margin="0,3,0,0" Text="CPU 사용률·RAM: Windows 성능 카운터에서 읽습니다." />
-            <TextBlock Style="{StaticResource Note}" Margin="0,3,0,0" Text="CPU 온도·패키지 전력: HWiNFO(REST)가 실행 중일 때만 읽습니다. 없으면 N/A로 표시합니다." />
-            <TextBlock Style="{StaticResource Note}" Margin="0,3,0,0" Text="SSD 온도: Windows 저장장치 드라이버(NVMe)에서 먼저 읽고, 없으면 HWiNFO(REST) 값을 씁니다." />
+            <TextBlock Style="{StaticResource Note}" Margin="0,3,0,0" Text="CPU 온도·패키지 전력: IRON-DIMM.cmd로 실행하면 PawnIO(관리자 권한)로, 일반 실행에서는 HWiNFO(REST)로 읽습니다. 없으면 N/A로 표시합니다." />
+            <TextBlock Style="{StaticResource Note}" Margin="0,3,0,0" Text="SSD 온도: Windows 저장장치 드라이버(NVMe)에서 먼저 읽고, 없으면 HWiNFO(REST) 값을 씁니다. IRON-DIMM.cmd로 실행하면 HWiNFO는 쓰지 않습니다." />
             <TextBlock Style="{StaticResource Note}" Margin="0,3,0,0" Text="프로세스별 GPU 메모리: Windows GPU 성능 카운터에서 읽습니다. GPU 카드의 VRAM 값과 합산하지 않습니다." />
             <CheckBox Style="{StaticResource Iron.Switch}" IsChecked="{Binding Processes.ShowSoftwareAdapter}" Margin="0,10,0,0">
               <TextBlock Text="소프트웨어 어댑터(Microsoft Basic Render 등) 프로세스도 표시" TextWrapping="Wrap" />
