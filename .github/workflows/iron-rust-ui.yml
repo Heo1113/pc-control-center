@@ -168,10 +168,38 @@ jobs:
       - name: Package the Rust IRON (iron.exe, IRON-DIMM.cmd, PawnIO module licence)
         run: |
           $pkg = New-Item -ItemType Directory -Force -Path dist/iron-rust
-          Copy-Item rust/iron/target/release/iron.exe, rust/iron/IRON-DIMM.cmd $pkg
+          Copy-Item rust/iron/target/release/iron.exe, rust/iron/IRON-DIMM.cmd, rust/iron/IRON-AutoStart.cmd, rust/iron/autostart.ps1 $pkg
           New-Item -ItemType Directory -Force -Path "$pkg/pawnio" | Out-Null
           Copy-Item rust/iron/pawnio/COPYING, rust/iron/pawnio/README.md "$pkg/pawnio"
           Get-ChildItem $pkg -Recurse | ForEach-Object { "{0}  {1:N0}" -f $_.FullName.Substring($pkg.FullName.Length + 1), $_.Length }
+
+      - name: Start with Windows (IRON-AutoStart.cmd registers, runs and removes the task)
+        run: |
+          $to = Join-Path $env:ProgramFiles 'IRON-Rust'
+          function Auto($arg) { cmd /c "dist\iron-rust\IRON-AutoStart.cmd $arg < nul" | Out-Host; if ($LASTEXITCODE) { throw "IRON-AutoStart.cmd $arg failed" } }
+          New-Item -ItemType Directory -Force dist/iron-rust/viewer-settings | Out-Null
+          Set-Content dist/iron-rust/viewer-settings/marker.txt 'mine'
+          try {
+            Auto '-On'
+            $t = Get-ScheduledTask -TaskName 'IRON Rust'
+            $x = Export-ScheduledTask -TaskName 'IRON Rust'; $x
+            if ($t.Principal.RunLevel -ne 'Highest' -or $t.Principal.LogonType -ne 'Interactive') { throw 'wrong rights' }
+            if ($t.Settings.ExecutionTimeLimit -ne 'PT0S' -or $t.Settings.DisallowStartIfOnBatteries -or $t.Settings.StopIfGoingOnBatteries) { throw 'the task would be stopped or held back' }
+            if ($t.Actions[0].Execute -ne "$to\iron.exe" -or -not (Test-Path "$to\viewer-settings\marker.txt")) { throw 'wrong files' }
+            $p = $null
+            foreach ($i in 1..15) { Start-Sleep 1; $p = Get-Process iron -ErrorAction SilentlyContinue | Where-Object Path -eq "$to\iron.exe"; if ($p) { break } }
+            if (-not $p) { (Get-ScheduledTaskInfo -TaskName 'IRON Rust').LastTaskResult; throw 'the task did not start IRON' }
+            "started by the task: priority $($p.PriorityClass), $([Math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB"
+            Stop-Process -Id $p.Id -Force; $p.WaitForExit()
+            Set-Content "$to\viewer-settings\marker.txt" 'kept'
+            Auto '-On' # an update: the settings already there stay
+            if ((Get-Content "$to\viewer-settings\marker.txt") -ne 'kept') { throw 'the settings were overwritten' }
+            Auto '-Off'
+            if (Get-ScheduledTask -TaskName 'IRON Rust' -ErrorAction SilentlyContinue) { throw 'the task is still there' }
+          } finally {
+            Get-Process iron -ErrorAction SilentlyContinue | Stop-Process -Force
+            Remove-Item -Recurse -Force dist/iron-rust/viewer-settings
+          }
 
       - name: Upload the Rust IRON
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

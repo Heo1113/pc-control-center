@@ -52,6 +52,10 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
 - **HWiNFO를 쓰지 않음(2026-12-22 사용자 요청)**: ASRock AM5 보드에서 재시작할 때 0d로 멈추는 문제를 피하려고 HWiNFO 연결을 뺐습니다.
   CPU 온도·전력은 PawnIO, SSD 온도는 Windows 드라이버에서만 읽고, WireView 실측값은 읽는 경로가 없습니다. `--hwinfo-url off`는 기존
   스크립트를 위해 받기만 하고, 주소를 주면 오류로 끝납니다. WPF IRON은 바꾸지 않았습니다.
+- **부팅할 때 켜기(2026-12-22 사용자 요청)**: IRON은 등록 기능이 없고, 이식본은 `IRON-AutoStart.cmd`(관리자 권한)로 켜고 끕니다. 프로그램을
+  `C:\Program Files\IRON-Rust`로 복사하고(관리자 권한으로 켜지는 파일을 일반 권한 프로그램이 바꾸지 못하게) 작업 스케줄러에 "IRON Rust"를
+  등록합니다: 이 사용자가 로그인하면 5초 뒤 가장 높은 권한으로, `IRON-DIMM.cmd`와 같은 옵션에 `--tray`를 더해 시작. 프로그램 자체는
+  레지스트리·작업 스케줄러를 바꾸지 않습니다. 작업 표시줄보다 먼저 켜져도 트레이 아이콘은 표시될 때까지 다시 등록합니다.
 - **Windows 종료·재시작**: ASRock FAQ 544는 AM5에서 하드웨어 모니터링 프로그램이 켜진 채 재시작하면 0d로 멈출 수 있다고 안내합니다.
   PawnIO로 읽는 IRON도 여기에 해당하므로, `WM_ENDSESSION`을 받으면 센서 스레드와 FLUX 송신을 끝낸 뒤 응답합니다. 이전 이식본에는 이
   처리가 없었습니다. CI에서 신호를 보내 스레드가 끝나는 것을 확인합니다. 사용자 보고:

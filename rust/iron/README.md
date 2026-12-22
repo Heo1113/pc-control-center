@@ -40,6 +40,7 @@ WireView Pro II의 실측값(HWiNFO를 빼면서 읽는 경로가 없어졌습�
 .\iron.exe --tray                  # 트레이로 시작 (--minimized 같음)
 .\iron.exe --demo                  # 모의 데이터 (--source mock 같음)
 .\iron.exe --tab processes --layout half --settings-dir D:\iron-settings --external-devices on
+.\IRON-AutoStart.cmd                # 관리자 권한: 부팅(로그인)할 때 켜기 / 끄기
 .\IRON-DIMM.cmd                    # 관리자 권한: CPU·램 온도(PawnIO)까지
 .\iron.exe --screenshot shot.bmp [--tab T | --popup] [--size 1100x820] [--dpi 96]   # 창 없이 한 장 그려 저장
 .\iron.exe --exit-after 20         # 스모크 시험: 20초 뒤 정상 종료, 패닉·예외 위치를 stderr로 기록

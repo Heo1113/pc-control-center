@@ -113,6 +113,8 @@ struct App {
     /// What the icon shows: the dot, and whether it is the one for a light taskbar.
     tray_look: (StatusKind, bool),
     hint_shown: bool,
+    /// Windows took the icon; at sign-in the taskbar may not be there yet, then every sample tries again.
+    tray_added: bool,
     taskbar_created: u32,
     settings: Settings,
     store: Store,
@@ -438,6 +440,15 @@ unsafe fn hide_to_tray(hwnd: HWND) {
     }
 }
 
+/// Changes the icon, or adds it when the taskbar does not have it.
+unsafe fn put_tray(hwnd: HWND, icon: HICON, tip: &str) {
+    unsafe {
+        let data = tray_data(hwnd, icon, tip);
+        let added = Shell_NotifyIconW(NIM_MODIFY, &data) != 0 || Shell_NotifyIconW(NIM_ADD, &data) != 0;
+        with_app(|a| a.tray_added = added);
+    }
+}
+
 /// The notification area icon and its text follow the state and Windows' colour mode; nothing is sent while both stay.
 unsafe fn update_tray(hwnd: HWND, light: Option<bool>) {
     unsafe {
@@ -450,7 +461,7 @@ unsafe fn update_tray(hwnd: HWND, light: Option<bool>) {
             } else {
                 a.tip.clone()
             };
-            if look == a.tray_look && tip == a.tip {
+            if look == a.tray_look && tip == a.tip && a.tray_added {
                 return None;
             }
             let mut old = null_mut();
@@ -466,7 +477,7 @@ unsafe fn update_tray(hwnd: HWND, light: Option<bool>) {
         })
         .flatten();
         if let Some((icon, tip, old)) = changed {
-            Shell_NotifyIconW(NIM_MODIFY, &tray_data(hwnd, icon, &tip));
+            put_tray(hwnd, icon, &tip);
             if !old.is_null() {
                 DestroyIcon(old);
             }
@@ -1419,7 +1430,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         {
             // Explorer restarted: the icon must be added again
             if let Some((icon, tip)) = with_app(|a| (a.tray_icon, a.tip.clone())) {
-                Shell_NotifyIconW(NIM_ADD, &tray_data(hwnd, icon, &tip));
+                put_tray(hwnd, icon, &tip);
             }
             return 0;
         }
@@ -1807,6 +1818,7 @@ pub fn run(o: Options) -> i32 {
                 tray_icon,
                 tray_look,
                 hint_shown: false,
+                tray_added: false,
                 taskbar_created: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
                 prev_tab: if ui.tab == Tab::Trends { Tab::Overview } else { ui.tab },
                 ui,
@@ -1856,7 +1868,11 @@ pub fn run(o: Options) -> i32 {
         for field in crate::numeric::FIELDS {
             sync_field(field);
         }
-        Shell_NotifyIconW(NIM_ADD, &tray_data(hwnd, tray_icon, "IRON"));
+        put_tray(hwnd, tray_icon, "IRON");
+        if let Some(created) = with_app(|a| a.taskbar_created) {
+            // the taskbar runs without administrator rights: its message is held back from an elevated IRON unless let in
+            ChangeWindowMessageFilterEx(hwnd, created, MSGFLT_ALLOW, null_mut());
+        }
         let target = hwnd as usize; // a window handle may be posted to from any thread
         let sensor_options = SensorOptions { pawnio: o.cpu_pawnio.then_some(o.ram_dimms), ..Default::default() };
         with_app(|a| {
