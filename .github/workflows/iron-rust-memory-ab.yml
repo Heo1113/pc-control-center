@@ -41,9 +41,9 @@ jobs:
           $both = git rev-parse HEAD
           $all = @(@('old', '38e317d'), @('base', '376a780'), @('names', 'c98c3f40741d6d68c9438f3246ae93e7be287d30'), @('icons', '1a91bdb8454b751255862f8001a668383dc4e371'), @('both', $both))
           $list = foreach ($c in $all) {
-            git worktree add --detach "../src-$($c[0])" $c[1]
+            git worktree add --detach "../src-$($c[0])" $c[1] | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "no commit $($c[1])" }
-            cargo build --release --locked --manifest-path "../src-$($c[0])/rust/iron/Cargo.toml" --target-dir ../ab-target
+            cargo build --release --locked --manifest-path "../src-$($c[0])/rust/iron/Cargo.toml" --target-dir ../ab-target | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "build of $($c[0]) failed" }
             New-Item -ItemType Directory -Force "dist/ab/$($c[0])" | Out-Null
             Copy-Item ../ab-target/release/iron.exe "dist/ab/$($c[0])/iron.exe"
@@ -52,6 +52,8 @@ jobs:
           $t = ${{ matrix.turn }}
           $list = @($list[$t..4]) + @(if ($t) { $list[0..($t - 1)] })
           $list | ConvertTo-Json -Depth 4 | Set-Content dist/ab/candidates.json -Encoding utf8
+          if ($list.Count -ne 5 -or ($list | Where-Object { -not $_.label })) { throw 'the candidate list is wrong' }
+          $list.label -join ', '
           Get-ChildItem dist/ab -Recurse -Filter iron.exe | Get-FileHash | Format-Table Hash, Path -AutoSize | Out-String -Width 200
 
       - name: Demo screens are the same before and after
