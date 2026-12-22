@@ -1,0 +1,92 @@
+name: IRON Rust memory A/B
+
+# A test branch only: the window's memory with each fix alone and with both, next to the commit before them and 38e317d,
+# on the same runner. Four runners, each starting with another candidate.
+on:
+  push:
+    branches: [claude/project-thread-obefo9]
+    paths:
+      - .github/workflows/iron-rust-memory-ab.yml
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Windows - window memory per fix (runner ${{ matrix.turn }})
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        turn: [0, 1, 2, 3]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Tests with both fixes
+        if: matrix.turn == 0
+        run: |
+          cargo test --locked --manifest-path rust/iron/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed ($LASTEXITCODE)" }
+
+      - name: Build every candidate
+        run: |
+          $both = git rev-parse HEAD
+          $all = @(@('old', '38e317d'), @('base', '376a780'), @('names', 'c98c3f40741d6d68c9438f3246ae93e7be287d30'), @('icons', '1a91bdb8454b751255862f8001a668383dc4e371'), @('both', $both))
+          $list = foreach ($c in $all) {
+            git worktree add --detach "../src-$($c[0])" $c[1]
+            if ($LASTEXITCODE -ne 0) { throw "no commit $($c[1])" }
+            cargo build --release --locked --manifest-path "../src-$($c[0])/rust/iron/Cargo.toml" --target-dir ../ab-target
+            if ($LASTEXITCODE -ne 0) { throw "build of $($c[0]) failed" }
+            New-Item -ItemType Directory -Force "dist/ab/$($c[0])" | Out-Null
+            Copy-Item ../ab-target/release/iron.exe "dist/ab/$($c[0])/iron.exe"
+            [ordered]@{ label = $c[0]; exe = "$($c[0])/iron.exe"; args = @() }
+          }
+          $t = ${{ matrix.turn }}
+          $list = @($list[$t..4]) + @(if ($t) { $list[0..($t - 1)] })
+          $list | ConvertTo-Json -Depth 4 | Set-Content dist/ab/candidates.json -Encoding utf8
+          Get-ChildItem dist/ab -Recurse -Filter iron.exe | Get-FileHash | Format-Table Hash, Path -AutoSize | Out-String -Width 200
+
+      - name: Demo screens are the same before and after
+        if: matrix.turn == 0
+        run: |
+          $bad = 0
+          foreach ($tab in 'overview', 'processes', 'trends', 'power', 'devices', 'settings', 'popup') {
+            $h = foreach ($c in 'base', 'both') {
+              $to = "$env:RUNNER_TEMP\$c-$tab.bmp"
+              $what = if ($tab -eq 'popup') { @('--popup') } else { @('--tab', $tab) }
+              $p = Start-Process "dist/ab/$c/iron.exe" -ArgumentList (@('--demo') + $what + @('--screenshot', $to)) -Wait -PassThru
+              if ($p.ExitCode) { throw "$c ${tab}: exit $($p.ExitCode)" }
+              (Get-FileHash $to).Hash
+            }
+            "${tab}: $(if ($h[0] -eq $h[1]) { 'same' } else { $bad++; 'DIFFERENT' })"
+          }
+          if ($bad) { throw "$bad screen(s) differ" }
+
+      - name: Modules each window has loaded after 20 s
+        run: |
+          $mods = @{}
+          foreach ($c in 'old', 'base', 'names', 'icons', 'both') {
+            $p = Start-Process "dist/ab/$c/iron.exe" -PassThru
+            Start-Sleep 20
+            $p.Refresh()
+            $mods[$c] = @($p.Modules | ForEach-Object { $_.ModuleName.ToLower() } | Sort-Object -Unique)
+            "${c}: $($mods[$c].Count) modules"
+            Stop-Process -Id $p.Id -Force; $p.WaitForExit()
+          }
+          foreach ($c in 'old', 'names', 'icons', 'both') {
+            "base has, $c has not: $(($mods['base'] | Where-Object { $_ -notin $mods[$c] }) -join ', ')"
+          }
+
+      - name: Measure
+        run: ./tools/memory-baseline/Measure-Memory.ps1 -Config dist/ab/candidates.json -Minutes 3 -Rounds 2 -Out dist/ab-results
+
+      - name: Samples in the log
+        run: Import-Csv dist/ab-results/samples.csv | Group-Object Label, Round | ForEach-Object { "SAMPLES $($_.Name): $($_.Group.PrivateMb -join ' ')" }
