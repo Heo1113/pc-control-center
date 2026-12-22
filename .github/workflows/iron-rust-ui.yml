@@ -201,6 +201,25 @@ jobs:
           if ($p.HasExited) { $bad.Add('the window closed') } else { $p.Kill() }
           if ($bad.Count) { throw "mouse check: $($bad -join '; ')" }
 
+      - name: Font metrics (what WPF reports against what the font files say)
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName PresentationCore
+          function S($b, $o) { $v = $b[$o] * 256 + $b[$o + 1]; if ($v -gt 32767) { $v - 65536 } else { $v } }
+          foreach ($n in 'Bahnschrift', 'Cascadia Mono', 'Segoe UI', 'Malgun Gothic') {
+            $f = New-Object System.Windows.Media.FontFamily $n
+            "{0}: family baseline {1:N4}, line {2:N4}" -f $n, $f.Baseline, $f.LineSpacing
+            foreach ($w in 400, 500, 600, 700) {
+              $g = $null; $tf = New-Object System.Windows.Media.Typeface $f, ([System.Windows.FontStyles]::Normal), ([System.Windows.FontWeight]::FromOpenTypeWeight($w)), ([System.Windows.FontStretches]::Normal)
+              if ($tf.TryGetGlyphTypeface([ref]$g)) { "  {0}: {1} weight {2} sim {3}, baseline {4:N4}, height {5:N4}" -f $w, [IO.Path]::GetFileName($g.FontUri.LocalPath), $g.Weight, $g.StyleSimulations, $g.Baseline, $g.Height }
+            }
+            $b = [IO.File]::ReadAllBytes($g.FontUri.LocalPath); $t = @{}
+            for ($i = 0; $i -lt (S $b 4); $i++) { $o = 12 + 16 * $i; $t[[Text.Encoding]::ASCII.GetString($b, $o, 4)] = [int]([uint32]$b[$o + 8] * 16777216 + $b[$o + 9] * 65536 + $b[$o + 10] * 256 + $b[$o + 11]) }
+            $q = $t['OS/2']; $h = $t['hhea']
+            "  em {0}, selection 0x{1:x}, typo {2} {3} {4}, win {5} {6}, hhea {7} {8} {9}" -f (S $b ($t['head'] + 18)), (S $b ($q + 62)), (S $b ($q + 68)), (S $b ($q + 70)), (S $b ($q + 72)), (S $b ($q + 74)), (S $b ($q + 76)), (S $b ($h + 4)), (S $b ($h + 6)), (S $b ($h + 8))
+          }
+
       - name: Accessibility and caption of the live window (MSAA, UI Automation)
         if: ${{ !cancelled() }}
         run: |

@@ -28,8 +28,7 @@ const BAR_INSET: COLORREF = hex(0x993b0a);
 const BAR_LIGHT: COLORREF = hex(0xdddfd3);
 const BAR_DARK: COLORREF = hex(0x56614e);
 const BAR_DETAIL: COLORREF = hex(0xbfc6b6);
-// ProcessTrace: the marker at 21/255 and 62/255 over the inspector
-const TRACE_FILL: COLORREF = hex(0xd3cebe);
+// ProcessTrace: the marker at 62/255 over the inspector (the area under the line is drawn at 21/255)
 const TRACE_GRID: COLORREF = hex(0xc9b49e);
 
 const SCROLLBAR_RESERVE: f64 = 17.0; // SystemParameters.VerticalScrollBarWidth in ArrangeMatrix
@@ -626,7 +625,7 @@ fn trace(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, values: Option<&crate::m
             let mut area = run.clone();
             area.push((run[run.len() - 1].0, y + h));
             area.push((run[0].0, y + h));
-            ink.polygon(&area, TRACE_FILL, 255);
+            ink.polygon(&area, BAR_INSET, 21);
             ink.polyline(run, BAR_INSET, 1.75, false);
         }
         run.clear();
