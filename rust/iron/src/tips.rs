@@ -18,16 +18,14 @@ pub const SHARED: &str = "공유량은 물리 RAM 점유와 다릅니다.";
 pub const SLOT_DELTA: &str =
     "NVML 보드 전력 − WireView 12V-2x6 실측. WireView는 커넥터로 들어오는 전력만 재므로 PCIe 슬롯 전력(약 15~75 W)과 오차가 차이로 남습니다.";
 
-const GB: f64 = 1024.0 * 1024.0 * 1024.0;
-
 /// Fmt.Gb: "—" when the counter was not read.
 fn gb(b: Option<u64>) -> String {
-    b.map_or_else(|| "—".into(), |b| format!("{:.2} GB", b as f64 / GB))
+    b.map_or_else(|| "—".into(), |b| format!("{:.2} GB", crate::model::gb(b, 2)))
 }
 
 /// Fmt.Two, or N/A.
 fn two(b: Option<u64>) -> String {
-    b.map_or_else(|| "N/A".into(), |b| format!("{:.2}", b as f64 / GB))
+    b.map_or_else(|| "N/A".into(), |b| format!("{:.2}", crate::model::gb(b, 2)))
 }
 
 /// The tooltip of what lies under the pointer; None when IRON has none there.

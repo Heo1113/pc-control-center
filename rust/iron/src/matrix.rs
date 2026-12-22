@@ -102,7 +102,7 @@ impl Map {
     fn ratio(&self, index: i32, dedicated: Option<u64>) -> Option<f64> {
         let cap = *self.vram.get(usize::try_from(index).ok()?)?;
         let cap = cap.filter(|c| *c > 0.0 && c.is_finite())?;
-        let gb = dedicated? as f64 / (1024.0 * 1024.0 * 1024.0);
+        let gb = crate::model::gb(dedicated?, 2);
         (gb <= cap).then_some(gb / cap)
     }
 }

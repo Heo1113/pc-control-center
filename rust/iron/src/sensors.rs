@@ -15,14 +15,14 @@ use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 use windows_sys::core::GUID;
-use windows_sys::Win32::Foundation::{CloseHandle, FreeLibrary, FILETIME, HMODULE};
+use windows_sys::Win32::Foundation::{FreeLibrary, FILETIME, HMODULE};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
 use windows_sys::Win32::System::Performance::{
     PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhOpenQueryW, PdhRemoveCounter, PDH_FMT,
     PDH_FMT_COUNTERVALUE, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_FMT_LARGE, PDH_HCOUNTER, PDH_HQUERY, PDH_MORE_DATA,
 };
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-use windows_sys::Win32::System::Threading::{GetSystemTimes, OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows_sys::Win32::System::Threading::GetSystemTimes;
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -238,7 +238,15 @@ impl Sensors {
             self.read_adapters();
         }
         let names = &mut self.names;
-        let mut rows = compose(&memory, &self.adapters, engines.as_ref(), |pid| names.entry(pid).or_insert_with(|| image_name(pid)).clone());
+        // from the system's process list: a protected or another user's process cannot be opened, but is named there
+        if memory.iter().any(|p| !names.contains_key(&p.pid)) && let Some(all) = crate::identity_win::process_names() {
+            for p in &memory {
+                if let Some(n) = all.get(&p.pid) {
+                    names.insert(p.pid, n.clone());
+                }
+            }
+        }
+        let mut rows = compose(&memory, &self.adapters, engines.as_ref(), |pid| names.get(&pid).cloned().unwrap_or_else(|| format!("PID {pid}")));
         // what each process is (read on the identity thread; the executable name until it is known)
         let resolver = self.identity.get_or_insert_with(crate::identity_win::Resolver::start);
         for r in &mut rows {
@@ -289,29 +297,6 @@ fn hwinfo_state(s: HwState) -> SourceState {
         HwState::Stale => SourceState::Stale,
         HwState::Offline => SourceState::Offline,
         HwState::Unavailable => SourceState::Unavailable,
-    }
-}
-
-/// The program file name of a PID, or "PID n" when it cannot be opened (a protected or another user's process).
-fn image_name(pid: u32) -> String {
-    if pid == 4 {
-        return "System".into(); // the kernel's process has no image file to query
-    }
-    // SAFETY: the handle is checked and closed; the buffer length is passed in and updated by the call.
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if h.is_null() {
-            return format!("PID {pid}");
-        }
-        let mut buf = [0u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0;
-        CloseHandle(h);
-        if !ok {
-            return format!("PID {pid}");
-        }
-        let path = String::from_utf16_lossy(&buf[..len as usize]);
-        path.rsplit(['\\', '/']).next().unwrap_or(&path).to_string()
     }
 }
 

@@ -4,6 +4,7 @@
 
 use crate::ink::*;
 use crate::matrix::{self, Map};
+use crate::model::gb;
 use crate::procview::{self, Field, Sort};
 use crate::shell::{ACCENT, FG, INK, MARKER, MUTED, PAPER, RULE, SELECTED, SHADE};
 use crate::ui::{Hit, Tip, Ui};
@@ -85,11 +86,9 @@ pub struct Table {
     pub show_filters: bool,
 }
 
-const GB: f64 = 1024.0 * 1024.0 * 1024.0;
-
 pub fn table(snap: &crate::model::Snapshot, ui: &Ui, show_software: bool) -> Table {
     let names: Vec<String> = snap.gpus.iter().map(|g| crate::wddm::short_gpu_name(&g.name).unwrap_or_else(|| g.name.clone())).collect();
-    let vram: Vec<Option<f64>> = snap.gpus.iter().map(|g| g.mem_total.map(|b| b as f64 / GB)).collect();
+    let vram: Vec<Option<f64>> = snap.gpus.iter().map(|g| g.mem_total.map(|b| gb(b, 1))).collect();
     let map = Map::new(names, vram, &snap.procs);
     let show_filters = !procview::slots(&snap.procs).is_empty();
     let t = procview::table(&snap.procs, ui.filter, &ui.search, show_software, procview::DEFAULT_SORT);
@@ -102,7 +101,7 @@ pub fn table(snap: &crate::model::Snapshot, ui: &Ui, show_software: bool) -> Tab
 }
 
 fn bytes_gb(b: Option<u64>) -> String {
-    b.map_or_else(|| "N/A".into(), |b| format!("{:.2}", b as f64 / GB))
+    b.map_or_else(|| "N/A".into(), |b| format!("{:.2}", gb(b, 2)))
 }
 
 /// ProcessBar: twelve segments (one when narrow), the fill by `fraction`.

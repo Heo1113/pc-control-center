@@ -26,8 +26,8 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
 - 규칙(파싱·집계·형식)은 Windows 호출 없이 모듈로 분리해 Linux에서도 시험합니다. Windows 호출부는 CI(windows-latest)에서
   빌드·스크린샷·메모리 측정으로 확인하고, GPU가 필요한 부분은 사용자 PC 측정으로 확인합니다.
 - 그리기는 GDI만 씁니다(GPU 렌더링 없음). 단계마다 Private MB와 GPU 메모리를 다시 잽니다.
-- 같은 세션에서 WPF IRON과 함께 실행할 수 있게 단일 인스턴스 이름(`Local\IronRust.SingleInstance`)과 창 제목
-  ("IRON · Rust")을 분리했습니다. 전환 시점에 정합니다.
+- 같은 세션에서 WPF IRON과 함께 실행할 수 있게 단일 인스턴스 이름(`Local\IronRust.SingleInstance`)을
+  분리했습니다. 창 제목은 WPF IRON과 같습니다("IRON   /   화면 이름").
 
 ## 단계
 
@@ -61,8 +61,8 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
   DDR5만 씀). 램 도구 설명(DIMM별 온도)은 이 이식본에 도구 설명이 아직 없어 표시하지 않습니다.
 - **프로세스 신원 조회 범위**: IRON은 시스템의 모든 프로세스를 식별합니다. 이 이식본은 메모리를 아끼려고 표에 나오는 프로세스
   (GPU 메모리를 쓰는 프로세스)만 식별합니다. 식별 전에는 실행 파일 이름과 "식별 중"을 보여 줍니다.
-- **프로세스 아이콘·패키지 ID**: 아이콘은 실행 파일의 첫 아이콘(ExtractIconEx)만 읽고, 없으면 IRON처럼 실행 파일 이름의 첫
-  글자를 보여 줍니다(IRON은 셸 아이콘으로 한 번 더 찾습니다). 아이콘 핸들은 최대 256개까지 실행 중 유지합니다. 패키지 이름·AUMID는
+- **프로세스 아이콘·패키지 ID**: 아이콘은 IRON처럼 실행 파일의 첫 아이콘(ExtractIconEx), 없으면 셸 아이콘(SHGetFileInfo)을
+  쓰고, 둘 다 없으면 실행 파일 이름의 첫 글자를 보여 줍니다. 아이콘 핸들은 최대 256개까지 실행 중 유지합니다. 패키지 이름·AUMID는
   표시 문구에 쓰이지 않아 읽지 않습니다.
 - **검색**: IRON과 같게 실행 파일 이름·PID·식별 이름만 찾습니다. 이식 초기에 명령줄도 찾게 했던 것을 IRON 규칙으로 되돌렸습니다.
 
@@ -73,8 +73,10 @@ WPF IRON(`src/Iron.App` 외 `Iron.Stage2`·`Iron.ProcessIdentity`·`PcControlCen
 
 - **데모 데이터**: Rust 데모는 RTX 4090/3060 "(데모)"이고 WPF 모의 데이터는 RTX 5080/5060 Ti라 숫자와 이름이 다릅니다. WireView가
   꽂힌 GPU는 IRON 모의처럼 데모에서만 GPU 00으로 두고, 실측에서는 IRON 2단계처럼 "연결 GPU 미확인"으로 둡니다.
+- **접근성**: WPF는 화면 요소를 UI Automation에 자동으로 내보냅니다. Rust 판은 창마다 IAccessible 하나로 단추·행·글자를 평평한 목록으로
+  내보내며(`acc.rs`), 화면 낭독기나 자동화 도구가 물을 때만 만듭니다. 키보드 포커스 위치는 알리지 않습니다.
 - **글자 폭·굵기**: GDI의 정수 글자 폭 때문에 줄바꿈 위치가 WPF와 달라지는 문단이 있습니다. 줄바꿈 규칙(공백 뒤, 한글 음절
-  사이)과 SemiBold 한글을 보통 굵기로 그리는 것은 WPF 스크린샷에 맞췄고, 하단 상태줄의 "모의"는 WPF 화면처럼 굵게 그립니다.
+  사이)과 SemiBold 한글을 설치된 가장 가까운 굵기(맑은 고딕 Bold가 있으면 굵게, 없으면 보통)로 그리는 것은 WPF의 글꼴 선택을 따랐고, 하단 상태줄의 "모의"는 WPF 화면처럼 굵게 그립니다.
   숫자 입력 칸의 크기와 글자 위치는 WPF 스크린샷에서 잰 값입니다.
 - **마우스 동작**: 강조(hover), 손 모양 포인터, 도구 설명(tooltip), 추세 그래프를 끌어 시점 고르기는 IRON의 스타일과 문구를 옮겼습니다.
   도구 설명은 WPF 기본값처럼 1초 뒤에 포인터 아래에 뜨고, 100 ms 안에 옮겨 가면 바로 다음 것이 뜨며, 클릭·키·휠에 닫힙니다. 문구는

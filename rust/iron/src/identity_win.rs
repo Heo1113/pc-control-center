@@ -22,6 +22,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_DIRECTORY, FILE_VER_GET_LOCALISED, FILE_VER_GET_NEUTRAL, GetFileAttributesExW, GetFileExInfoStandard, GetFileVersionInfoExW,
     GetFileVersionInfoSizeExW, VerQueryValueW, WIN32_FILE_ATTRIBUTE_DATA,
 };
+use windows_sys::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, MODULEENTRY32W, Module32FirstW, Module32NextW, TH32CS_SNAPMODULE, TH32CS_SNAPMODULE32};
 use windows_sys::Win32::System::Registry::{HKEY, HKEY_CLASSES_ROOT, HKEY_LOCAL_MACHINE, RRF_RT_ANY, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegGetValueW};
 use windows_sys::Win32::System::Services::{
@@ -35,7 +36,7 @@ use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows_sys::Win32::System::Threading::{
     GetCurrentThread, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
 };
-use windows_sys::Win32::UI::Shell::{ExtractIconExW, SHLoadIndirectString};
+use windows_sys::Win32::UI::Shell::{ExtractIconExW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_SMALLICON, SHGetFileInfoW, SHLoadIndirectString};
 use windows_sys::Win32::UI::WindowsAndMessaging::HICON;
 
 use crate::identity::{self, ComAppId, ComClsid, Facts, FileInfo, HostContext, Identity, Module, RoleDictionary, Service};
@@ -113,6 +114,12 @@ fn snapshot() -> Option<HashMap<u32, Proc>> {
         return Some(out);
     }
     None
+}
+
+/// Every process's executable name by PID (as IRON's process list, so protected processes have theirs too); None when the
+/// list cannot be read.
+pub fn process_names() -> Option<HashMap<u32, String>> {
+    snapshot().map(|s| s.into_iter().map(|(pid, p)| (pid, p.name)).collect())
 }
 
 // ---------- one process ----------
@@ -443,6 +450,15 @@ struct WinContext {
 
 const MAX_ICONS: usize = 256;
 
+/// The icon Windows shows for a file, in one size; null when it gives none. The caller owns it.
+fn shell_icon(path: &[u16], size: u32) -> HICON {
+    // SAFETY: a NUL-terminated path; the record is plain data.
+    unsafe {
+        let mut info: SHFILEINFOW = std::mem::zeroed();
+        if SHGetFileInfoW(path.as_ptr(), 0, &mut info, size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | size) == 0 { null_mut() } else { info.hIcon }
+    }
+}
+
 impl WinContext {
     fn file(&self, path: &str) -> Option<FileInfo> {
         let key = path.to_lowercase();
@@ -495,17 +511,15 @@ impl WinContext {
         let (mut large, mut small): (HICON, HICON) = (null_mut(), null_mut());
         // SAFETY: two out handles for one icon.
         let n = unsafe { ExtractIconExW(p.as_ptr(), 0, &mut large, &mut small, 1) };
-        let icon = (n > 0 && !small.is_null() && !large.is_null()).then_some((small as usize, large as usize));
-        if icon.is_none() {
-            // SAFETY: whichever handle came back alone is not used
-            unsafe {
-                for h in [small, large] {
-                    if !h.is_null() {
-                        windows_sys::Win32::UI::WindowsAndMessaging::DestroyIcon(h);
-                    }
-                }
-            }
+        if n == 0 || large.is_null() {
+            // no icon of its own: the one Windows shows for the file, as IRON does
+            large = shell_icon(&p, SHGFI_LARGEICON);
         }
+        if small.is_null() && !large.is_null() {
+            small = shell_icon(&p, SHGFI_SMALLICON);
+        }
+        let (small, large) = (if small.is_null() { large } else { small }, if large.is_null() { small } else { large });
+        let icon = (!large.is_null()).then_some((small as usize, large as usize));
         self.icons.borrow_mut().insert(key, icon);
         icon
     }
@@ -687,7 +701,10 @@ impl Drop for Resolver {
 
 fn work(rx: mpsc::Receiver<Job>, shared: Arc<Mutex<Shared>>) {
     // SAFETY: plain call on this thread.
-    unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+    unsafe {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        CoInitializeEx(null(), COINIT_MULTITHREADED as u32); // SHGetFileInfoW asks for it; it lasts as long as the thread
+    }
     let ctx = WinContext::default();
     let dict = RoleDictionary::get();
     let mut snap: Option<(Instant, HashMap<u32, Proc>)> = None;
@@ -803,4 +820,26 @@ fn resolve(pid: u32, e: &Proc, parent: Option<String>, module_check: u8, ctx: &W
     let (mut info, wants) = identity::compose(&f, ctx, dict);
     info.icon = f.image_path.as_deref().and_then(|p| ctx.icon(p));
     (info, wants)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn protected_processes_have_names() {
+        let names = process_names().expect("process list");
+        assert!(names.values().any(|n| n.eq_ignore_ascii_case("csrss.exe")), "{names:?}");
+    }
+
+    #[test]
+    fn a_program_without_an_icon_gets_the_shells() {
+        // SAFETY: the test thread's own apartment.
+        unsafe { CoInitializeEx(null(), COINIT_MULTITHREADED as u32) };
+        let path = std::env::temp_dir().join("iron-no-icon.exe");
+        std::fs::write(&path, b"").unwrap();
+        let p: Vec<u16> = path.to_string_lossy().encode_utf16().chain([0]).collect();
+        assert!(!shell_icon(&p, SHGFI_LARGEICON).is_null());
+        std::fs::remove_file(&path).unwrap();
+    }
 }

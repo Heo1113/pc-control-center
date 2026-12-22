@@ -284,17 +284,15 @@ fn limits(f: &mut Flow, v: &View, out: &mut Output) {
     f.button("단가 지우기", 0.0, Hit::Setting(SettingAction::TariffClear));
     f.divider(16.0, 8.0);
     // GPU 보드 전력 · 시간당 추정
-    let power = v.snap.gpu_power_total();
+    let power = crate::power::power_texts(v.snap, v.settings, false, false, 0);
     let h = f.text_h(UI_BOLD, f.m.label);
     if f.paint {
         let mid = f.y + h / 2.0;
         let mut x = f.x;
         x += f.ink.text("GPU 보드 전력    ", UI, f.m.small, INK_MUTED, x, mid, f64::INFINITY, Align::Left);
-        let total = power.map_or_else(|| "N/A".into(), |p| format!("{p:.0} W"));
-        x += f.ink.text(&total, UI_BOLD, f.m.small + 0.5, INK_BEZEL, x, mid, f64::INFINITY, Align::Left);
+        x += f.ink.text(&power.total, UI_BOLD, f.m.small + 0.5, INK_BEZEL, x, mid, f64::INFINITY, Align::Left);
         x += f.ink.text("     시간당 추정    ", UI, f.m.small, INK_MUTED, x, mid, f64::INFINITY, Align::Left);
-        let cost = crate::ui::hourly_cost(power, v.settings.tariff_krw_per_kwh).unwrap_or_else(|| "단가 미설정".into());
-        x += f.ink.text(&cost, UI_BOLD, f.m.small + 0.5, ALLOC, x, mid, (f.x + f.w - x).max(0.0), Align::Left);
+        x += f.ink.text(&power.cost, UI_BOLD, f.m.small + 0.5, ALLOC, x, mid, (f.x + f.w - x).max(0.0), Align::Left);
         f.ink.tip(f.x, f.y, x - f.x, h, Tip::Power);
     }
     f.y += h;

@@ -6,6 +6,7 @@ use crate::model::{History, Snapshot};
 use crate::paint::Fonts;
 use crate::procview;
 use crate::settings::Settings;
+use crate::acc::Word;
 use crate::ui::{Tab, Target, TipArea, Ui};
 use windows_sys::Win32::Foundation::{COLORREF, RECT};
 use windows_sys::Win32::Graphics::Gdi::HDC;
@@ -31,6 +32,8 @@ pub struct View<'a> {
     pub flux_available: bool,
     /// The mouse pointer in this window, in pixels (what is under it is highlighted).
     pub pointer: Option<(i32, i32)>,
+    /// A screen reader or automation tool is reading the windows: list the texts too.
+    pub words: bool,
 }
 
 /// What the window needs back from a paint.
@@ -38,6 +41,8 @@ pub struct View<'a> {
 pub struct Frame {
     pub targets: Vec<Target>,
     pub tips: Vec<TipArea>,
+    /// The texts drawn, when `View.words` asks for them.
+    pub words: Vec<Word>,
     /// Where the search box goes (processes tab only).
     pub search: Option<RECT>,
     pub search_size: f64,
@@ -59,6 +64,7 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
     let mut frame = Frame::default();
     let mut ink = crate::ink::Ink::new(hdc, fonts.dpi, &fonts.cache);
     ink.pointer = v.pointer;
+    ink.words.replace(v.words.then(Vec::new));
     ink.fill_px(crate::shell::BG, RECT { left: 0, top: 0, right: width, bottom: height });
     let (w, h) = (ink.dip(width), ink.dip(height));
     let chrome = crate::shell::Chrome::new(w, h, v.settings.show_external_devices);
@@ -107,6 +113,9 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
             let shows = |(l, t, r, b): (i32, i32, i32, i32)| t < body.bottom && b > body.top && l < body.right && r > body.left;
             ink.targets.retain(|(r, _)| shows(*r));
             ink.tips.retain(|(r, _)| shows(*r));
+            if let Some(w) = ink.words.get_mut() {
+                w.retain(|(r, _)| shows(*r));
+            }
             for (i, f) in out.fields.iter().enumerate() {
                 frame.fields[i] = f.map(|(x, y, w, h)| px(x, y, w, h));
             }
@@ -117,6 +126,7 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
     crate::shell::draw(&mut ink, &chrome, &crate::shell::ChromeState { snap: v.snap, tab: v.ui.tab, external: v.settings.show_external_devices, alert, alert_short: v.status.short });
     frame.targets = std::mem::take(&mut ink.targets);
     frame.tips = std::mem::take(&mut ink.tips);
+    frame.words = ink.words.take().unwrap_or_default();
     frame
 }
 
@@ -124,13 +134,14 @@ pub fn draw(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> Frame
 // ---- tray popup ----
 
 /// The tray popup (IRON's TrayView), `width` × `height` pixels.
-pub fn draw_popup(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> (Vec<Target>, Vec<TipArea>) {
+pub fn draw_popup(hdc: HDC, width: i32, height: i32, fonts: &Fonts, v: &View) -> (Vec<Target>, Vec<TipArea>, Vec<Word>) {
     let mut ink = crate::ink::Ink::new(hdc, fonts.dpi, &fonts.cache);
     ink.pointer = v.pointer;
+    ink.words.replace(v.words.then(Vec::new));
     ink.fill_px(crate::shell::BG, RECT { left: 0, top: 0, right: width, bottom: height });
     let w = ink.dip(width);
     crate::tray::draw(&mut ink, w, v);
-    (std::mem::take(&mut ink.targets), std::mem::take(&mut ink.tips))
+    (std::mem::take(&mut ink.targets), std::mem::take(&mut ink.tips), ink.words.take().unwrap_or_default())
 }
 
 // ---- tooltip ----

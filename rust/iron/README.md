@@ -2,7 +2,7 @@
 
 WPF IRON을 네이티브 Win32 Rust 프로그램으로 옮기는 중입니다. 계획, 단계별 상태, IRON과 다르게 동작하는 부분은
 `docs/IRON_RUST_PORT.md`에 있습니다. WPF IRON을 아직 대체하지 않으며, 같은 세션에서 함께 실행할 수 있습니다
-(단일 인스턴스 이름 `Local\IronRust.SingleInstance`, 창 제목 "IRON · Rust").
+(단일 인스턴스 이름 `Local\IronRust.SingleInstance`, 창 제목은 WPF IRON과 같게 "IRON   /   화면 이름").
 
 ## 들어 있는 것
 

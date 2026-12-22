@@ -102,7 +102,7 @@ pub fn draw(ink: &mut Ink, w: f64, v: &View) {
     y += 8.0;
     ink.fill(SHADE, 12.0, y, w - 24.0, 35.0);
     let m = y + 17.5;
-    let ram = (s.ram_total > 0).then(|| s.ram_used as f64 / (1024.0 * 1024.0 * 1024.0));
+    let ram = (s.ram_total > 0).then(|| crate::model::gb(s.ram_used, 1));
     let face = Face(Family::Data, 600);
     ink.text(&reading("CPU", s.cpu_pct.map(f64::from), "%", false), face, 13.0, FG, 23.0, m, w / 3.0, Align::Left);
     ink.text(&reading("RAM", ram, " GB", true), face, 13.0, FG, w / 2.0, m, w / 3.0, Align::Center);
@@ -200,7 +200,7 @@ fn leader(ink: &mut Ink, x: f64, y: f64, w: f64, h: f64, s: &crate::model::Snaps
         instruments::hover(ink, x, y, w, h, ACCENT);
         ink.hit(x, y, w, h, Hit::OpenProcess(r.pid, u.luid));
     }
-    let gb = u.dedicated.map_or_else(|| "—".into(), |b| format!("{:.2} GB", b as f64 / (1024.0 * 1024.0 * 1024.0)));
+    let gb = u.dedicated.map_or_else(|| "—".into(), |b| format!("{:.2} GB", crate::model::gb(b, 2)));
     end -= ink.text(&gb, MONO_BOLD, 13.0, ALLOCATION, end, mid, 110.0, Align::Right) + 8.0;
     ink.text(&message, MONO, 13.0, BRIGHT, x + 36.0, mid, end - (x + 36.0), Align::Left);
 }

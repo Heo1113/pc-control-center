@@ -319,21 +319,6 @@ pub fn apply(s: &mut Settings, a: SettingAction) -> bool {
     *s != before
 }
 
-/// "₩1,234/h" from the GPU board power and the tariff; None without a tariff (nothing is assumed).
-pub fn hourly_cost(power_w: Option<f64>, tariff: Option<f64>) -> Option<String> {
-    let krw = power_w? / 1000.0 * tariff?;
-    let whole = krw.round() as i64;
-    let digits = whole.abs().to_string();
-    let mut grouped = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(c);
-    }
-    Some(format!("₩{grouped}/h"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -405,12 +390,5 @@ mod tests {
         assert_eq!(s.tariff_krw_per_kwh, None);
         apply(&mut s, SettingAction::Refresh(100.0));
         assert_eq!(s.refresh_interval_ms, 500.0);
-    }
-
-    #[test]
-    fn cost_needs_a_tariff() {
-        assert_eq!(hourly_cost(Some(450.0), None), None);
-        assert_eq!(hourly_cost(Some(450.0), Some(150.0)).as_deref(), Some("₩68/h"));
-        assert_eq!(hourly_cost(Some(9_000_000.0), Some(150.0)).as_deref(), Some("₩1,350,000/h"));
     }
 }

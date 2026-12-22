@@ -201,11 +201,13 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// GPU board power summed over the GPUs that report it; None when none does.
-    pub fn gpu_power_total(&self) -> Option<f64> {
-        let v: Vec<f64> = self.gpus.iter().filter_map(|g| g.power_w.map(f64::from)).collect();
-        (!v.is_empty()).then(|| v.iter().sum())
-    }
+}
+
+/// A byte count in GB as IRON's collector passes it on (Composer: Math.Round(bytes / GB, digits), ties to even). Everything
+/// the screens work out, such as the free memory, starts from these.
+pub fn gb(bytes: u64, digits: i32) -> f64 {
+    let p = 10f64.powi(digits);
+    (bytes as f64 / GIB * p).round_ties_even() / p
 }
 
 /// IRON's 61 slots: −60 s to now.
@@ -234,7 +236,6 @@ pub struct History {
     /// Each DIMM's temperature (the trend analysis' CPU · RAM rows).
     pub dimms: Vec<Series>,
     pub wire_power: Series,
-    pub gpu_total_power: Series,
     pub gpu: Vec<GpuHistory>,
     /// Dedicated memory (GB, the shown adapter) of the processes in the latest sample, by PID.
     pub procs: std::collections::HashMap<u32, Series>,
@@ -332,7 +333,6 @@ impl History {
             push(d, temps.get(i).copied().flatten().map(|v| v as f32));
         }
         push(&mut self.wire_power, s.wireview.as_ref().and_then(|w| w.power_w).map(|v| v as f32));
-        push(&mut self.gpu_total_power, s.gpu_power_total().map(|v| v as f32));
         // a GPU that appears later starts with an empty history; one that disappears keeps its old one until it returns
         while self.gpu.len() < s.gpus.len() {
             self.gpu.push(GpuHistory::default());
@@ -344,7 +344,7 @@ impl History {
                 (Some(u), Some(t)) => percent(u, t),
                 _ => None,
             });
-            push(&mut h.vram_gb, g.mem_used.map(|b| (b as f64 / GIB) as f32));
+            push(&mut h.vram_gb, g.mem_used.map(|b| gb(b, 2) as f32));
             push(&mut h.temp, g.temp_c.map(|v| v as f32));
             push(&mut h.power, g.power_w);
         }
@@ -353,7 +353,7 @@ impl History {
             self.procs.retain(|pid, _| keep.contains(pid));
             self.proc_util.retain(|pid, _| keep.contains(pid));
             for p in s.procs.iter().take(PROC_HISTORY) {
-                let gb = p.shown.dedicated.map(|b| (b as f64 / GIB) as f32);
+                let gb = p.shown.dedicated.map(|b| self::gb(b, 2) as f32);
                 push(self.procs.entry(p.pid).or_default(), gb);
                 push(self.proc_util.entry(p.pid).or_default(), p.shown.util.map(|u| u as f32));
             }

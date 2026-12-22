@@ -33,6 +33,8 @@ mod model;
 mod numeric;
 mod pawnio;
 mod power;
+#[cfg(windows)]
+mod acc;
 mod alerts;
 mod procview;
 mod settings;

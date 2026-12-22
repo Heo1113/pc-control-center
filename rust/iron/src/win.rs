@@ -1,5 +1,6 @@
 //! The window, the tray icon and popup, input, settings autosave and the screenshot mode.
 
+use crate::acc::{self, Item};
 use crate::alerts::{self, Phase, PinMonitor, PinStep};
 use crate::collector::Collector;
 use crate::model::{demo, tooltip, History, Snapshot, HISTORY};
@@ -17,6 +18,7 @@ use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
@@ -34,6 +36,7 @@ const BUBBLE_CLASS: &str = "IronRust.Tip";
 const TRAY_MESSAGE: u32 = WM_APP + 1;
 const SHOW_MESSAGE: u32 = WM_APP + 2; // from a second start: bring the window up
 const SAMPLE_MESSAGE: u32 = WM_APP + 3; // from the sampling thread: new samples are waiting
+const ACTION_MESSAGE: u32 = WM_APP + 4; // from acc.rs: a client pressed something (App.action)
 const SAVE_TIMER: usize = 1;
 /// --exit-after: closes the window (smoke test).
 const EXIT_TIMER: usize = 2;
@@ -49,7 +52,19 @@ const MENU_EXIT: usize = 4;
 const SEARCH_ID: usize = 100;
 /// The settings' number boxes: FIELD_ID + numeric::FIELDS index.
 const FIELD_ID: usize = 110;
-pub const TITLE: &str = "IRON · Rust";
+
+/// ShellViewModel.WindowCaption.
+fn caption(tab: Tab, demo: bool) -> String {
+    let page = match tab {
+        Tab::Overview => "하드웨어 모니터",
+        Tab::Processes => "프로세스",
+        Tab::Trends => "추세 분석",
+        Tab::Settings => "설정",
+        Tab::Power => "전력",
+        Tab::Devices => "외부 장치",
+    };
+    format!("IRON   /   {page}{}", if demo { "    ·    모의 데이터" } else { "" })
+}
 
 static APP_ICON: &[u8] = include_bytes!("../../../src/Iron.App/Assets/iron.ico");
 static TRAY_ICON: &[u8] = include_bytes!("../../../src/Iron.App/Assets/tray-on-dark.ico");
@@ -70,6 +85,13 @@ struct App {
     popup: HWND,
     popup_targets: Vec<Target>,
     popup_tips: Vec<TipArea>,
+    /// The tab the window's caption names.
+    captioned: Option<Tab>,
+    /// A screen reader or automation tool asked for the windows (acc.rs): what they show, and what it pressed last.
+    accessible: bool,
+    items: Vec<Item>,
+    popup_items: Vec<Item>,
+    action: Option<Hit>,
     /// The mouse pointer: the window it is in (main or popup) and where; and what lies under it.
     pointer: Option<(HWND, i32, i32)>,
     hot: Hot,
@@ -234,6 +256,7 @@ impl App {
             draw_field_text: false,
             flux_available: self.flux_available,
             pointer: None,
+            words: self.accessible,
         }
     }
 
@@ -500,6 +523,52 @@ unsafe fn close_popup() {
     }
 }
 
+/// A click in the popup: it closes, and every action but the close key opens the window on it.
+unsafe fn popup_hit(popup: HWND, hit: Hit) {
+    unsafe {
+        let main = with_app(|a| a.main).unwrap_or(null_mut());
+        DestroyWindow(popup);
+        if hit != Hit::ClosePopup {
+            on_hit(main, hit);
+            if hit != Hit::OpenWindow {
+                on_hit(main, Hit::OpenWindow);
+            }
+        }
+    }
+}
+
+// ---- screen readers and automation (acc.rs) ----
+
+/// The first client: a COM apartment for its calls, and a paint that lists the items.
+unsafe fn listen(hwnd: HWND, lparam: LPARAM) {
+    unsafe {
+        if lparam as i32 != OBJID_CLIENT || with_app(|a| std::mem::replace(&mut a.accessible, true)) != Some(false) {
+            return;
+        }
+        CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
+        let popup = with_app(|a| a.popup).unwrap_or(null_mut());
+        for w in [hwnd, popup] {
+            if !w.is_null() {
+                InvalidateRect(w, null(), 0);
+                UpdateWindow(w);
+            }
+        }
+    }
+}
+
+/// What a window shows, for acc.rs; None while the app is busy.
+pub fn accessible_items<R>(hwnd: HWND, f: impl FnOnce(&[Item]) -> R) -> Option<R> {
+    with_app(|a| f(if hwnd == a.main { &a.items } else { &a.popup_items }))
+}
+
+/// A client pressed something: done after its call has returned.
+pub fn accessible_action(hwnd: HWND, hit: Hit) {
+    if with_app(|a| a.action = Some(hit)).is_some() {
+        // SAFETY: one of the app's windows.
+        unsafe { PostMessageW(hwnd, ACTION_MESSAGE, 0, 0) };
+    }
+}
+
 unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // SAFETY: Windows calls this on the UI thread with the popup window.
     unsafe {
@@ -509,7 +578,9 @@ unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
                     with_app(|a| {
                         let s = a.effective_settings();
                         let view = View { pointer: a.pointer_in(hwnd), ..a.view(&s, &a.snap) };
-                        (a.popup_targets, a.popup_tips) = screens::draw_popup(hdc, w, h, &a.fonts, &view);
+                        let (targets, tips, words) = screens::draw_popup(hdc, w, h, &a.fonts, &view);
+                        let items = if a.accessible { acc::items(&targets, &tips, &words, &view, true) } else { Vec::new() };
+                        (a.popup_targets, a.popup_tips, a.popup_items) = (targets, tips, items);
                     });
                 });
                 pointer_changed(hwnd, false);
@@ -528,17 +599,19 @@ unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
             WM_LBUTTONDOWN => {
                 let (x, y) = point(lparam);
                 if let Some(hit) = with_app(|a| ui::hit_at(&a.popup_targets, x, y)).flatten() {
-                    let main = with_app(|a| a.main).unwrap_or(null_mut());
-                    DestroyWindow(hwnd);
-                    if hit != Hit::ClosePopup {
-                        // IRON: every popup action opens the window on it
-                        on_hit(main, hit);
-                        if hit != Hit::OpenWindow {
-                            on_hit(main, Hit::OpenWindow);
-                        }
-                    }
+                    popup_hit(hwnd, hit);
                 }
                 0
+            }
+            ACTION_MESSAGE => {
+                if let Some(hit) = with_app(|a| a.action.take()).flatten() {
+                    popup_hit(hwnd, hit);
+                }
+                0
+            }
+            WM_GETOBJECT => {
+                listen(hwnd, lparam);
+                acc::get_object(hwnd, wparam, lparam).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam))
             }
             WM_KEYDOWN => {
                 match wparam as u16 {
@@ -1246,7 +1319,10 @@ unsafe fn paint_main(hwnd: HWND) {
                 let s = a.effective_settings();
                 let flux = a.flux_snapshot();
                 let view = View { pointer: a.pointer_in(hwnd), ..a.view(&s, flux.as_ref().unwrap_or(&a.snap)) };
-                let frame = screens::draw(hdc, w, h, &a.fonts, &view);
+                let mut frame = screens::draw(hdc, w, h, &a.fonts, &view);
+                let items = if a.accessible { acc::of_frame(&frame, &view) } else { Vec::new() };
+                frame.words = Vec::new();
+                a.items = items;
                 if frame.selected.is_some() {
                     a.ui.selected = frame.selected; // IRON selects the first row when the selection is gone
                 }
@@ -1254,6 +1330,13 @@ unsafe fn paint_main(hwnd: HWND) {
             });
         });
         pointer_changed(hwnd, false);
+        let retitle = with_app(|a| {
+            let tab = a.ui.tab;
+            (a.captioned.replace(tab) != Some(tab)).then(|| caption(tab, a.demo))
+        });
+        if let Some(t) = retitle.flatten() {
+            SetWindowTextW(hwnd, wide(&t).as_ptr());
+        }
         place_search(hwnd);
         place_fields();
         // after the table order is known: bring the selected row into view (from the tray popup)
@@ -1330,6 +1413,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     _ => {}
                 }
                 0
+            }
+            ACTION_MESSAGE => {
+                if let Some(hit) = with_app(|a| a.action.take()).flatten() {
+                    on_hit(hwnd, hit);
+                }
+                0
+            }
+            WM_GETOBJECT => {
+                listen(hwnd, lparam);
+                acc::get_object(hwnd, wparam, lparam).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam))
             }
             SHOW_MESSAGE => {
                 show(hwnd, true);
@@ -1628,6 +1721,11 @@ pub fn run(o: Options) -> i32 {
                 popup: null_mut(),
                 popup_targets: Vec::new(),
                 popup_tips: Vec::new(),
+                captioned: None,
+                accessible: false,
+                items: Vec::new(),
+                popup_items: Vec::new(),
+                action: None,
                 pointer: None,
                 hot: (None, None),
                 bubble: null_mut(),
@@ -1663,7 +1761,7 @@ pub fn run(o: Options) -> i32 {
             })
         });
 
-        let title = wide(&if o.demo { format!("{TITLE} · 모의 데이터") } else { TITLE.to_string() });
+        let title = wide(&with_app(|a| caption(a.ui.tab, o.demo)).unwrap_or_default());
         let hwnd = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
             1100 * dpi as i32 / 96, 820 * dpi as i32 / 96, null_mut(), null_mut(), instance, null());
         if hwnd.is_null() {
@@ -1805,6 +1903,7 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         draw_field_text: true,
         flux_available: !o.demo && o.cpu_pawnio,
         pointer: o.hover.map(|(x, y)| (x * o.dpi as i32 / 96, y * o.dpi as i32 / 96)),
+        words: false,
     };
     // SAFETY: a memory DC and a DIB section owned here; the pixel pointer is valid until the bitmap is deleted.
     unsafe {
@@ -1824,7 +1923,8 @@ fn screenshot(o: &Options, path: &str) -> i32 {
         }
         let old = SelectObject(dc, bmp as HGDIOBJ);
         let (targets, tips) = if o.popup {
-            screens::draw_popup(dc, w, h, &fonts, &view)
+            let (targets, tips, _) = screens::draw_popup(dc, w, h, &fonts, &view);
+            (targets, tips)
         } else {
             let f = screens::draw(dc, w, h, &fonts, &view);
             (f.targets, f.tips)

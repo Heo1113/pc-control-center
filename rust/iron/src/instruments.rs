@@ -3,6 +3,7 @@
 //! the selected process; under it the CPU / RAM / SSD hosts. Sizes follow InstrumentLayout.Fit from the window.
 
 use crate::ink::*;
+use crate::model::gb;
 use crate::shell::{self, Signal};
 use crate::ui::{Hit, Tip};
 use windows_sys::Win32::Foundation::COLORREF;
@@ -25,8 +26,6 @@ pub const MUTED: COLORREF = hex(0x42483f);
 pub const EDGE: COLORREF = hex(0xa7ac9f);
 pub const HOST_TRACK: COLORREF = hex(0xb2b6a8);
 pub const HOST_FILL: COLORREF = hex(0x59694b);
-
-const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 
 /// Used and total memory, kept only when they make sense together (MemoryScale).
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -70,13 +69,18 @@ fn trim_number(v: f64) -> String {
     if s == "-0" { "0".into() } else { s.into() }
 }
 
+/// .NET's "0.0": halves go up (Rust's `{:.1}` would send 6.25 to 6.2), judged on the value's 15 digits.
+fn tenths(v: f64) -> f64 {
+    (v * 10.0 + 1e-9 * v.signum()).round() / 10.0
+}
+
 pub fn one(v: Option<f64>) -> String {
-    v.map_or_else(|| "N/A".into(), |v| format!("{v:.1}"))
+    v.map_or_else(|| "N/A".into(), |v| format!("{:.1}", tenths(v)))
 }
 
 /// Fmt.IntOr(value, measuring: true): a whole number, or N/A.
 pub fn int_or(v: Option<f64>) -> String {
-    v.filter(|v| v.is_finite()).map_or_else(|| "N/A".into(), |v| format!("{}", v.round() as i64))
+    v.filter(|v| v.is_finite()).map_or_else(|| "N/A".into(), |v| format!("{}", v.round_ties_even() as i64))
 }
 
 /// One GPU as the slab shows it (InstrumentReading).
@@ -121,8 +125,8 @@ impl Reading {
         let (nvml, wddm, _) = shell::signals(s);
         let available = |x: Signal| matches!(x, Signal::Live | Signal::Partial);
         let now = available(nvml);
-        let to_gb = |b: Option<u64>| b.map(|b| b as f64 / GB);
-        let memory = MemoryScale::new(if now { to_gb(g.mem_used) } else { None }, if now { to_gb(g.mem_total) } else { None });
+        let to_gb = |b: Option<u64>, digits| b.map(|b| gb(b, digits));
+        let memory = MemoryScale::new(if now { to_gb(g.mem_used, 2) } else { None }, if now { to_gb(g.mem_total, 1) } else { None });
         let short = crate::wddm::short_gpu_name(&g.name).unwrap_or_else(|| g.name.clone());
         let slots = crate::procview::slots(&s.procs);
         let named: Vec<_> = slots.iter().filter(|x| x.name.eq_ignore_ascii_case(&short) || x.name.eq_ignore_ascii_case(&g.name)).collect();
@@ -134,7 +138,7 @@ impl Reading {
         } else {
             None
         };
-        let dedicated = usage.as_ref().and_then(|u| u.dedicated).map(|b| b as f64 / GB);
+        let dedicated = usage.as_ref().and_then(|u| u.dedicated).map(|b| gb(b, 2));
         let amount = if !active {
             if available(wddm) { "갱신 대기".into() } else { wddm.name().into() }
         } else if !mapped {
@@ -520,12 +524,12 @@ pub fn hosts(s: &crate::model::Snapshot) -> [Host; 3] {
         };
         format!("온도 {temp}{power}")
     };
-    let ram = MemoryScale::new(Some(s.ram_used as f64 / GB), Some(s.ram_total as f64 / GB));
+    let ram = MemoryScale::new(Some(gb(s.ram_used, 1)), Some(gb(s.ram_total, 0)));
     let total = ram.total.map_or_else(|| "N/A".into(), |t| format!("{} GB", t.round()));
     [
         Host { value: int_or(s.cpu_pct.map(f64::from)), note: cpu_sub, ratio: s.cpu_pct.map(|p| p as f64 / 100.0), dimms: false },
         Host {
-            value: ram.used.map_or_else(|| "N/A".into(), |u| format!("{u:.1}")),
+            value: one(ram.used),
             note: format!("/ {total}{}", s.dimms.as_ref().map_or(String::new(), |d| format!(" · {}", d.summary()))),
             ratio: ram.ratio(),
             dimms: s.dimms.is_some(),

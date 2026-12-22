@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::OnceLock;
-use windows_sys::Win32::Foundation::{COLORREF, RECT, SIZE};
+use windows_sys::Win32::Foundation::{COLORREF, LPARAM, RECT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Graphics::GdiPlus as gp;
 
@@ -58,6 +58,8 @@ struct Font {
 pub struct FontCache {
     names: [Vec<u16>; 4],
     fallback: Vec<u16>,
+    /// The weights the fallback family is installed in.
+    fallback_weights: Vec<i32>,
     fonts: RefCell<HashMap<(Face, u32, bool), Font>>,
 }
 
@@ -83,6 +85,32 @@ fn installed(hdc: HDC, name: &str) -> bool {
     }
 }
 
+/// The weights a family is installed in (GDI lists only real faces, not the ones it would make up).
+fn weights(hdc: HDC, name: &str) -> Vec<i32> {
+    unsafe extern "system" fn each(font: *const LOGFONTW, _: *const TEXTMETRICW, _: u32, list: LPARAM) -> i32 {
+        // SAFETY: GDI passes a valid record, and `list` is the vector below, alive for the whole enumeration.
+        unsafe { (*(list as *mut Vec<i32>)).push((*font).lfWeight) };
+        1
+    }
+    let mut out: Vec<i32> = Vec::new();
+    // SAFETY: a zeroed LOGFONTW with a name shorter than its field; the callback only runs during the call.
+    unsafe {
+        let mut f: LOGFONTW = std::mem::zeroed();
+        f.lfCharSet = DEFAULT_CHARSET;
+        for (dst, src) in f.lfFaceName.iter_mut().take(31).zip(name.encode_utf16()) {
+            *dst = src;
+        }
+        EnumFontFamiliesExW(hdc, &f, Some(each), &mut out as *mut Vec<i32> as LPARAM, 0);
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+fn nearest(weights: &[i32], want: i32) -> i32 {
+    weights.iter().copied().min_by_key(|w| (w - want).abs()).unwrap_or(400)
+}
+
 fn first_installed(hdc: HDC, names: &[&str]) -> Vec<u16> {
     let pick = names.iter().find(|n| installed(hdc, n)).unwrap_or(&names[names.len() - 1]);
     wide(pick)
@@ -100,9 +128,10 @@ impl FontCache {
             first_installed(hdc, &["Bahnschrift", "Arial Narrow", "Segoe UI"]),
             first_installed(hdc, &["Segoe UI", "Malgun Gothic"]),
         ];
+        let fallback_weights = weights(hdc, "Malgun Gothic");
         // SAFETY: the DC from GetDC above.
         unsafe { ReleaseDC(std::ptr::null_mut(), hdc) };
-        FontCache { names, fallback: wide("Malgun Gothic"), fonts: RefCell::new(HashMap::new()) }
+        FontCache { names, fallback: wide("Malgun Gothic"), fallback_weights, fonts: RefCell::new(HashMap::new()) }
     }
 
     /// The data family's face name (NUL-terminated), for the window's edit boxes.
@@ -121,8 +150,9 @@ impl FontCache {
         let f = fonts.entry((face, px10, fallback)).or_insert_with(|| {
             let name = if fallback { &self.fallback } else { &self.names[face.0 as usize] };
             let height = -((px10 as f64 / 10.0).round().max(1.0) as i32);
-            // Malgun Gothic has no semibold: WPF draws IRON's SemiBold Hangul in the regular face (GDI would pick bold)
-            let weight = if fallback && face.1 < 700 { 400 } else { face.1 as i32 };
+            // Malgun Gothic has no semibold: WPF takes the nearest weight that is installed, which is bold for 600 on a PC
+            // with malgunbd.ttf and regular without it (GDI would make up a bold then)
+            let weight = if fallback && face.1 < 700 { nearest(&self.fallback_weights, face.1 as i32) } else { face.1 as i32 };
             // SAFETY: a NUL-terminated face name; the font is deleted in Drop or when the cache is cleared.
             unsafe {
                 let handle = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, name.as_ptr());
@@ -318,13 +348,15 @@ pub struct Ink<'a> {
     pub tips: Vec<crate::ui::TipArea>,
     /// The mouse pointer in device pixels, while it is over the window.
     pub pointer: Option<(i32, i32)>,
+    /// Every text drawn and where, when a screen reader asked for them (acc.rs).
+    pub words: RefCell<Option<Vec<crate::acc::Word>>>,
 }
 
 impl<'a> Ink<'a> {
     pub fn new(hdc: HDC, dpi: u32, fonts: &'a FontCache) -> Self {
         // SAFETY: the DC is valid for the ink's life.
         unsafe { SetBkMode(hdc, TRANSPARENT as i32) };
-        Ink { hdc, s: dpi as f64 / 96.0, fonts, graphics: std::ptr::null_mut(), targets: Vec::new(), tips: Vec::new(), pointer: None }
+        Ink { hdc, s: dpi as f64 / 96.0, fonts, graphics: std::ptr::null_mut(), targets: Vec::new(), tips: Vec::new(), pointer: None, words: RefCell::new(None) }
     }
 
     fn g(&mut self) -> *mut gp::GpGraphics {
@@ -468,6 +500,16 @@ impl<'a> Ink<'a> {
         self.font(face, size, false).2 as f64 / self.s
     }
 
+    /// For a screen reader: the whole text, also where it is drawn shortened.
+    fn word(&self, text: &str, left: f64, width: f64, top: i32, height: i32) {
+        if let Some(list) = self.words.borrow_mut().as_mut() {
+            let text = text.trim();
+            if !text.is_empty() {
+                list.push(((self.px(left), top, self.px(left + width), top + height), text.to_string()));
+            }
+        }
+    }
+
     fn draw_runs(&self, face: Face, size: f64, color: COLORREF, text: &[u16], runs: &[(bool, std::ops::Range<usize>)], x: i32, baseline: i32) {
         let mut x = x;
         // SAFETY: fonts are valid; slices are inside the text.
@@ -535,6 +577,7 @@ impl<'a> Ink<'a> {
             Align::Center => x - width / 2.0,
         };
         let top = self.px(middle) - height / 2;
+        self.word(text, left, width, top, height);
         self.draw_runs(face, size, color, &w, &runs, self.px(left), top + ascent);
         width
     }
@@ -629,6 +672,7 @@ impl<'a> Ink<'a> {
         let left = if right { x - width } else { x };
         let (_, ascent, height) = self.font(DISPLAY, size, false);
         let baseline = self.px(middle) - height / 2 + ascent;
+        self.word(&format!("{number} {unit}"), left, width, self.px(middle) - height / 2, height);
         let n: Vec<u16> = number.encode_utf16().collect();
         let nr = self.runs(DISPLAY, size, &n);
         self.draw_runs(DISPLAY, size, color, &n, &nr, self.px(left), baseline);

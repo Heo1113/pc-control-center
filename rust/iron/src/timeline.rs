@@ -2,13 +2,12 @@
 //! one row per GPU (or CPU and DIMMs), on one time cursor, scale and clock.
 
 use crate::ink::*;
-use crate::model::{History, Snapshot, HISTORY};
+use crate::model::{gb, History, Snapshot, HISTORY};
 use crate::shell::{FG, INK, PAPER, RULE, SELECTED, SHADE};
 use crate::ui::{Hit, Metric, Ui};
 use windows_sys::Win32::Foundation::COLORREF;
 
 const ROW_INKS: [COLORREF; 4] = [hex(0xa4430b), hex(0x316957), hex(0x75539a), hex(0x884230)];
-const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 
 struct Row {
     name: String,
@@ -46,11 +45,11 @@ pub fn maximum_of(metric: Metric, snap: &Snapshot, hist: &History) -> f64 {
     let mut known: Option<f64> = None;
     let mut observed: f64 = 0.0;
     for (i, g) in snap.gpus.iter().enumerate() {
-        let size = if vram { g.mem_total.map(|b| b as f64 / GB) } else { g.power_limit_w.map(|w| w as f64) };
+        let size = if vram { g.mem_total.map(|b| gb(b, 1)) } else { g.power_limit_w.map(|w| w as f64) };
         if let Some(s) = size.filter(|s| *s > 0.0 && s.is_finite()) {
             known = Some(known.map_or(s, |k| k.max(s)));
         }
-        let current = if vram { g.mem_used.map(|b| b as f64 / GB) } else { g.power_w.map(|w| w as f64) };
+        let current = if vram { g.mem_used.map(|b| gb(b, 2)) } else { g.power_w.map(|w| w as f64) };
         if let Some(c) = current.filter(|c| c.is_finite()) {
             observed = observed.max(c);
         }
@@ -87,7 +86,7 @@ fn rows(snap: &Snapshot, hist: &History, ui: &Ui) -> Vec<Row> {
         .iter()
         .enumerate()
         .map(|(i, g)| {
-            let scale = crate::instruments::MemoryScale::new(g.mem_used.map(|b| b as f64 / GB), g.mem_total.map(|b| b as f64 / GB));
+            let scale = crate::instruments::MemoryScale::new(g.mem_used.map(|b| gb(b, 2)), g.mem_total.map(|b| gb(b, 1)));
             let h = hist.gpu.get(i);
             let series = h.map(|h| match ui.trend_metric {
                 Metric::Load => &h.util,
@@ -97,7 +96,7 @@ fn rows(snap: &Snapshot, hist: &History, ui: &Ui) -> Vec<Row> {
             });
             Row {
                 name: format!("{:02}  {}", g.index, crate::wddm::short_gpu_name(&g.name).unwrap_or_default()),
-                note: format!("여유   {}", scale.free().map_or_else(|| "N/A".into(), |f| format!("{f:.1} GB"))),
+                note: format!("여유   {}", scale.free().map_or_else(|| "N/A".into(), |f| format!("{} GB", crate::instruments::one(Some(f))))),
                 info: format!(
                     "{}     {}",
                     g.util_pct.map_or_else(|| "N/A".into(), |u| format!("{u}%")),
