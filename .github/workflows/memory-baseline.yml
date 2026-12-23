@@ -1,0 +1,225 @@
+name: Memory baseline
+
+# Report only: how much memory IRON uses next to an empty WPF app and Rust apps doing the same minimal job
+# (tools/memory-baseline/README.md). Runs on changes to the harness itself, or by hand.
+on:
+  push:
+    branches: [claude/hopeful-brown-aq92se]
+    paths:
+      - tools/memory-baseline/**
+      - rust/iron/**
+      - scripts/iron-publish.ps1
+      - scripts/iron-rust-publish.ps1
+      - .github/workflows/memory-baseline.yml
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: minutes per run (the first minute is warm-up)
+        default: '3'
+      rounds:
+        description: rounds (every candidate once per round)
+        default: '2'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Windows - memory of IRON vs empty WPF vs Rust (no GPU on the runner)
+    runs-on: windows-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: IRON release package (scripts/iron-publish.ps1, uncompressed single file)
+        run: |
+          ./scripts/iron-publish.ps1 -OutputDir dist/iron-release
+          $exe = Get-Item dist/iron-release/Iron.App-win-x64/Iron.App.exe
+          $zip = Get-Item dist/iron-release/Iron.App-win-x64.zip
+          "Iron.App.exe {0:N1} MB, zip {1:N1} MB" -f ($exe.Length / 1MB), ($zip.Length / 1MB)
+          "## IRON 배포본 (압축 끈 단일 파일)`n`nIron.App.exe {0:N1} MB · zip {1:N1} MB`n" -f ($exe.Length / 1MB), ($zip.Length / 1MB) | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+
+      - name: IRON Rust tests
+        run: |
+          rustc --version
+          cargo --version
+          cargo test --locked --manifest-path rust/iron/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed ($LASTEXITCODE)" }
+
+      - name: Build the kit
+        id: kit
+        run: ./tools/memory-baseline/Build-Kit.ps1 -Kit dist/memory-baseline-kit
+
+      - name: IRON Rust screenshots (every tab with demo data, real readers on the runner, 150 % and narrow)
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        run: |
+          $exe = (Resolve-Path dist/memory-baseline-kit/iron/iron.exe).Path
+          $dir = New-Item -ItemType Directory -Force -Path dist/iron-rust-screens
+          $cases = @(
+            @('real-overview', '--tab', 'overview'),
+            @('real-processes', '--tab', 'processes'),
+            @('real-settings', '--tab', 'settings'),
+            @('demo-overview', '--demo', '--tab', 'overview'),
+            @('demo-processes', '--demo', '--tab', 'processes'),
+            @('demo-trends', '--demo', '--tab', 'trends'),
+            @('demo-power', '--demo', '--tab', 'power'),
+            @('demo-devices', '--demo', '--tab', 'devices'),
+            @('demo-settings', '--demo', '--tab', 'settings'),
+            @('demo-popup', '--demo', '--popup'),
+            @('demo-processes-150', '--demo', '--tab', 'processes', '--dpi', '144'),
+            @('demo-processes-560x700', '--demo', '--tab', 'processes', '--size', '560x700'),
+            @('demo-overview-560x700', '--demo', '--tab', 'overview', '--size', '560x700')
+          )
+          $failed = 0
+          foreach ($c in $cases) {
+            $p = Start-Process $exe -ArgumentList ($c[1..($c.Count - 1)] + @('--screenshot', "$dir/$($c[0]).bmp")) -Wait -PassThru
+            $file = Get-Item "$dir/$($c[0]).bmp" -ErrorAction SilentlyContinue
+            "{0}: exit {1}, {2}" -f $c[0], $p.ExitCode, $(if ($file) { '{0:N0} bytes' -f $file.Length } else { 'no file' })
+            if ($p.ExitCode -ne 0 -or -not $file) { $failed++ }
+          }
+          if ($failed) { throw "$failed screenshot(s) failed" }
+
+      - name: IRON Rust smoke (window and tray stay up 20-60 s; panics and faults on stderr)
+        id: smoke
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        run: |
+          cargo build --locked --manifest-path rust/iron/Cargo.toml --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "cargo build (debug) failed ($LASTEXITCODE)" }
+          $debug = (Resolve-Path rust/iron/target/x86_64-pc-windows-msvc/debug/iron.exe).Path
+          $release = (Resolve-Path dist/memory-baseline-kit/iron/iron.exe).Path
+          $dir = (New-Item -ItemType Directory -Force -Path dist/iron-rust-smoke).FullName
+          $py = (Get-Command python).Source
+          $hw = Join-Path (Split-Path $py) 'HWiNFO64.exe'
+          Copy-Item $py $hw -Force
+          $mock = Start-Process $hw -ArgumentList '-I', 'stage2-rc3/tests/mock_hwinfo_server.py', '--port', '8764', '--fixtures', 'stage2-rc3/tests/fixtures', '--log', "$dir/mock.log" -PassThru -WindowStyle Hidden
+          # name, exe, then its own arguments; "-defaults" cases use the default settings folder as the memory run does
+          $cases = @(
+            @('release-window', $release),
+            @('release-window-defaults', $release),
+            @('release-window-demo', $release, '--demo'),
+            @('release-window-nohwinfo', $release, '--hwinfo-url', 'off'),
+            @('release-tray', $release, '--tray'),
+            @('debug-window', $debug),
+            @('debug-window-defaults', $debug),
+            @('debug-window-demo', $debug, '--demo')
+          )
+          $failed = 0
+          try {
+            foreach ($c in $cases) {
+              $name = $c[0]
+              $argv = [Collections.Generic.List[string]]::new()
+              for ($k = 2; $k -lt $c.Count; $k++) { $argv.Add([string]$c[$k]) }
+              if (-not $name.EndsWith('-defaults')) { $argv.Add('--settings-dir'); $argv.Add("$dir/$name-settings") }
+              $argv.Add('--exit-after'); $argv.Add($(if ($name.EndsWith('-defaults')) { '60' } else { '20' })) # the memory run lost its window within seconds
+              "{0}: {1} {2}" -f $name, (Split-Path $c[1] -Leaf), ($argv -join ' ')
+              $p = Start-Process $c[1] -ArgumentList $argv.ToArray() -PassThru -RedirectStandardError "$dir/$name.stderr.txt" -RedirectStandardOutput "$dir/$name.stdout.txt"
+              $null = $p.Handle # keeps the exit code readable after exit
+              if (-not $p.WaitForExit(120000)) {
+                Stop-Process -Id $p.Id -Force
+                "{0}: still running after 120 s" -f $name
+                $failed++
+                continue
+              }
+              $code = $p.ExitCode
+              "{0}: exit {1} (0x{2:X8})" -f $name, $code, ([uint32]([int64]$code -band 0xFFFFFFFF))
+              Get-Content "$dir/$name.stderr.txt" -TotalCount 80 -ErrorAction SilentlyContinue | ForEach-Object { "    $_" }
+              if ($code -ne 0) { $failed++ }
+            }
+          } finally {
+            Stop-Process -Id $mock.Id -ErrorAction SilentlyContinue
+          }
+          if ($failed) { throw "$failed smoke case(s) failed" }
+
+      - name: Upload the smoke logs
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iron-rust-smoke
+          path: dist/iron-rust-smoke/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload the screenshots
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iron-rust-screens
+          path: dist/iron-rust-screens/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload the kit (to measure on a PC with a GPU)
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memory-baseline-kit
+          path: dist/memory-baseline-kit/**
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: IRON Rust package (scripts/iron-rust-publish.ps1), built twice to check that it is reproducible
+        id: rustpkg
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        run: |
+          ./scripts/iron-rust-publish.ps1 -OutputDir dist/iron-rust-a
+          ./scripts/iron-rust-publish.ps1 -OutputDir dist/iron-rust-b
+          $a = Get-Content dist/iron-rust-a/IRON-Rust-win-x64.zip.sha256
+          $b = Get-Content dist/iron-rust-b/IRON-Rust-win-x64.zip.sha256
+          $exe = Get-Item dist/iron-rust-a/IRON-Rust-win-x64/iron.exe
+          "iron.exe {0:N2} MB · zip {1}" -f ($exe.Length / 1MB), $a
+          Get-Content dist/iron-rust-a/IRON-Rust-win-x64/BUILD-INFO.txt
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe.FullName))
+          foreach ($leak in @($env:USERNAME, (Get-Location).Path)) {
+            if ($leak -and $text.Contains($leak)) { throw "iron.exe contains a local name or path: $leak" }
+          }
+          if ($a -ne $b) { throw "two builds of the same commit differ: $a / $b" }
+          "## IRON Rust 배포본`n`niron.exe {0:N2} MB · 두 번 빌드한 zip SHA-256 일치`n" -f ($exe.Length / 1MB) | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload the IRON Rust package
+        if: ${{ !cancelled() && steps.rustpkg.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iron-rust-package
+          path: dist/iron-rust-a/**
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Measure (mock HWiNFO on 8764 so IRON reads data as on a real PC)
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        timeout-minutes: 110
+        env:
+          MINUTES: ${{ github.event.inputs.minutes || '3' }}
+          ROUNDS: ${{ github.event.inputs.rounds || '2' }}
+        run: |
+          $py = (Get-Command python).Source
+          $hw = Join-Path (Split-Path $py) 'HWiNFO64.exe'
+          Copy-Item $py $hw -Force
+          New-Item -ItemType Directory -Force -Path dist/memory-results | Out-Null
+          $mock = Start-Process $hw -ArgumentList '-I', 'stage2-rc3/tests/mock_hwinfo_server.py', '--port', '8764', '--fixtures', 'stage2-rc3/tests/fixtures', '--log', 'dist/memory-results/mock.log' -PassThru -WindowStyle Hidden
+          try {
+            ./tools/memory-baseline/Measure-Memory.ps1 -Config dist/memory-baseline-kit/candidates.json -Minutes ([double]$env:MINUTES) -Rounds ([int]$env:ROUNDS) -Out dist/memory-results
+          } finally {
+            Stop-Process -Id $mock.Id -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memory-baseline-results
+          path: dist/memory-results/**
+          if-no-files-found: warn
+          retention-days: 14

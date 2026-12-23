@@ -1,0 +1,334 @@
+name: IRON Rust UI
+
+# Screens of the Rust port next to the WPF IRON's own renders, at the same window sizes, so the UI can be compared
+# while it is ported (docs/IRON_RUST_PORT.md). Report only: nothing is judged automatically.
+on:
+  push:
+    branches: [claude/hopeful-brown-aq92se]
+    paths:
+      - rust/iron/**
+      - .github/workflows/iron-rust-ui.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iron-rust-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    name: Windows - Rust screens and WPF reference renders
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build IRON Rust
+        run: |
+          cargo build --release --locked --manifest-path rust/iron/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed ($LASTEXITCODE)" }
+
+      - name: Rust screens (demo data; sizes of the WPF window on this runner)
+        run: |
+          $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
+          $dir = New-Item -ItemType Directory -Force -Path dist/ui/rust
+          $cases = [System.Collections.Generic.List[object]]::new()
+          foreach ($size in '1024x697', '704x681', '1100x820', '1280x808') {
+            foreach ($tab in 'overview', 'processes', 'trends', 'settings') {
+              $cases.Add(@("$size-$tab", '--demo', '--tab', $tab, '--size', $size))
+            }
+            foreach ($tab in 'power', 'devices') {
+              $cases.Add(@("$size-$tab", '--demo', '--tab', $tab, '--size', $size, '--external-devices', 'on'))
+            }
+            $cases.Add(@("$size-overview-external", '--demo', '--tab', 'overview', '--size', $size, '--external-devices', 'on'))
+          }
+          $cases.Add(@('1228x666-processes-150', '--demo', '--tab', 'processes', '--size', '1842x999', '--dpi', '144'))
+          $cases.Add(@('720x560-processes', '--demo', '--tab', 'processes', '--size', '720x560'))
+          $cases.Add(@('popup', '--demo', '--popup'))
+          $cases.Add(@('real-1024x697-overview', '--tab', 'overview', '--size', '1024x697'))
+          # IRON-DIMM.cmd's readers on a runner: not a Ryzen (or no PawnIO), so the CPU and RAM rows say why they are N/A
+          foreach ($tab in 'overview', 'settings') {
+            $cases.Add(@("real-1100x820-$tab-pawnio", '--tab', $tab, '--size', '1100x820', '--cpu-pawnio', '--ram-pawnio', '4', '--external-devices', 'off'))
+          }
+          # diagnostics open, tall enough to see it whole
+          $cases.Add(@('1100x1700-settings-diagnostics', '--demo', '--tab', 'settings', '--size', '1100x1700', '--diagnostics'))
+          $cases.Add(@('real-1100x1700-settings-diagnostics', '--tab', 'settings', '--size', '1100x1700', '--diagnostics', '--cpu-pawnio', '--ram-pawnio', '4', '--external-devices', 'off'))
+          # the pointer resting on something: highlight and tooltip
+          foreach ($h in @('gpu', '300,100'), @('cpu', '150,281'), @('ram', '500,281'), @('ssd', '850,281'), @('tab', '470,27'), @('status', '950,27'), @('footer', '100,807'),
+                         @('row-name', '90,434'), @('row-gpu', '335,434'), @('row-cell', '450,434'), @('header', '440,369'), @('search', '620,332'), @('maximum', '415,333'), @('detail', '940,470'), @('key', '209,333')) {
+            $cases.Add(@("hover-overview-$($h[0])", '--demo', '--tab', 'overview', '--size', '1100x820', '--hover', $h[1]))
+          }
+          $cases.Add(@('hover-trends-chip', '--demo', '--tab', 'trends', '--size', '1100x820', '--hover', '180,85'))
+          foreach ($h in @('gpu', '200,110'), @('leader', '150,182'), @('sources', '60,391'), @('open', '365,391')) {
+            $cases.Add(@("hover-popup-$($h[0])", '--demo', '--popup', '--hover', $h[1]))
+          }
+          $failed = 0
+          foreach ($c in $cases) {
+            $argList = [System.Collections.Generic.List[string]]::new()
+            foreach ($a in $c[1..($c.Count - 1)]) { $argList.Add([string]$a) }
+            $argList.Add('--settings-dir'); $argList.Add("$env:RUNNER_TEMP/iron-ui-settings")
+            $argList.Add('--screenshot'); $argList.Add("$dir/$($c[0]).bmp")
+            $p = Start-Process $exe -ArgumentList $argList -Wait -PassThru
+            $file = Get-Item "$dir/$($c[0]).bmp" -ErrorAction SilentlyContinue
+            "{0}: exit {1}, {2}" -f $c[0], $p.ExitCode, $(if ($file) { '{0:N0} bytes' -f $file.Length } else { 'no file' })
+            if ($p.ExitCode -ne 0 -or -not $file) { $failed++ }
+          }
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem $dir -Filter *.bmp | ForEach-Object {
+            $img = [System.Drawing.Image]::FromFile($_.FullName)
+            $img.Save(($_.FullName -replace '\.bmp$', '.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+            $img.Dispose()
+            Remove-Item $_.FullName
+          }
+          if ($failed) { throw "$failed screenshot(s) failed" }
+
+      - name: PawnIO start and stop (IRON-DIMM.cmd's arguments, window for 6 s)
+        run: |
+          $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
+          $err = "$env:RUNNER_TEMP/pawnio-stderr.txt"
+          $p = Start-Process $exe -ArgumentList '--source', 'real', '--layout', 'viewer', '--settings-dir', "$env:RUNNER_TEMP/iron-pawnio", '--cpu-pawnio', '--ram-pawnio', '4', '--external-devices', 'off', '--exit-after', '6' -Wait -PassThru -RedirectStandardError $err
+          $text = Get-Content $err -Raw -ErrorAction SilentlyContinue
+          "exit $($p.ExitCode); stderr: $(if ($text) { $text } else { '(empty)' })"
+          (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          if ($p.ExitCode -ne 0 -or $text) { throw "PawnIO run failed" }
+
+      - name: iron.exe carries IRON's icon and version information
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
+          $v = (Get-Item $exe).VersionInfo
+          $v | Format-List ProductName, FileDescription, CompanyName, FileVersion, ProductVersion, OriginalFilename, Language | Out-String
+          if ($v.ProductName -ne 'IRON' -or $v.FileDescription -ne 'IRON (Rust)' -or $v.FileVersion -ne '0.1.0' -or $v.FileMajorPart -ne 0 -or $v.FileMinorPart -ne 1) { throw 'version information is wrong' }
+          $ico = (Resolve-Path src/Iron.App/Assets/iron.ico).Path
+          foreach ($size in 16, 32, 48, 256) {
+            $a = [Drawing.Icon]::ExtractIcon($exe, 0, $size).ToBitmap()
+            $b = [Drawing.Icon]::ExtractIcon($ico, 0, $size).ToBitmap()
+            $diff = 0; $drawn = 0
+            for ($y = 0; $y -lt $a.Height; $y++) { for ($x = 0; $x -lt $a.Width; $x++) { $p = $a.GetPixel($x, $y); if ($p.A) { $drawn++ }; if ($p -ne $b.GetPixel($x, $y)) { $diff++ } } }
+            "icon ${size}: $($a.Width)x$($a.Height), $drawn pixels drawn, $diff differ from iron.ico"
+            if ($a.Width -ne $size -or -not $drawn -or $diff) { throw "the $size px icon is wrong" }
+          }
+
+      - name: Notification area icon on a light and a dark taskbar
+        run: |
+          cargo test --locked --manifest-path rust/iron/Cargo.toml tray -- --nocapture --test-threads=1
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed ($LASTEXITCODE)" }
+
+      - name: Windows shutdown stops the readers (WM_ENDSESSION, IRON-DIMM.cmd's arguments)
+        run: |
+          Add-Type -TypeDefinition @'
+          using System; using System.Diagnostics; using System.Linq; using System.Runtime.InteropServices;
+          public static class S {
+            [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
+            [DllImport("kernel32")] static extern IntPtr OpenThread(uint a, bool i, int id);
+            [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
+            [DllImport("kernel32")] static extern int GetThreadDescription(IntPtr h, out IntPtr s);
+            [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr p);
+            public static string Threads(int pid) {
+              return string.Join(", ", Process.GetProcessById(pid).Threads.Cast<ProcessThread>().Select(t => {
+                var h = OpenThread(0x0800, false, t.Id); if (h == IntPtr.Zero) return "";
+                IntPtr s; var name = ""; if (GetThreadDescription(h, out s) >= 0) { name = Marshal.PtrToStringUni(s); LocalFree(s); }
+                CloseHandle(h); return name; }).Where(n => n != "").OrderBy(n => n));
+            }
+          }
+          '@
+          $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
+          $p = Start-Process $exe -ArgumentList '--source', 'real', '--layout', 'viewer', '--settings-dir', "$env:RUNNER_TEMP/iron-endsession", '--cpu-pawnio', '--ram-pawnio', '4', '--external-devices', 'off', '--exit-after', '60' -PassThru
+          try {
+            Start-Sleep 5
+            $h = [S]::FindWindow('IronRust.Main', [NullString]::Value)
+            if ($h -eq [IntPtr]::Zero) { throw 'no window' }
+            $r = [IntPtr]::Zero
+            $before = [S]::Threads($p.Id); "running: $before"
+            [void][S]::SendMessageTimeout($h, 0x16, [IntPtr]0, [IntPtr]0, 2, 10000, [ref]$r)
+            $kept = [S]::Threads($p.Id); "shutdown called off: $kept"
+            $w = [Diagnostics.Stopwatch]::StartNew()
+            $ok = [S]::SendMessageTimeout($h, 0x16, [IntPtr]1, [IntPtr]0, 2, 10000, [ref]$r)
+            $ms = $w.ElapsedMilliseconds
+            $after = [S]::Threads($p.Id); "shutdown: answered in $ms ms, left: $(if ($after) { $after } else { '(none)' })"
+            if ($before -notmatch 'sampler' -or $kept -notmatch 'sampler') { throw 'the sampler was not running before the shutdown' }
+            if ($ok -eq [IntPtr]::Zero -or $ms -gt 4500) { throw 'too slow: Windows ends a program after 5 s' }
+            if ($after -match 'sampler|IRON CPU') { throw 'a reader is still running' }
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+
+      - name: Package the Rust IRON (iron.exe, IRON-DIMM.cmd, PawnIO module licence)
+        run: |
+          $pkg = New-Item -ItemType Directory -Force -Path dist/iron-rust
+          Copy-Item rust/iron/target/release/iron.exe, rust/iron/IRON-DIMM.cmd, rust/iron/IRON-AutoStart.cmd, rust/iron/autostart.ps1 $pkg
+          New-Item -ItemType Directory -Force -Path "$pkg/pawnio" | Out-Null
+          Copy-Item rust/iron/pawnio/COPYING, rust/iron/pawnio/README.md "$pkg/pawnio"
+          Get-ChildItem $pkg -Recurse | ForEach-Object { "{0}  {1:N0}" -f $_.FullName.Substring($pkg.FullName.Length + 1), $_.Length }
+
+      - name: Start with Windows (IRON-AutoStart.cmd registers, runs and removes the task)
+        run: |
+          $to = Join-Path $env:ProgramFiles 'IRON-Rust'
+          function Auto($arg) { cmd /c "dist\iron-rust\IRON-AutoStart.cmd $arg < nul" | Out-Host; if ($LASTEXITCODE) { throw "IRON-AutoStart.cmd $arg failed" } }
+          New-Item -ItemType Directory -Force dist/iron-rust/viewer-settings | Out-Null
+          Set-Content dist/iron-rust/viewer-settings/marker.txt 'mine'
+          try {
+            Auto '-On'
+            $t = Get-ScheduledTask -TaskName 'IRON Rust'
+            $x = Export-ScheduledTask -TaskName 'IRON Rust'; $x
+            if ($t.Principal.RunLevel -ne 'Highest' -or $t.Principal.LogonType -ne 'Interactive') { throw 'wrong rights' }
+            if ($t.Settings.ExecutionTimeLimit -ne 'PT0S' -or $t.Settings.DisallowStartIfOnBatteries -or $t.Settings.StopIfGoingOnBatteries) { throw 'the task would be stopped or held back' }
+            if ($t.Actions[0].Execute -ne "$to\iron.exe" -or -not (Test-Path "$to\viewer-settings\marker.txt")) { throw 'wrong files' }
+            $p = $null
+            foreach ($i in 1..15) { Start-Sleep 1; $p = Get-Process iron -ErrorAction SilentlyContinue | Where-Object Path -eq "$to\iron.exe"; if ($p) { break } }
+            if (-not $p) { (Get-ScheduledTaskInfo -TaskName 'IRON Rust').LastTaskResult; throw 'the task did not start IRON' }
+            "started by the task: priority $($p.PriorityClass), $([Math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB"
+            Stop-Process -Id $p.Id -Force; $p.WaitForExit()
+            Set-Content "$to\viewer-settings\marker.txt" 'kept'
+            Auto '-On' # an update: the settings already there stay
+            if ((Get-Content "$to\viewer-settings\marker.txt") -ne 'kept') { throw 'the settings were overwritten' }
+            Auto '-Off'
+            if (Get-ScheduledTask -TaskName 'IRON Rust' -ErrorAction SilentlyContinue) { throw 'the task is still there' }
+          } finally {
+            Get-Process iron -ErrorAction SilentlyContinue | Stop-Process -Force
+            Remove-Item -Recurse -Force dist/iron-rust/viewer-settings
+          }
+
+      - name: Upload the Rust IRON
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: iron-rust-win-x64
+          path: dist/iron-rust
+          retention-days: 14
+
+      - name: Mouse on the live window (tooltip after a second, hand cursor, closes on click and leave, no GDI growth)
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices;
+          public static class W {
+            [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
+            [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
+            [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r);
+            [DllImport("user32")] public static extern bool GetClientRect(IntPtr h, out R r);
+            [DllImport("user32")] public static extern bool ClientToScreen(IntPtr h, ref P p);
+            [DllImport("user32")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+            [DllImport("user32")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+            [DllImport("user32")] public static extern uint GetGuiResources(IntPtr p, uint f);
+            [DllImport("user32")] public static extern bool SetProcessDPIAware();
+          }
+          '@
+          [void][W]::SetProcessDPIAware()
+          [void][W]::SetCursorPos(0, 0)
+          $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
+          $p = Start-Process $exe -ArgumentList '--demo', '--tab', 'overview', '--layout', 'viewer', '--settings-dir', "$env:RUNNER_TEMP/iron-mouse", '--exit-after', '60' -PassThru
+          Start-Sleep 4
+          $main = [W]::FindWindow('IronRust.Main', [NullString]::Value)
+          if ($main -eq [IntPtr]::Zero) { throw 'no window' }
+          $client = New-Object W+R; [void][W]::GetClientRect($main, [ref]$client)
+          "client $($client.Rt)x$($client.B)"
+          $bad = [System.Collections.Generic.List[string]]::new()
+          function Go($x, $y) { $q = New-Object W+P; $q.X = $x; $q.Y = $y; [void][W]::ClientToScreen($main, [ref]$q); [void][W]::SetCursorPos($q.X - 1, $q.Y); Start-Sleep -Milliseconds 30; [void][W]::SetCursorPos($q.X, $q.Y) }
+          function Tip { $h = [W]::FindWindow('IronRust.Tip', [NullString]::Value); $h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h) }
+          # a runner has no mouse, so Windows shows no pointer to look at: ask the window, which answers 1 when it set the hand
+          function Hand { [W]::SendMessage($main, 0x20, $main, [IntPtr]0x02000001) -eq [IntPtr]1 }
+          function Shot($name) {
+            $r = New-Object W+R; [void][W]::GetWindowRect($main, [ref]$r)
+            $b = New-Object System.Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T)
+            $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($r.L, $r.T, 0, 0, $b.Size); $g.Dispose()
+            $b.Save("dist/ui/rust/live-$name.png"); $b.Dispose()
+          }
+          function Want($what, $is, $should) { "{0}: {1} (want {2})" -f $what, $is, $should; if ($is -ne $should) { $bad.Add($what) } }
+          Go 700 27; Start-Sleep -Milliseconds 1200 # nothing there: any tooltip is closed
+          Go 310 27; Start-Sleep -Milliseconds 400
+          Want 'tab: tooltip after 0.4 s' (Tip) $false
+          Start-Sleep -Milliseconds 1300
+          Want 'tab: tooltip after 1.7 s' (Tip) $true
+          Want 'tab: hand' (Hand) $false
+          Shot 'tab'
+          Go 300 100; Start-Sleep -Milliseconds 1500
+          Want 'GPU: tooltip' (Tip) $true
+          Want 'GPU: hand' (Hand) $true
+          Shot 'gpu'
+          Start-Sleep -Milliseconds 2500
+          Want 'GPU: tooltip stays over new samples' (Tip) $true
+          Go 430 27; Start-Sleep -Milliseconds 1500
+          Want 'other tab: tooltip' (Tip) $true
+          [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 1500
+          Want 'after a click: tooltip' (Tip) $false
+          Shot 'after-click'
+          Go 310 27; Start-Sleep -Milliseconds 1500
+          Want 'back on the tab: tooltip' (Tip) $true
+          $r = New-Object W+R; [void][W]::GetWindowRect($main, [ref]$r)
+          [void][W]::SetCursorPos([Math]::Max(0, $r.L - 40), $r.B + 20); Start-Sleep -Milliseconds 500
+          "pointer moved to $([Math]::Max(0, $r.L - 40)),$($r.B + 20); window $($r.L),$($r.T) - $($r.Rt),$($r.B)"
+          Want 'outside: tooltip' (Tip) $false
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.SendKeys]::SendWait('/'); Start-Sleep -Milliseconds 400
+          [System.Windows.Forms.SendKeys]::SendWait('py1'); Start-Sleep -Milliseconds 600
+          Shot 'search'
+          [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 600
+          Shot 'search-cleared'
+          $before = [W]::GetGuiResources($p.Handle, 0)
+          foreach ($i in 1..150) { Go (20 + ($i * 37) % 900) (20 + ($i * 53) % 600) }
+          Start-Sleep 1
+          $after = [W]::GetGuiResources($p.Handle, 0)
+          "GDI objects: $before before, $after after 150 moves"
+          if ($after -gt $before + 20) { $bad.Add('GDI objects grow') }
+          $p.Refresh(); "alive: $(-not $p.HasExited); private $([Math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB"
+          if ($p.HasExited) { $bad.Add('the window closed') } else { $p.Kill() }
+          if ($bad.Count) { throw "mouse check: $($bad -join '; ')" }
+
+      - name: Font metrics (what WPF reports against what the font files say)
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName PresentationCore
+          function S($b, $o) { $v = $b[$o] * 256 + $b[$o + 1]; if ($v -gt 32767) { $v - 65536 } else { $v } }
+          foreach ($n in 'Bahnschrift', 'Cascadia Mono', 'Segoe UI', 'Malgun Gothic') {
+            $f = New-Object System.Windows.Media.FontFamily $n
+            "{0}: family baseline {1:N4}, line {2:N4}" -f $n, $f.Baseline, $f.LineSpacing
+            foreach ($w in 400, 500, 600, 700) {
+              $g = $null; $tf = New-Object System.Windows.Media.Typeface $f, ([System.Windows.FontStyles]::Normal), ([System.Windows.FontWeight]::FromOpenTypeWeight($w)), ([System.Windows.FontStretches]::Normal)
+              if ($tf.TryGetGlyphTypeface([ref]$g)) { "  {0}: {1} weight {2} sim {3}, baseline {4:N4}, height {5:N4}" -f $w, [IO.Path]::GetFileName($g.FontUri.LocalPath), $g.Weight, $g.StyleSimulations, $g.Baseline, $g.Height }
+            }
+            $b = [IO.File]::ReadAllBytes($g.FontUri.LocalPath); $t = @{}
+            for ($i = 0; $i -lt (S $b 4); $i++) { $o = 12 + 16 * $i; $t[[Text.Encoding]::ASCII.GetString($b, $o, 4)] = [int]([uint32]$b[$o + 8] * 16777216 + $b[$o + 9] * 65536 + $b[$o + 10] * 256 + $b[$o + 11]) }
+            $q = $t['OS/2']; $h = $t['hhea']
+            "  em {0}, selection 0x{1:x}, typo {2} {3} {4}, win {5} {6}, hhea {7} {8} {9}" -f (S $b ($t['head'] + 18)), (S $b ($q + 62)), (S $b ($q + 68)), (S $b ($q + 70)), (S $b ($q + 72)), (S $b ($q + 74)), (S $b ($q + 76)), (S $b ($h + 4)), (S $b ($h + 6)), (S $b ($h + 8))
+          }
+
+      - name: Accessibility and caption of the live window (MSAA, UI Automation)
+        if: ${{ !cancelled() }}
+        run: |
+          $exe = (Resolve-Path rust/iron/target/release/iron.exe).Path
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/iron-rust-accessibility.ps1 -Exe $exe
+          if ($LASTEXITCODE -ne 0) { throw 'accessibility check failed' }
+
+      - name: WPF IRON reference renders (mock data, same sizes, 100 %)
+        if: ${{ !cancelled() }}
+        run: |
+          dotnet build src/Iron.App/Iron.App.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "WPF build failed ($LASTEXITCODE)" }
+          $exe = Get-ChildItem src/Iron.App/bin/Release -Recurse -Filter Iron.App.exe | Select-Object -First 1
+          $dir = "dist/ui/wpf"
+          $p = Start-Process $exe.FullName -ArgumentList '--source', 'mock', '--render-screens', $dir, '--render-size', '1024x697,704x681,1100x820,1280x808', '--render-scale', '1', '--render-gpus', '2' -WindowStyle Hidden -Wait -PassThru
+          "WPF render exit $($p.ExitCode); $((Get-ChildItem $dir -Filter *.png).Count) files"
+
+      - name: Upload the screens
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: iron-rust-ui
+          path: dist/ui
+          retention-days: 14

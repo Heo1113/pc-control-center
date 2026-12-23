@@ -10,6 +10,8 @@
     artifacts/iron-publish (--artifacts-path, emptied first), so a normal build, test or publish run earlier in the same
     checkout cannot change the package — it is the same as a build from a fresh clone;
   - the zip is written entry by entry in a fixed order with a fixed time stamp (the commit time), not the files' times;
+  - the single file is not compressed (EnableCompressionInSingleFile=false): a compressed bundle is unpacked into the
+    process's private memory at start, about 85 MB more for IRON in tools/memory-baseline (the zip compresses it instead);
   - BUILD-INFO.txt records the commit, the SDK and the runtime the package was built with (a different SDK may give
     different bytes: compare packages built by the same SDK).
 .EXAMPLE
@@ -32,7 +34,7 @@ $rootFull = (Resolve-Path $root).Path.TrimEnd('\', '/')
 $build = Join-Path $rootFull 'artifacts/iron-publish'
 if (Test-Path $build) { Remove-Item -Recurse -Force $build }
 dotnet publish (Join-Path $root 'src/Iron.App/Iron.App.csproj') -c $Configuration -r win-x64 --self-contained true --artifacts-path $build `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false `
     -p:ContinuousIntegrationBuild=true -p:Deterministic=true "-p:PathMap=$rootFull=/_/" -o $out
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
